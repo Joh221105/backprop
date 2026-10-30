@@ -149,15 +149,15 @@ modules:
     order: 14
     title: "Classical image processing"
     planned: [opencv, image-noise, salt-and-pepper-noise, image-convolution, kernel-image-mask, box-blur,
-      gaussian-blur, median-blur, bilateral-filter, image-gradient, sobel-scharr, laplacian, edge-thinning-nms,
-      hysteresis-thresholding, canny-edge-detector, binary-thresholding, otsu-thresholding, adaptive-thresholding,
+      gaussian-blur, median-blur, bilateral-filter, binary-thresholding, otsu-thresholding, adaptive-thresholding,
+      image-gradient, sobel-scharr, laplacian, edge-thinning-nms, hysteresis-thresholding, canny-edge-detector,
       structuring-element, dilation, erosion, opening, closing]
 
   - id: cv-features
     partId: part-4-cv
     order: 15
     title: "Classical features and geometry"
-    planned: [keypoints, harris-corner-detector, feature-descriptor, scale-rotation-invariance, sift, surf, fast,
+    planned: [keypoints, harris-corner-detector, fast, scale-rotation-invariance, feature-descriptor, sift, surf,
       orb, hog, feature-matching, affine-transformation, homography, ransac, image-stitching, pinhole-camera-model,
       camera-intrinsics-extrinsics, camera-calibration, epipolar-geometry]
 
@@ -165,9 +165,9 @@ modules:
     partId: part-4-cv
     order: 16
     title: "Convolutional neural networks"
-    planned: [convolutional-layer, cnn-convolution, kernel-cnn, weight-sharing, feature-map, stride, padding,
-      translation-equivariance, translation-invariance, max-pooling, average-pooling, receptive-field,
-      cnn-hierarchy, flatten, classification-head, backbone, image-classification, imagenet, dilated-convolution,
+    planned: [cnn-convolution, kernel-cnn, feature-map, convolutional-layer, weight-sharing, stride, padding,
+      max-pooling, average-pooling, translation-equivariance, translation-invariance, receptive-field,
+      cnn-hierarchy, image-classification, flatten, classification-head, backbone, imagenet, dilated-convolution,
       upsampling, transposed-convolution, depthwise-separable-convolution, vision-transformer]
 
   - id: cv-detection
@@ -175,32 +175,32 @@ modules:
     order: 17
     title: "Object detection"
     planned: [object-detection, bounding-box, bounding-box-formats, ground-truth, confidence-score, iou,
-      detection-nms, anchor-boxes, region-proposal, two-stage-vs-one-stage, faster-rcnn, detection-head,
-      localization-loss, yolo, ssd-detector, anchor-free-detectors, focal-loss, retinanet, feature-pyramid-network,
-      mean-average-precision]
+      detection-nms, mean-average-precision, detection-head, localization-loss, anchor-boxes, region-proposal,
+      two-stage-vs-one-stage, faster-rcnn, yolo, ssd-detector, feature-pyramid-network, focal-loss, retinanet,
+      anchor-free-detectors]
 
   - id: cv-segmentation
     partId: part-4-cv
     order: 18
     title: "Segmentation and dense prediction"
-    planned: [semantic-segmentation, mask, instance-segmentation, panoptic-segmentation, one-by-one-convolution, unet,
-      encoder-decoder-skip-connections, linknet, pyramid-pooling-module, pspnet, mask-rcnn, mean-iou,
-      dice-coefficient, promptable-segmentation, keypoint-pose, pose-estimation, depth-estimation, optical-flow]
+    planned: [mask, semantic-segmentation, instance-segmentation, panoptic-segmentation, mean-iou, dice-coefficient,
+      one-by-one-convolution, encoder-decoder-skip-connections, unet, linknet, pyramid-pooling-module, pspnet,
+      mask-rcnn, promptable-segmentation, keypoint-pose, pose-estimation, depth-estimation, optical-flow]
 
   - id: cv-3d
     partId: part-4-cv
     order: 19
     title: "3D vision, sensing and robotics"
-    planned: [stereo-vision, depth-camera, time-of-flight, lidar, mechanical-vs-solid-state-lidar, radar, point-cloud,
-      voxel, azimuth, imu, odometry, wheel-odometry, dead-reckoning, drift, six-dof-pose, sensor-fusion, slam,
-      structure-from-motion, photogrammetry, nerf, gaussian-splatting, synthetic-data, sim-to-real-gap,
+    planned: [stereo-vision, time-of-flight, depth-camera, azimuth, lidar, mechanical-vs-solid-state-lidar, radar,
+      point-cloud, voxel, six-dof-pose, imu, dead-reckoning, odometry, wheel-odometry, drift, sensor-fusion,
+      structure-from-motion, slam, photogrammetry, nerf, gaussian-splatting, synthetic-data, sim-to-real-gap,
       nvidia-replicator, isaac-lab]
 
   - id: cv-video
     partId: part-4-cv
     order: 20
     title: "Video and vision-language"
-    planned: [frame-rate, codec, video-encoding-decoding, bit-rate, frame-cap, screen-tearing, frame-stuttering,
+    planned: [frame-rate, bit-rate, video-encoding-decoding, codec, screen-tearing, frame-stuttering, frame-cap,
       multimodal-model, clip, zero-shot-classification, image-captioning, visual-question-answering,
       vision-language-model, vision-language-action-model]
 

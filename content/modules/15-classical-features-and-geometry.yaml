@@ -1,0 +1,2409 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 15: Classical features and geometry (Part 4: Computer vision).
+# Keypoints and detectors, descriptors and matching, image transformations
+# with robust fitting, and the geometry of cameras and two views.
+
+moduleId: cv-features
+
+lessons:
+  - id: cv-features-1
+    moduleId: cv-features
+    title: "Finding keypoints: corners, blobs and detectors"
+    order: 1
+    conceptIds: [keypoints, harris-corner-detector, fast, scale-rotation-invariance]
+  - id: cv-features-2
+    moduleId: cv-features
+    title: "Describing image patches: SIFT, SURF, ORB and HOG"
+    order: 2
+    conceptIds: [feature-descriptor, sift, surf, orb, hog]
+  - id: cv-features-3
+    moduleId: cv-features
+    title: "Matching and aligning images"
+    order: 3
+    conceptIds: [feature-matching, affine-transformation, homography, ransac, image-stitching]
+  - id: cv-features-4
+    moduleId: cv-features
+    title: "Cameras and two-view geometry"
+    order: 4
+    conceptIds: [pinhole-camera-model, camera-intrinsics-extrinsics, camera-calibration, epipolar-geometry]
+
+concepts:
+  # -------------------------------------------------------------------------
+  # Lesson 1: Finding keypoints
+  # -------------------------------------------------------------------------
+  - id: keypoints
+    term: "Keypoints (corners and blobs)"
+    aliases: ["keypoints", "interest point", "feature point"]
+    lessonId: cv-features-1
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [pixel, image-gradient, canny-edge-detector]
+    related: [feature-descriptor, feature-matching, keypoint-pose, optical-flow, structure-from-motion]
+    compareWith: [feature-descriptor]
+    bridges:
+      - conceptId: image-gradient
+        relation: extends
+        sentence: "A corner is a spot where the image gradient is strong in two different directions at once, not just one."
+      - conceptId: canny-edge-detector
+        relation: contrasts
+        sentence: "Canny finds edges, where brightness changes in one direction; a corner keypoint needs change in every direction, so it can be pinned down exactly."
+    definition: "A small, distinctive spot in an image, such as a corner or a blob, that a computer can find again in another photo of the same scene. Keypoints are the landmarks classical vision uses to match, align and track images."
+    analogy: "Placing jigsaw pieces. A piece of plain blue sky could go almost anywhere. A piece showing a straight horizon could slide left or right along it. A piece showing the corner of a window fits in exactly one place. Keypoints are the corner-of-a-window pieces."
+    analogyLimit: "Jigsaw pieces also have unique cut shapes and never change size. A keypoint is judged only by the pixels around it, and it must be found again even when the second photo is zoomed, rotated or lit differently."
+    simpleExplanation: null
+    deepExplanation: |
+      To match two photos, comparing every pixel with every pixel is hopeless: there are millions,
+      and most look alike. Instead, pick a few hundred to a few thousand **distinctive spots**, and
+      match only those. These spots are **keypoints**, also called interest points.
+
+      Look at a small window of pixels and imagine nudging it slightly:
+
+      1. **Flat region** (a wall, the sky): nothing changes in any direction. Useless for matching.
+      2. **Edge**: moving *across* the edge changes the pixels, but sliding *along* it does not. You
+         know the edge, but not where on it you are.
+      3. **Corner**: every direction of movement changes the pixels. The spot is pinned down exactly.
+
+      In terms of the image gradient (Module 14): flat means a weak gradient, an edge means a strong
+      gradient in one direction, and a corner means strong gradients in two different directions.
+
+      A **blob** is the other common kind: a small region brighter or darker than its surroundings,
+      like a dot, a knot in wood or a distant window. A blob has a natural **size**, which helps
+      when the same scene appears bigger or smaller.
+
+      A good keypoint is **repeatable** (found again in another view), **distinctive** (unlike its
+      neighbors) and **well localized** (its position is precise). Classical pipelines then go:
+      detect keypoints, describe the patch around each one (next lesson), match them across images.
+    example: |
+      A photo of a building facade at 1000 × 750 pixels has 750,000 pixels. A corner detector might
+      return around 2,000 keypoints (illustrative number): window corners, the tips of letters on a
+      sign, the base of a lamp post. The plain wall and the open sky give almost none, because a
+      window there looks the same as the windows next to it.
+    confusions: |
+      **Not an edge:** an edge point can slide along the edge, so it is ambiguous; a corner cannot.
+      **Not a descriptor:** the keypoint is *where* (a position, often with a size and angle); the
+      descriptor (next lesson) is *what it looks like*, a vector summarizing the patch.
+      **Not a pose keypoint:** in pose estimation (Module 18), a keypoint is a body joint such as an
+      elbow, chosen by meaning, not by how distinctive the pixels are.
+    visual:
+      kind: diagram
+      spec: "A photo of a building with three small square windows drawn on it: one on plain wall labeled 'flat: no change in any direction', one on a straight roof edge with a double arrow along the edge labeled 'edge: slides along', one on a window corner with arrows in all directions labeled 'corner: pinned down'. Keypoints shown as small circles on window corners."
+    # From source-notes/computer_vision_glossary.md, section 3. Loose on "invariant" (see
+    # scale-rotation-invariance), but not wrong, so no correction.
+    notesOriginal: |
+      *   **Corners, Blobs, and Keypoints:** Salient, distinctive regions in an image invariant to certain geometric transformations.
+    notesCorrection: null
+
+  - id: harris-corner-detector
+    term: "Harris corner detector"
+    aliases: ["Harris detector", "Harris corners", "Harris-Stephens detector"]
+    lessonId: cv-features-1
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [keypoints, image-gradient, principal-component-analysis]
+    related: [gaussian-blur, fast, scale-rotation-invariance, sobel-scharr]
+    compareWith: [fast]
+    bridges:
+      - conceptId: keypoints
+        relation: extends
+        sentence: "Harris turns the idea 'a corner changes in every direction' into one number per pixel, so a computer can find corners automatically."
+      - conceptId: principal-component-analysis
+        relation: extends
+        sentence: "Harris summarizes the gradients in a window with a 2 × 2 matrix whose two eigenvalues measure the spread in two perpendicular directions, just as PCA's eigenvalues measure the spread of data."
+    definition: "A classic corner detector (1988) that scores each pixel by how much its small surrounding window would change if shifted in any direction. It uses the image gradients in the window, summarized as a 2 × 2 matrix whose two eigenvalues are both large at a corner."
+    analogy: "Testing a spot on a table by pushing a coin around on it. On a smooth patch the coin slides freely in every direction (flat). In a groove it slides along the groove but not across it (edge). In a corner of a raised border it is blocked in every direction (corner). Harris measures how blocked the window is."
+    analogyLimit: "The coin feels physical walls; Harris feels changes in brightness. And it only measures change at one window size, so the same corner zoomed in can look like an edge."
+    simpleExplanation: null
+    deepExplanation: |
+      For each pixel, Harris looks at a small window around it (usually weighted by a Gaussian so
+      nearby pixels count more) and collects the image gradients there: $I_x$ (change left to right)
+      and $I_y$ (change top to bottom). It sums them into a 2 × 2 matrix:
+
+      $$M = \sum_{\text{window}} \begin{pmatrix} I_x^2 & I_x I_y \\ I_x I_y & I_y^2 \end{pmatrix}$$
+
+      The two **eigenvalues** of $M$ (Module 6) measure how strongly brightness changes along two
+      perpendicular directions:
+
+      - both small: flat region;
+      - one large, one small: edge;
+      - both large: corner.
+
+      Computing eigenvalues at every pixel was slow in 1988, so Harris and Stephens used a shortcut
+      score, $R = \det(M) - k\,(\operatorname{trace} M)^2$. Here $\det(M)$ is the product of the two
+      eigenvalues, $\operatorname{trace} M$ is their sum, and $k$ is a small constant, typically 0.04
+      to 0.06. $R$ is large and positive at corners, negative at edges and near zero in flat areas.
+      Finally, keep pixels whose $R$ beats a threshold and is the largest in its neighborhood.
+
+      Harris is **rotation invariant** (rotating the image does not change the eigenvalues) but **not
+      scale invariant**: zoom in far enough on a rounded corner and, inside a small window, it looks
+      like an edge.
+    example: |
+      With $k = 0.04$:
+
+      - Flat: $M = \begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix}$, so $R = 1 - 0.04 \times 2^2 = 0.84$ (tiny).
+      - Edge: $M = \begin{pmatrix} 100 & 0 \\ 0 & 1 \end{pmatrix}$, so $R = 100 - 0.04 \times 101^2 = -308.04$ (negative).
+      - Corner: $M = \begin{pmatrix} 100 & 0 \\ 0 & 90 \end{pmatrix}$, so $R = 9000 - 0.04 \times 190^2 = 7556$ (large).
+    confusions: "Harris finds corners only; it gives no description of the patch, so it cannot match points by itself. It is not scale invariant, which is the flaw SIFT's scale search (next lesson) fixes. Shi-Tomasi, a close variant, scores by the smaller eigenvalue instead of R."
+    visual:
+      kind: diagram
+      spec: "A scatter plane with the two eigenvalues on the axes. The region near the origin is labeled 'flat', the two thin strips along the axes 'edge', and the region where both are large 'corner', with a contour of R = threshold drawn."
+    # From source-notes/computer_vision_glossary.md, section 3. Accurate.
+    notesOriginal: |
+      *   **Harris Corner Detector:** Uses eigenvalues of the local gradient matrix to locate corners.
+    notesCorrection: null
+
+  - id: fast
+    term: "FAST corner detector"
+    aliases: ["Features from Accelerated Segment Test", "FAST detector", "FAST corners"]
+    lessonId: cv-features-1
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [keypoints, pixel]
+    related: [orb, slam, harris-corner-detector]
+    compareWith: [harris-corner-detector]
+    bridges:
+      - conceptId: keypoints
+        relation: extends
+        sentence: "FAST finds corner keypoints by comparing raw brightness values on a small circle, with no gradients at all."
+      - conceptId: harris-corner-detector
+        relation: contrasts
+        sentence: "Harris computes gradients and a matrix at every pixel; FAST only compares a pixel with 16 neighbors on a ring, so it is far faster but gives a cruder score."
+    definition: "A very fast corner detector (2006) that checks a ring of 16 pixels around a candidate pixel. If enough neighboring ring pixels in a row are all much brighter, or all much darker, than the center, the candidate is a corner."
+    analogy: "A security guard standing in a doorway and glancing round a clock face of 16 positions. If nine positions in a row are all lit up and the guard is standing in shadow, something sharp is right there. He never measures anything precisely; he just counts."
+    analogyLimit: "A guard could look further away; FAST only looks at one ring of fixed size, so it finds corners at a single scale and says nothing about which way the corner points."
+    simpleExplanation: null
+    deepExplanation: |
+      FAST ("Features from Accelerated Segment Test") is built for speed, for example in robots and
+      phones that need keypoints on every video frame.
+
+      1. Take a candidate pixel $p$ with brightness $I_p$ and choose a threshold $t$.
+      2. Look at the 16 pixels on a circle of radius 3 around it.
+      3. $p$ is a corner if at least $N$ **contiguous** circle pixels are all brighter than $I_p + t$,
+         or all darker than $I_p - t$. A common choice is $N = 9$ (FAST-9); early versions used 12.
+      4. **Quick rejection:** for $N = 12$, at least three of the four compass pixels (top, right,
+         bottom, left) must pass, so most pixels are thrown out after four comparisons. Later versions
+         learn a decision tree that orders the checks for speed.
+      5. **Non-maximum suppression:** neighboring pixels often all pass, so keep only the one with the
+         strongest score.
+
+      What FAST does **not** do: it gives no orientation, no scale and no descriptor. ORB (next
+      lesson) adds all three, which is why FAST rarely appears alone in matching pipelines.
+    example: |
+      Center $I_p = 100$, threshold $t = 20$, so "brighter" means above 120 and "darker" means below 80.
+      Ring values, clockwise from the top:
+      130, 135, 140, 128, 125, 131, 138, 126, 129, 95, 90, 100, 85, 105, 98, 92.
+      Positions 1 to 9 are all above 120: an arc of 9 contiguous brighter pixels, so $p$ is a FAST-9
+      corner. (No ring pixel is below 80, so there is no darker arc.)
+    confusions: "FAST is a detector only: it finds where, not what, so it cannot match points without a descriptor such as BRIEF. 'FAST' is a name, not just an adjective; ORB is the full detector-plus-descriptor built on it."
+    visual:
+      kind: diagram
+      spec: "A pixel grid with a center pixel p and the 16-pixel Bresenham circle of radius 3 around it, numbered 1 to 16 clockwise. Nine contiguous ring pixels shaded light (brighter than p + t), the rest gray."
+    # From source-notes/computer_vision_glossary.md, section 3. The line describes FAST and ORB
+    # together; FAST itself is only the detector. Accurate as a description of ORB.
+    notesOriginal: |
+      *   **FAST / ORB:** Efficient keypoint detector (FAST) combined with an oriented BRIEF descriptor, designed for real-time applications.
+    notesCorrection: null
+
+  - id: scale-rotation-invariance
+    term: "Scale and rotation invariance"
+    aliases: ["scale invariance", "rotation invariance", "scale-invariant features"]
+    lessonId: cv-features-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [keypoints, harris-corner-detector, image-gradient]
+    related: [sift, orb, translation-invariance, data-augmentation, size-invariance]
+    compareWith: []
+    bridges:
+      - conceptId: harris-corner-detector
+        relation: fixes-flaw-in
+        sentence: "Harris finds the same corner after a rotation but can miss it after zooming; searching over many sizes fixes the zoom problem."
+      - conceptId: image-gradient
+        relation: extends
+        sentence: "Rotation invariance comes from measuring the patch's dominant gradient direction and describing the patch relative to it."
+    definition: "The property of a keypoint method that finds the same spot, and describes it the same way, even after the image is zoomed or rotated. It lets photos taken closer, further away or with a tilted camera still match."
+    analogy: "Recognizing a friend's face whether they are across the street or right in front of you, and whether they tilt their head. You do not compare raw sizes and angles; you first allow for distance and tilt, then compare."
+    analogyLimit: "People also cope with big changes in viewpoint and lighting. Scale and rotation invariance covers only zoom and in-plane rotation; strong perspective (viewing a surface from a steep angle) still breaks many detectors."
+    simpleExplanation: null
+    deepExplanation: |
+      Two photos of the same scene rarely match pixel for pixel. One may be taken from further away
+      (the scene looks smaller) or with the camera tilted (the scene looks rotated).
+
+      **Scale invariance.** Search for keypoints at many sizes: blur and shrink the image step by step
+      (an **image pyramid** or **scale space**) and look for features at every level. Each keypoint
+      records the size at which it responds most strongly, its **characteristic scale**. The patch
+      used to describe it is then cut out at that size, so a window corner photographed twice as large
+      gets a patch twice as large, holding the same content.
+
+      **Rotation invariance.** Measure the patch's **dominant orientation**, for example the most
+      common gradient direction, then rotate the patch (or the measuring pattern) to a standard angle
+      before describing it.
+
+      Strictly, the keypoint's position, size and angle *change* along with the image (they are
+      "covariant"); what stays the same is that it is found at all, and its **descriptor** (next
+      lesson). Invariance is never perfect, and it usually does not cover strong perspective changes.
+
+      Which methods have it: Harris is rotation invariant but not scale invariant; FAST alone is
+      neither; SIFT, SURF and ORB (all next lesson) are both.
+    example: |
+      A window corner appears as a 10 × 10 pixel patch in a wide shot and 20 × 20 in a close-up. A
+      fixed 10-pixel window sees the whole corner in the first photo but only an almost straight edge
+      in the second. A scale-invariant detector finds the corner at size about 10 in the first and 20 in
+      the second, cuts out patches of those sizes and resizes both to the same grid before describing
+      them, so the descriptors agree (illustrative sizes).
+    confusions: "Not the same as size invariance (Module 4), where a model accepts inputs of any length. Not translation invariance (Module 16), which is about shifting position. Here the image content itself is zoomed or rotated, and the keypoint method compensates."
+    visual:
+      kind: diagram
+      spec: "The same corner shown at two zoom levels and rotated by 30 degrees; circles around each keypoint whose radius shows the detected scale and a line inside showing the dominant orientation; arrows lead to two identical normalized patches."
+    notesOriginal: null
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 2: Describing image patches
+  # -------------------------------------------------------------------------
+  - id: feature-descriptor
+    term: "Feature descriptor"
+    aliases: ["keypoint descriptor", "local descriptor", "local feature descriptor"]
+    lessonId: cv-features-2
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [keypoints, vector, euclidean-distance, feature]
+    related: [sift, orb, hog, feature-matching, embedding]
+    compareWith: [keypoints]
+    bridges:
+      - conceptId: vector
+        relation: special-case-of
+        sentence: "A descriptor is a vector: SIFT's has 128 numbers, so each keypoint becomes a point in a 128-dimensional space."
+      - conceptId: euclidean-distance
+        relation: extends
+        sentence: "Two patches look alike when their descriptor vectors are close, usually measured by Euclidean distance (or, for binary descriptors, by counting differing bits)."
+      - conceptId: feature
+        relation: special-case-of
+        sentence: "A descriptor is a hand-designed feature vector, but for one small image patch instead of a whole example."
+    definition: "A list of numbers (a vector) that summarizes what the image patch around a keypoint looks like. Patches that look alike get descriptors that are close together, so keypoints can be matched across photos."
+    analogy: "A fingerprint card for each landmark. The card does not store the whole photo, just a compact pattern of ridges that stays the same whether the print is a bit smudged or pressed harder, so two cards can be compared quickly."
+    analogyLimit: "Real fingerprints are unique to one person; two descriptors from different places can look alike, for example on a building with many identical windows, so matches must be checked."
+    simpleExplanation: null
+    deepExplanation: |
+      A keypoint says **where** something distinctive is. To match it with a keypoint in another
+      photo, you also need **what it looks like**, in a form a computer can compare quickly. That is
+      the descriptor.
+
+      **Why not just use the raw pixels?** Raw pixel values change with lighting (a brighter photo
+      raises every number), with small shifts and with rotation. Comparing raw patches fails on
+      exactly the changes you want to ignore.
+
+      Good descriptors summarize **patterns of change** instead. Most classical ones build histograms
+      of gradient directions over a grid of small cells, which survive brightness changes and small
+      misalignments. They are also measured relative to the keypoint's scale and orientation, so
+      zoom and rotation cancel out.
+
+      Two families, both met later in this lesson:
+
+      - **Floating-point descriptors** (SIFT: 128 numbers, SURF: 64), compared by Euclidean distance.
+      - **Binary descriptors** (BRIEF, ORB: 256 bits, each a 0 or 1), compared by counting how many
+        bits differ. This is much faster to compute and compare, at some cost in robustness.
+
+      Once every keypoint has a descriptor, matching becomes a search for nearest neighbors among
+      vectors, the same idea as k-nearest neighbors in Module 6.
+    example: |
+      Three made-up 4-number descriptors:
+
+      - Keypoint A in photo 1: (0.20, 0.50, 0.10, 0.70)
+      - Keypoint B1 in photo 2: (0.25, 0.45, 0.10, 0.65)
+      - Keypoint B2 in photo 2: (0.60, 0.10, 0.40, 0.20)
+
+      Distance A to B1: $\sqrt{0.05^2 + 0.05^2 + 0^2 + 0.05^2} = \sqrt{0.0075} \approx 0.087$.
+      Distance A to B2: $\sqrt{0.4^2 + 0.4^2 + 0.3^2 + 0.5^2} = \sqrt{0.66} \approx 0.81$.
+      B1 is the likely match. Real SIFT descriptors work the same way with 128 numbers.
+    confusions: |
+      **Descriptor vs keypoint:** the keypoint is the location; the descriptor describes the patch
+      there. **Hand-designed vs learned:** classical descriptors follow fixed recipes; CNN features and
+      embeddings (Modules 10 and 16) are learned from data but play the same role. **Not a 'feature'
+      in the Module 4 sense of one input column:** a descriptor is a whole vector of features for one
+      patch.
+    visual:
+      kind: diagram
+      spec: "A keypoint circle on a photo, an arrow to its magnified patch, an arrow to a bar chart of numbers labeled 'descriptor vector'. Beside it, two such vectors drawn as points in a 2D sketch of descriptor space with the distance between them marked."
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: sift
+    term: "SIFT (Scale-Invariant Feature Transform)"
+    aliases: ["SIFT", "Scale-Invariant Feature Transform"]
+    lessonId: cv-features-2
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [scale-rotation-invariance, feature-descriptor, gaussian-blur, image-gradient, histogram]
+    related: [surf, orb, hog, feature-matching, image-stitching, structure-from-motion, laplacian]
+    compareWith: [surf, orb, hog]
+    bridges:
+      - conceptId: gaussian-blur
+        relation: extends
+        sentence: "SIFT finds blobs by subtracting two Gaussian blurs of different strength (a Difference of Gaussians) and looking for peaks across positions and blur levels."
+      - conceptId: histogram
+        relation: extends
+        sentence: "SIFT's descriptor is 16 small histograms of gradient directions, one per cell of a 4 × 4 grid, joined into one 128-number vector."
+      - conceptId: scale-rotation-invariance
+        relation: special-case-of
+        sentence: "SIFT is the classic method that achieves scale and rotation invariance: a scale search for size, a dominant gradient direction for angle."
+    definition: "A classic method (David Lowe, 1999 and 2004) that finds blob-like keypoints at their natural size and describes each with a 128-number vector of gradient-direction histograms. Its keypoints and descriptors survive zoom, rotation and moderate lighting changes."
+    analogy: "Describing a landmark to a friend: first you find it at whatever distance it is easiest to see (scale), then you face it squarely (rotation), then you describe it region by region: 'top left mostly vertical lines, top right mostly diagonal'. Anyone following the same recipe from another spot gives nearly the same description."
+    analogyLimit: "A friend's description is in words and flexible; SIFT's recipe is fixed arithmetic. It copes with zoom and rotation, but large viewpoint changes, blur or repetitive textures can still make descriptions disagree."
+    simpleExplanation: |
+      SIFT looks for small blobs in an image at many sizes at once, and keeps each blob at the size
+      where it stands out most. It then works out which way the patch around the blob "points", from
+      the most common direction of brightness change. Finally it describes the patch, turned to that
+      direction and scaled to that size, as a list of 128 numbers counting edge directions in small
+      areas. Because size and angle are taken out first, the same spot in a zoomed or rotated photo
+      gets nearly the same 128 numbers, so the two can be matched.
+    deepExplanation: |
+      SIFT has four stages.
+
+      **1. Scale-space peaks.** Blur the image with Gaussians of growing strength $\sigma$ (the standard
+      deviation, which sets how wide the blur is), halving the image size after each **octave** (each
+      doubling of $\sigma$). Subtract each blurred image from the next: the **Difference of Gaussians**
+      (DoG). DoG responds strongly to blobs whose size matches the blur level, and it closely
+      approximates the Laplacian of Gaussian (Module 14). A pixel is a candidate keypoint if it is larger
+      or smaller than all 26 neighbors: 8 around it, 9 in the level above, 9 in the level below. Its
+      level gives its **scale**.
+
+      **2. Refinement.** Locate the peak to sub-pixel accuracy, drop low-contrast peaks (likely noise)
+      and drop peaks lying along edges (poorly localized), using a curvature test similar to Harris.
+
+      **3. Orientation.** In a region scaled to the keypoint's size, build a 36-bin histogram of
+      gradient directions, weighted by gradient strength. The highest peak is the orientation; any other
+      peak above 80% of it creates an extra keypoint at that angle.
+
+      **4. Descriptor.** Take a 16 × 16 sample grid around the keypoint, rotated to its orientation and
+      scaled to its size. Split it into 4 × 4 cells; in each, build an 8-bin histogram of gradient
+      directions. That gives $4 \times 4 \times 8 = 128$ numbers. Normalize the vector to length 1,
+      cap entries at 0.2 and renormalize, which reduces the effect of lighting changes.
+
+      **Matching.** Compare descriptors by Euclidean distance and accept a match only if the nearest is
+      clearly closer than the second nearest (Lowe's ratio test, next lesson).
+
+      **History.** SIFT was patented by the University of British Columbia; the patent expired in March
+      2020, and OpenCV moved SIFT into its main package that year. It remains a strong baseline, but it
+      is slow compared with ORB (later in this lesson), which matters on phones and robots.
+    example: |
+      Photograph a poster from 2 m, then from 4 m with the camera tilted 30 degrees. A letter "O" on the
+      poster that SIFT detects at scale $\sigma \approx 6$ pixels in the first photo is detected at about
+      $\sigma \approx 3$ in the second (half as big), and its orientation reads about 30 degrees
+      different. Because each descriptor is computed on a patch resized to its scale and turned to its
+      orientation, the two 128-number vectors come out close, and the ratio test pairs them
+      (illustrative numbers).
+    confusions: |
+      **SIFT vs HOG:** both use gradient-direction histograms, but SIFT describes small patches around
+      sparse keypoints for matching, while HOG describes a whole window densely for detection.
+      **SIFT vs ORB:** SIFT's descriptor is 128 floating-point numbers compared by Euclidean distance;
+      ORB's is 256 bits compared by counting differing bits, much faster but usually less robust.
+      **SIFT is both a detector and a descriptor;** people sometimes use only one half.
+    visual:
+      kind: diagram
+      spec: "Left: a stack of blurred images in two octaves with DoG images between them; one pixel highlighted and its 26 neighbors in the levels above and below. Right: a keypoint patch rotated to its orientation, divided into a 4 × 4 grid, each cell with an 8-arrow star whose arrow lengths show the histogram."
+    # From source-notes/computer_vision_glossary.md, section 3, and source-notes/extra_terms.tsv.
+    # Both accurate ("more accurate" in the TSV entry is a fair generalization: SIFT is usually more
+    # robust, ORB much faster).
+    notesOriginal: |
+      *   **SIFT (Scale-Invariant Feature Transform):** Detects scale- and rotation-invariant keypoints using Difference of Gaussians (DoG).
+
+      SIFT/ORB: match distinctive landmark points across multiple photos
+      - Sift is slower but more accurate than ORB (ORB is better for real time)
+    notesCorrection: null
+
+  - id: surf
+    term: "SURF (Speeded-Up Robust Features)"
+    aliases: ["SURF", "Speeded-Up Robust Features"]
+    lessonId: cv-features-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [sift, box-blur]
+    related: [orb, feature-matching]
+    compareWith: [sift]
+    bridges:
+      - conceptId: sift
+        relation: fixes-flaw-in
+        sentence: "SURF follows SIFT's plan (scale search, orientation, gradient-based descriptor) but replaces its slow steps with cheap approximations to run faster."
+      - conceptId: box-blur
+        relation: extends
+        sentence: "SURF replaces Gaussian filters with box filters like a box blur, whose sums an integral image computes in a handful of lookups at any size."
+    definition: "A keypoint detector and descriptor (2006) designed as a faster approximation of SIFT. It replaces Gaussian filtering with box filters computed quickly from an integral image, and its descriptor has 64 numbers."
+    analogy: "Estimating a room's floor area from a few tape measurements of rectangles instead of counting every floor tile. Once you keep a running total, the sum over any rectangle costs four lookups, however big the rectangle is."
+    analogyLimit: "The rectangle trick is exact for sums; SURF's box filters only approximate the smooth Gaussian-based filters, which is part of why it is fast but slightly less precise."
+    simpleExplanation: null
+    deepExplanation: |
+      SIFT is accurate but slow, mostly because of all the Gaussian blurring. SURF (Bay, Tuytelaars
+      and Van Gool, 2006) keeps the same plan and cuts the cost.
+
+      1. **Integral image.** First build a table where each entry holds the sum of all pixels above and
+         to the left of it. The sum of **any rectangle** then takes only four lookups, whatever its size.
+      2. **Box-filter detector.** SURF finds blobs with an approximation of a curvature measure (the
+         determinant of the Hessian, which measures how sharply brightness curves in two directions)
+         built from box filters: rectangles of +1 and −1 weights. Thanks to the integral image, a big
+         filter costs the same as a small one, so SURF searches scale by **enlarging the filter**
+         instead of shrinking the image.
+      3. **Orientation** comes from simple left-right and up-down box responses (Haar wavelets) around
+         the point.
+      4. **Descriptor:** a 4 × 4 grid of cells around the keypoint; each cell stores 4 sums of those
+         responses, giving **64** numbers (half of SIFT's 128).
+
+      SURF was patented, and OpenCV keeps it in an optional "non-free" module. In practice ORB (next), or
+      SIFT since its patent expired, is now used more often.
+    example: |
+      Image (3 × 3):
+      $\begin{pmatrix} 1 & 2 & 3 \\ 4 & 5 & 6 \\ 7 & 8 & 9 \end{pmatrix}$, integral image:
+      $\begin{pmatrix} 1 & 3 & 6 \\ 5 & 12 & 21 \\ 12 & 27 & 45 \end{pmatrix}$.
+      The sum of the bottom-right 2 × 2 block (5 + 6 + 8 + 9 = 28) is
+      $45 - 6 - 12 + 1 = 28$: four lookups, and it would still be four for a 200 × 200 block.
+    confusions: "SURF is not a different idea from SIFT so much as a faster approximation of it. Its descriptor is still floating-point (64 numbers, Euclidean distance), unlike ORB's binary one. Don't confuse its integral-image trick with the Gaussian blur it approximates."
+    visual:
+      kind: diagram
+      spec: "Left: an integral image with a rectangle highlighted and its four corner lookups labeled A, B, C, D, sum = D − B − C + A. Right: a smooth second-derivative-of-Gaussian filter beside its blocky box-filter approximation with +1 and −2 regions."
+    # From source-notes/computer_vision_glossary.md, section 3. Accurate.
+    notesOriginal: |
+      *   **SURF (Speeded-Up Robust Features):** Accelerated approximation of SIFT using integral images.
+    notesCorrection: null
+
+  - id: orb
+    term: "ORB (Oriented FAST and Rotated BRIEF)"
+    aliases: ["ORB", "Oriented FAST and Rotated BRIEF", "ORB features"]
+    lessonId: cv-features-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [fast, feature-descriptor, scale-rotation-invariance, sift]
+    related: [slam, feature-matching, harris-corner-detector, bit-and-byte, numeric-precision]
+    compareWith: [sift]
+    bridges:
+      - conceptId: fast
+        relation: extends
+        sentence: "ORB uses FAST to find corners, then adds what FAST lacks: a scale search over an image pyramid and an orientation for each corner."
+      - conceptId: sift
+        relation: contrasts
+        sentence: "SIFT describes a patch with 128 floating-point numbers; ORB uses 256 yes-or-no bits, which are far quicker to compute and compare."
+    definition: "A fast, patent-free keypoint detector and descriptor (2011): FAST corners given an orientation and found at several scales, described by rotated BRIEF, a string of 256 bits. Descriptors are compared by counting differing bits (Hamming distance)."
+    analogy: "Describing a face with 256 quick yes-or-no questions: 'Is this spot darker than that spot?' Two faces are similar if they answer most questions the same way, and you can compare answer sheets almost instantly by counting disagreements."
+    analogyLimit: "A person picks sensible questions; ORB's pairs of spots were chosen once, by learning from training images, and are the same for every patch. Yes-or-no answers also throw away how much darker, so ORB is less robust than SIFT."
+    simpleExplanation: null
+    deepExplanation: |
+      ORB (Rublee and colleagues, 2011) was designed as a free, real-time alternative to SIFT and SURF.
+
+      **Oriented FAST (the detector):**
+
+      1. Run FAST on an **image pyramid** (the image shrunk step by step), so corners are found at
+         several scales.
+      2. Rank the corners with the Harris score and keep the best $N$.
+      3. Give each an **orientation**: compute the brightness-weighted center of the patch (its
+         intensity centroid); the direction from the corner to that center is the patch's angle.
+
+      **Rotated BRIEF (the descriptor):**
+
+      4. BRIEF compares the brightness of 256 fixed pairs of pixels in a smoothed patch. Each comparison
+         gives one bit: 1 if the first pixel is darker than the second, else 0.
+      5. ORB **rotates the pattern of pairs** by the keypoint's orientation, so the bits survive rotation,
+         and uses a set of pairs chosen by learning to be informative and uncorrelated.
+
+      The result is 256 bits, only 32 bytes (a byte is 8 bits). Two descriptors are compared by
+      **Hamming distance**: the number of positions where the bits differ. A computer does this with an
+      exclusive-or followed by a bit count, one of the cheapest operations there is.
+
+      ORB is much faster than SIFT and is the workhorse of real-time systems such as ORB-SLAM (a well
+      known SLAM system, Module 19), usually at some cost in robustness to big changes in scale or view.
+    example: |
+      Two 8-bit snippets of descriptors (real ones have 256 bits):
+      A = 1011 0010 and B = 1001 1010. They differ in positions 3 and 5, so the Hamming distance is 2.
+      A third snippet C = 0100 1101 differs from A in all 8 positions: distance 8. A matches B.
+    confusions: "ORB's descriptor is binary, usually stored as 32 bytes: compare it with Hamming distance; Euclidean distance on the packed byte values gives meaningless results. FAST is ORB's detector, not the whole method. 'Rotated BRIEF' means the comparison pattern is turned to the keypoint's angle, not that the image is rotated."
+    visual:
+      kind: diagram
+      spec: "A patch with a keypoint, an arrow to its intensity centroid showing the orientation, and several line segments joining pixel pairs, all rotated with the patch. Beside it, two bit strings with differing bits highlighted and the count shown."
+    # From source-notes/computer_vision_glossary.md, section 3, and source-notes/extra_terms.tsv.
+    # Accurate.
+    notesOriginal: |
+      *   **FAST / ORB:** Efficient keypoint detector (FAST) combined with an oriented BRIEF descriptor, designed for real-time applications.
+
+      SIFT/ORB: match distinctive landmark points across multiple photos
+      - Sift is slower but more accurate than ORB (ORB is better for real time)
+    notesCorrection: null
+
+  - id: hog
+    term: "HOG (Histogram of Oriented Gradients)"
+    aliases: ["HOG", "Histogram of Oriented Gradients", "HOG descriptor"]
+    lessonId: cv-features-2
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [image-gradient, histogram, feature-descriptor, sift, support-vector-machine]
+    related: [object-detection, convolutional-layer, cnn-hierarchy, sobel-scharr]
+    compareWith: [sift]
+    bridges:
+      - conceptId: histogram
+        relation: extends
+        sentence: "HOG builds a histogram in every small cell of the image, counting gradient directions instead of pixel brightness."
+      - conceptId: image-gradient
+        relation: extends
+        sentence: "Each pixel votes with its image gradient: the gradient's direction picks the histogram bin and its strength sets the vote's weight."
+      - conceptId: sift
+        relation: contrasts
+        sentence: "SIFT describes small patches around a few keypoints for matching; HOG describes every cell of a whole window to decide what object is in it."
+    definition: "A descriptor (2005) that summarizes the shape in an image window by counting gradient directions in a grid of small cells, then normalizing over neighboring cells. It was the standard feature for pedestrian detection before deep learning."
+    analogy: "Describing a figure by the direction of its pen strokes, region by region: 'top cells mostly curved, middle mostly vertical, bottom two diagonal legs'. You can recognize a person from that stroke summary even without color or texture."
+    analogyLimit: "Pen strokes are drawn on purpose; HOG just counts every brightness change, including clutter in the background. And it is tied to a fixed window shape, so it suits upright people far better than objects that bend or turn."
+    simpleExplanation: null
+    deepExplanation: |
+      HOG (Dalal and Triggs, 2005) describes a whole detection window, not a single keypoint.
+
+      1. **Gradients.** Compute each pixel's image gradient: a strength and a direction.
+      2. **Cells.** Divide the window into cells of 8 × 8 pixels. In each cell, build a 9-bin histogram
+         of directions from 0 to 180 degrees (20 degrees per bin; light-to-dark and dark-to-light count
+         as the same direction). Each pixel votes with its gradient strength, split between the two
+         nearest bins.
+      3. **Blocks.** Group 2 × 2 cells into a block and normalize the block's 36 numbers to length 1, so
+         a brighter or higher-contrast photo gives the same values. Blocks overlap by one cell.
+      4. **Concatenate** every block's numbers into one long vector.
+
+      For the classic 64 × 128 pedestrian window: 8 × 16 cells, 7 × 15 overlapping blocks, each with
+      36 numbers, giving $7 \times 15 \times 36 = 3780$ numbers.
+
+      **Detection.** Slide the window across the image (at several sizes), compute HOG at each position,
+      and let a linear SVM (Module 6) decide "person or not". CNNs (Module 16) later replaced
+      hand-designed HOG with filters learned from data, but their first layers learn similar
+      edge-direction detectors.
+    example: |
+      One cell, bins centered at 0, 20, 40, ..., 160 degrees.
+
+      - A pixel with direction 30 degrees and strength 10 sits halfway between bins 20 and 40, so each
+        gets 5.
+      - A pixel with direction 165 degrees and strength 8 is a quarter of the way from 160 toward 180,
+        which wraps around to 0: bin 160 gets $8 \times 0.75 = 6$ and bin 0 gets 2.
+
+      After all 64 pixels vote, a cell on a person's upright leg has most of its weight in the bins near
+      0 degrees (a vertical edge has a horizontal gradient).
+    confusions: "HOG is dense (every cell of a window), SIFT is sparse (patches at keypoints). HOG is a feature, not a detector: the SVM on top makes the decision. And 'gradient' here is the image gradient, not the training gradient of Module 2."
+    visual:
+      kind: diagram
+      spec: "A pedestrian image with an 8 × 8 cell grid overlaid; next to it the same grid where each cell shows a small star of 9 line segments whose lengths are the histogram counts, so the figure's outline appears as stroke directions. A 2 × 2 block is outlined to show normalization."
+    # From source-notes/computer_vision_glossary.md, section 3. Accurate.
+    notesOriginal: |
+      *   **HOG (Histogram of Oriented Gradients):** Counts occurrences of gradient orientations in localized portions of an image; historically popular for pedestrian detection.
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 3: Matching and aligning images
+  # -------------------------------------------------------------------------
+  - id: feature-matching
+    term: "Feature matching"
+    aliases: ["keypoint matching", "descriptor matching"]
+    lessonId: cv-features-3
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [feature-descriptor, euclidean-distance, k-nearest-neighbors]
+    related: [ransac, image-stitching, approximate-nearest-neighbor, optical-flow, structure-from-motion]
+    compareWith: []
+    bridges:
+      - conceptId: k-nearest-neighbors
+        relation: extends
+        sentence: "Matching is a nearest-neighbor search, as in k-NN: for each descriptor in one image, find the closest descriptors in the other."
+      - conceptId: euclidean-distance
+        relation: extends
+        sentence: "Closeness is measured with Euclidean distance for float descriptors like SIFT; binary descriptors like ORB count differing bits instead."
+    definition: "Pairing up keypoints in two images that show the same physical spot, by finding descriptors that are closest to each other. The result is a list of candidate matches, some of which are wrong."
+    analogy: "Matching guests to name tags at a reunion by comparing descriptions. If a guest's description fits one tag far better than any other, you hand it over. If it fits two tags about equally (identical twins), you hold back rather than guess."
+    analogyLimit: "At a reunion every guest has exactly one tag. Between two photos many keypoints have no partner at all (they are out of view or hidden), and repeated patterns produce many look-alikes."
+    simpleExplanation: null
+    deepExplanation: |
+      After detecting keypoints and computing descriptors in two images, matching pairs them up.
+
+      1. **Nearest neighbor.** For each descriptor in image A, find the closest descriptor in image B:
+         Euclidean distance for SIFT or SURF, Hamming distance (count of differing bits) for ORB. With
+         thousands of keypoints, checking every pair (brute force) is fine; for millions, approximate
+         search structures (such as k-d trees, used by the FLANN library) are faster.
+      2. **Ratio test.** Also find the **second** closest. Accept the match only if the nearest distance
+         divided by the second nearest is below a cutoff, commonly 0.7 to 0.8. A clear winner is
+         probably right; two near-ties (identical windows on a facade) are ambiguous, so the match is
+         dropped.
+      3. **Cross-check (optional).** Keep a pair only if each is the other's nearest neighbor.
+
+      Even after these filters, a fraction of matches is wrong. That is why matching is almost always
+      followed by a robust fitting step, RANSAC (later in this lesson), that keeps only the matches
+      agreeing with one consistent geometric transformation.
+    example: |
+      Keypoint P in image A has distance 0.30 to its nearest descriptor in B and 0.60 to the second
+      nearest: ratio $0.30 / 0.60 = 0.5$, below 0.8, so accept. Keypoint Q has distances 0.42 and 0.46:
+      ratio $\approx 0.91$, so reject; Q is probably one of several identical windows.
+    confusions: "Matching is not the same as tracking (following points across consecutive video frames, as optical flow does in Module 18), and it does not check geometry: a pair can be the closest descriptors and still be wrong. 'Closest' must use the right distance for the descriptor type."
+    visual:
+      kind: diagram
+      spec: "Two photos of the same building side by side with lines joining matched keypoints; most lines parallel and green, a few crossing at odd angles and red, labeled 'wrong matches remain'."
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: affine-transformation
+    term: "Affine transformation"
+    aliases: ["affine transform", "affine map"]
+    lessonId: cv-features-3
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [linear-transformation, matrix-multiplication, vector]
+    related: [data-augmentation, weight-matrix, homography, image-stitching]
+    compareWith: [linear-transformation, homography]
+    bridges:
+      - conceptId: linear-transformation
+        relation: extends
+        sentence: "An affine transformation is a linear transformation followed by a shift: rotate, scale or shear with a matrix, then add a translation."
+      - conceptId: matrix-multiplication
+        relation: extends
+        sentence: "Adding a 1 to each point turns the shift into part of a single 3 × 3 matrix, so chaining transformations is just matrix multiplication."
+    definition: "A transformation that applies a linear transformation (rotate, scale, shear, flip) and then a shift (translation). It keeps straight lines straight and parallel lines parallel, but can change lengths and angles."
+    analogy: "Moving a printed photo on a rubber mat: you can stretch, tilt and shear the mat, then slide it anywhere on the table. The grid printed on it stays made of straight, parallel lines; it just moves and skews as a whole."
+    analogyLimit: "The rubber mat stays flat on the table, so the analogy hides what affine maps cannot do: make parallel lines meet, the way railway tracks seem to in a photo. That needs a homography."
+    simpleExplanation: null
+    deepExplanation: |
+      In 2D, an affine transformation maps a point $\mathbf{x} = (x, y)$ to
+
+      $$\mathbf{x}' = A\mathbf{x} + \mathbf{t}$$
+
+      where $A$ is a 2 × 2 matrix (the linear part: rotation, scaling, shear, reflection) and
+      $\mathbf{t}$ is a 2-entry translation vector (the shift). That makes **6 numbers** in total.
+
+      What is kept: straight lines, parallel lines, and ratios along a line (the midpoint of a segment
+      stays the midpoint). What can change: lengths, angles, and the position of the origin, which is
+      exactly why it is not a linear transformation in Module 1's strict sense. Many texts (and the
+      everyday phrase "linear function" for $y = mx + b$) still call affine maps "linear" loosely;
+      strictly, translation on its own is not linear, because it moves the origin.
+
+      **Homogeneous coordinates.** Write the point as $(x, y, 1)$. Then the whole map is one
+      3 × 3 matrix with bottom row $(0, 0, 1)$:
+
+      $$\begin{pmatrix} x' \\ y' \\ 1 \end{pmatrix} = \begin{pmatrix} a & b & t_x \\ c & d & t_y \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} x \\ y \\ 1 \end{pmatrix}$$
+
+      Now translation is a matrix multiplication too, and a chain of transformations is one matrix
+      product. Libraries such as OpenCV store just the top 2 × 3 part.
+
+      **Fitting one.** Each matched pair of points gives 2 equations, so 3 pairs (not all on one line)
+      pin down the 6 numbers. Uses: aligning scanned pages, small-motion image alignment, and data
+      augmentation (random rotations, shifts and shears of training images).
+    example: |
+      Rotate 90 degrees anticlockwise, then shift by (5, 2). The point (3, 4) goes to $(-4, 3)$ after
+      rotation, then to $(1, 5)$ after the shift. With homogeneous coordinates in one step:
+
+      $$\begin{pmatrix} 0 & -1 & 5 \\ 1 & 0 & 2 \\ 0 & 0 & 1 \end{pmatrix} \begin{pmatrix} 3 \\ 4 \\ 1 \end{pmatrix} = \begin{pmatrix} 0 - 4 + 5 \\ 3 + 0 + 2 \\ 1 \end{pmatrix} = \begin{pmatrix} 1 \\ 5 \\ 1 \end{pmatrix}$$
+    confusions: |
+      **Affine vs linear:** linear keeps the origin fixed; affine adds a shift. A neural network layer
+      before its activation, $W\mathbf{x} + \mathbf{b}$, is affine. **Affine vs homography:** affine
+      keeps parallel lines parallel; a homography can make them meet, which is how perspective looks.
+      **Not always rigid:** only rotation plus translation keeps shapes and sizes; affine maps can
+      stretch and shear.
+    visual:
+      kind: interactive
+      spec: "A grid with a photo on it and sliders for rotation, scale x, scale y, shear and translation; the grid deforms live, always staying parallel, and the 3 × 3 matrix updates beside it."
+    # From source-notes/computer_vision_glossary.md, section 3. Calls it a "linear transformation"
+    # while listing translation: the common loose usage of "linear", not a wrong claim, so no
+    # correction; the strict distinction is taught in the explanation, confusions and a question.
+    notesOriginal: |
+      *   **Affine Transformation:** Linear transformation preserving points, straight lines, and parallelism (translation, scaling, rotation, shearing).
+    notesCorrection: null
+
+  - id: homography
+    term: "Homography"
+    aliases: ["projective transformation", "perspective transformation", "planar homography"]
+    lessonId: cv-features-3
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [affine-transformation, feature-matching]
+    related: [ransac, image-stitching, camera-calibration, pinhole-camera-model, epipolar-geometry]
+    compareWith: [affine-transformation, epipolar-geometry]
+    bridges:
+      - conceptId: affine-transformation
+        relation: extends
+        sentence: "A homography is an affine transformation whose bottom row is no longer fixed at (0, 0, 1), followed by a divide; that divide is what lets parallel lines meet, as in perspective."
+      - conceptId: feature-matching
+        relation: extends
+        sentence: "Four matched point pairs, found by feature matching, are enough to work out a homography between two photos."
+    definition: "A 3 × 3 matrix that maps points in one image to points in another when both show the same flat surface (or when the camera only rotated in place). It captures perspective: straight lines stay straight, but parallel lines can meet and far parts shrink."
+    analogy: "Shining a slide projector onto a wall at an angle. The rectangle on the slide lands as a tilted four-sided shape; the far side is smaller and the parallel edges lean toward each other, but every straight line on the slide is still straight on the wall."
+    analogyLimit: "The projector shows one flat picture landing on one flat wall, which is exactly when a homography is valid. Photos of a real 3D scene from two different positions are not related by a single homography, because near and far objects shift by different amounts."
+    simpleExplanation: |
+      A homography describes how a flat surface looks when seen from a different angle. A rectangle,
+      like a sheet of paper or a soccer field, becomes a general four-sided shape in the photo:
+      straight lines stay straight, but parallel lines can lean toward each other and the far part
+      looks smaller. If you know where four corners land, you know where every other point of the
+      surface lands. It only works for flat surfaces, or when the camera just turns in place without
+      moving.
+    deepExplanation: |
+      **The formula.** Write a point in homogeneous coordinates $(x, y, 1)$ and multiply by a 3 × 3
+      matrix $H$:
+
+      $$\begin{pmatrix} x' \\ y' \\ w' \end{pmatrix} = H \begin{pmatrix} x \\ y \\ 1 \end{pmatrix}, \qquad \text{new point} = \left(\frac{x'}{w'},\ \frac{y'}{w'}\right)$$
+
+      For an affine map the bottom row of $H$ is $(0, 0, 1)$, so $w' = 1$ and the divide does nothing.
+      A homography allows any bottom row, so $w'$ varies across the image. Dividing by a larger $w'$
+      shrinks those points, which is how the far side of a surface gets smaller and parallel lines meet.
+
+      **Degrees of freedom.** $H$ has 9 entries, but multiplying all of them by the same number gives
+      the same mapping (the divide cancels it), so only **8** numbers matter. Each matched point pair
+      gives 2 equations, so **4 pairs** (no three on one line) determine $H$. With more pairs, a
+      least-squares fit; with wrong matches, RANSAC (next).
+
+      **When it is valid.** A homography exactly relates two images when
+
+      1. all the points lie on **one plane** in the world (a document, a wall, a floor, a sports field),
+         seen from any two viewpoints; or
+      2. the camera only **rotates about its center** without moving, for any scene; this is the basis
+         of panoramas.
+
+      It is approximately valid when the scene is very far away. Otherwise, with a 3D scene and a moving
+      camera, near objects shift more than far ones (**parallax**), and no single homography fits.
+
+      **Uses.** Straightening a photographed document, stitching panoramas, drawing virtual lines on a
+      sports field, turning a road camera view into a bird's-eye view, and calibrating cameras.
+    example: |
+      Take $H = \begin{pmatrix} 1 & 0 & 0 \\ 0 & 1 & 0 \\ 0.002 & 0 & 1 \end{pmatrix}$, so $w' = 0.002x + 1$.
+
+      Points on the line $y = 100$, equally spaced in $x$:
+
+      | $x$ | $w'$ | new $x$ | new $y$ |
+      | --- | --- | --- | --- |
+      | 0 | 1.0 | 0 | 100 |
+      | 100 | 1.2 | 83.3 | 83.3 |
+      | 300 | 1.6 | 187.5 | 62.5 |
+      | 500 | 2.0 | 250 | 50 |
+
+      The steps in $x$ shrink (like fence posts receding), and the line $y = 100$, parallel to the
+      x-axis $y = 0$ (which stays put), now slopes toward it: the gap shrinks from 100 to 50.
+    confusions: |
+      **Homography vs affine:** affine keeps parallel lines parallel (6 numbers); a homography need not
+      (8 numbers). **Homography vs fundamental matrix:** a homography maps a point to a **point**, and
+      only for a plane or a rotating camera; epipolar geometry (lesson 4) maps a point to a **line**, for
+      any scene. **Not valid for every photo pair:** a moving camera and a 3D scene give parallax, which
+      shows up as ghosting in a stitched panorama.
+    visual:
+      kind: interactive
+      spec: "A photo of a document on a desk; the learner drags the four corners of a quadrilateral onto the page corners and the rectified, flat page appears beside it, with the 3 × 3 matrix shown."
+    # From source-notes/computer_vision_glossary.md, section 3. As worded it suggests any two
+    # images of a scene; a homography needs a planar scene or a purely rotating camera.
+    notesOriginal: |
+      *   **Homography (Projective Transformation):** A $3 \times 3$ mapping matrix between two planar projections of the same scene.
+    notesCorrection: "Not every two photos of the same scene are related by a homography. It holds exactly when the points lie on one flat surface (a plane), or when the camera only rotates without moving. For a 3D scene photographed from two different positions, near and far objects shift differently (parallax), and no single 3 × 3 matrix fits."
+
+  - id: ransac
+    term: "RANSAC (Random Sample Consensus)"
+    aliases: ["RANSAC", "Random Sample Consensus"]
+    lessonId: cv-features-3
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [outlier, linear-regression, homography, feature-matching]
+    related: [monte-carlo-estimation, image-stitching, epipolar-geometry, structure-from-motion, mean-squared-error]
+    compareWith: [linear-regression]
+    bridges:
+      - conceptId: linear-regression
+        relation: fixes-flaw-in
+        sentence: "Least squares lets every point pull on the fit, so a few outliers drag the line far away; RANSAC fits to small random samples and keeps the model most points agree with."
+      - conceptId: outlier
+        relation: extends
+        sentence: "RANSAC sorts points into inliers and outliers by distance from a candidate model, and then ignores the outliers completely."
+      - conceptId: feature-matching
+        relation: fixes-flaw-in
+        sentence: "Feature matching always leaves some wrong matches; RANSAC finds the transformation that the correct matches agree on and throws the wrong ones out."
+    definition: "A method (1981) for fitting a model to data with many outliers: repeatedly fit the model to a tiny random sample, count how many points agree with it, and keep the model with the most agreement. It is the standard way to estimate a homography from matches that include mistakes."
+    analogy: "Finding the true story from many witnesses, some of whom are lying. Pick two witnesses at random, assume they are honest, and see how many others tell a consistent story. Liars rarely agree with each other, so after enough tries the version with the most supporters is the truth."
+    analogyLimit: "Witnesses can coordinate their lies; random outliers in data almost never do, and RANSAC relies on that. If wrong points happen to line up in a consistent pattern, for example a repeated texture, RANSAC can be fooled."
+    simpleExplanation: |
+      Ordinary line fitting listens to every point, so a few wildly wrong points can drag the line
+      away. RANSAC instead picks the smallest number of points needed, say two for a line, at random,
+      draws the line through them, and counts how many other points lie close to it. It repeats this
+      many times and keeps the line with the most supporters. Wrong points rarely agree with each other,
+      so the winning line is the one the good points share. Finally it refits using only those good
+      points.
+    deepExplanation: |
+      **The loop.** Given data, a model type and a distance threshold $\epsilon$:
+
+      1. Randomly pick the **minimal sample**: 2 points for a line, 3 pairs for an affine map, 4 pairs
+         for a homography, 8 (or 7) pairs for a fundamental matrix.
+      2. Fit the model to just that sample.
+      3. Count **inliers**: points within $\epsilon$ of the model (for a homography, matches whose
+         mapped point lands within a few pixels of its partner).
+      4. Keep the model with the most inliers so far. Repeat.
+      5. Refit the best model on **all** its inliers, for example with least squares.
+
+      **How many tries?** Let $w$ be the fraction of inliers, $s$ the sample size and $p$ the chance you
+      want of drawing at least one all-inlier sample. One sample is all inliers with probability $w^s$,
+      so you need
+
+      $$N = \frac{\log(1 - p)}{\log(1 - w^s)}$$
+
+      tries. With $p = 0.99$ and $w = 0.5$: a line ($s = 2$) needs 17, a homography ($s = 4$) needs 72,
+      and $s = 8$ needs 1,177. The cost grows quickly with $s$ and with the outlier share, which is why
+      minimal samples are kept small.
+
+      **Why it works.** Least squares (Module 6) minimizes the sum of squared errors, so one point far
+      away contributes a huge squared error and pulls the fit toward itself. RANSAC gives an outlier no
+      vote at all once it falls outside $\epsilon$.
+
+      **Edge cases.** The threshold $\epsilon$ must be chosen to fit the noise level. RANSAC is random,
+      so runs can differ slightly. If inliers are rare or several structures exist (two walls), it may
+      lock onto the wrong one. Variants such as MSAC and PROSAC refine scoring and sampling.
+    example: |
+      Points (0, 1), (1, 3), (2, 5), (3, 7), (4, 9) lie on $y = 2x + 1$; add two outliers (1, 12) and (3, 0).
+
+      - **Least squares on all 7** gives $y \approx 0.67x + 3.95$: the slope is a third of the true 2.
+      - **RANSAC**, threshold 0.5. Sample (0, 1) and (4, 9): line $y = 2x + 1$; the 5 true points fit
+        exactly, the outliers miss by 9 and 7: **5 inliers**. Sample (1, 12) and (3, 0): line
+        $y = -6x + 18$; only those 2 points fit: **2 inliers**.
+      - The 5-inlier model wins; refitting on its inliers gives exactly $y = 2x + 1$.
+    confusions: |
+      **Not a model type** but a fitting strategy: it wraps any model (line, homography, fundamental
+      matrix). **Not the same as removing outliers first:** it finds them as a side effect of finding
+      the model. **Not guaranteed:** it finds the right answer with high probability, given enough
+      iterations and an inlier fraction that is not too low.
+    visual:
+      kind: interactive
+      spec: "A scatter of points along a line plus scattered outliers. A button draws a random pair, shows the line through them and a band of width 2ε, and counts inliers; the best line so far stays highlighted, with the least-squares line shown dashed for comparison."
+    # From source-notes/computer_vision_glossary.md, section 3. Loosely worded ("extreme
+    # outliers", "matching mismatched keypoints") but not wrong; expanded above.
+    notesOriginal: |
+      *   **RANSAC (Random Sample Consensus):** Iterative method to estimate mathematical model parameters from data containing extreme outliers (e.g., matching mismatched keypoints).
+    notesCorrection: null
+
+  - id: image-stitching
+    term: "Image stitching"
+    aliases: ["panorama stitching", "panoramic stitching", "image mosaicking"]
+    lessonId: cv-features-3
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [feature-matching, homography, ransac]
+    related: [sift, orb, structure-from-motion, photogrammetry]
+    compareWith: []
+    bridges:
+      - conceptId: homography
+        relation: extends
+        sentence: "Stitching uses a homography between each pair of overlapping photos to warp them onto one shared canvas."
+      - conceptId: ransac
+        relation: extends
+        sentence: "RANSAC picks out the correct matches so one wrong match cannot bend the whole panorama."
+    definition: "Combining several overlapping photos into one larger image, such as a panorama. It chains keypoint matching, RANSAC, homography warping and blending."
+    analogy: "Taping overlapping holiday photos into one long strip: you slide and tilt each print until the shared buildings line up, then smooth over the seams."
+    analogyLimit: "Prints on a table can only slide and rotate flat; stitching also warps each photo with perspective, and on a wide panorama projects everything onto a curved surface, so the result is not just overlapping rectangles."
+    simpleExplanation: null
+    deepExplanation: |
+      The classic pipeline:
+
+      1. **Detect and describe** keypoints in every photo (SIFT, ORB and so on).
+      2. **Match** descriptors between overlapping photos, with the ratio test.
+      3. **Estimate a homography** for each overlapping pair with RANSAC.
+      4. **Warp** every photo into one shared canvas using its homography. Very wide panoramas are
+         projected onto a cylinder or sphere instead of a flat plane, which would stretch the edges.
+      5. **Blend** the overlaps so seams, exposure differences and small misalignments are hidden, for
+         example by fading one image into the other.
+
+      Why it works: when you turn the camera in place, photos of any scene are related exactly by a
+      homography. If you walk sideways between shots instead, nearby objects shift relative to far ones
+      (parallax), and you see ghosting or doubled objects. That is why phone panorama apps ask you to
+      turn, not walk.
+    example: |
+      Three overlapping photos of a skyline, each 4000 × 3000 pixels, taken by turning on the spot.
+      Matching photos 1 and 2 gives 600 candidate matches; RANSAC finds a homography with 480 inliers
+      and discards 120 wrong matches (illustrative numbers). The same for photos 2 and 3. Warping all
+      three onto one canvas and blending gives a panorama roughly 10,000 pixels wide.
+    confusions: "Stitching makes a flat (or wrapped) 2D picture; it does not recover 3D. Structure from Motion (Module 19) uses similar matching but reconstructs 3D points and camera positions. Stitching a scene with strong parallax needs more than one homography."
+    visual:
+      kind: diagram
+      spec: "Three overlapping photos with matched keypoints joined across overlaps, arrows to warped quadrilaterals placed on one canvas, and the final blended panorama below."
+    notesOriginal: null
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 4: Cameras and two-view geometry
+  # -------------------------------------------------------------------------
+  - id: pinhole-camera-model
+    term: "Pinhole camera model"
+    aliases: ["pinhole camera", "perspective projection", "central projection"]
+    lessonId: cv-features-4
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [projection, homography]
+    related: [camera-intrinsics-extrinsics, depth-estimation, stereo-vision, nerf]
+    compareWith: [projection]
+    bridges:
+      - conceptId: projection
+        relation: contrasts
+        sentence: "Module 1's projection drops points straight onto a plane, so size never depends on distance; the pinhole model sends every ray through one point, so far things look smaller."
+      - conceptId: homography
+        relation: extends
+        sentence: "The homography's divide-by-w comes from here: a pinhole camera divides by depth, and when all points lie on one plane the result is a homography."
+    definition: "The simplest model of a camera: light from each 3D point travels in a straight line through one tiny hole onto an image plane. Image position is the 3D position divided by depth, so far objects appear smaller."
+    analogy: "A camera obscura: a dark room with a tiny hole in one wall. Light from each point outside passes through the hole in a straight line and lands on the opposite wall, painting an upside-down picture of the street, where distant people look tiny."
+    analogyLimit: "A real camera uses a lens to gather more light, which bends straight lines slightly near the edges (lens distortion) and blurs things out of focus. The pinhole model ignores both, so calibration adds distortion terms."
+    simpleExplanation: null
+    deepExplanation: |
+      Put the hole (the **center of projection**) at the origin, with the camera looking along the
+      $Z$ axis, and the image plane at distance $f$, the **focal length**. A 3D point $(X, Y, Z)$ lands
+      on the image at
+
+      $$x = f\,\frac{X}{Z}, \qquad y = f\,\frac{Y}{Z}$$
+
+      by similar triangles. $X$ and $Y$ are the point's sideways and vertical offsets, and $Z$ is its
+      depth in front of the camera.
+
+      **What the divide means.** Double the distance and the image halves. Parallel lines in the world
+      meet at a vanishing point. Depth is lost: every point along one ray through the hole lands on the
+      same pixel, so a single image cannot tell a small near object from a big far one.
+
+      **Not linear, until you add a coordinate.** Dividing by $Z$ is not a linear transformation. In
+      homogeneous coordinates it becomes a matrix multiplication followed by a divide by the last
+      entry, the same trick as the homography. If all points lie on one plane, the mapping between that
+      plane and the image is exactly a homography.
+
+      A real pinhole image forms upside down behind the hole; textbooks draw a virtual image plane in
+      front of it so the picture is upright. The next concept adds pixel units, the image center and the
+      camera's position in the world.
+    example: |
+      Focal length $f = 800$ pixels. A point at $X = 1$ m, $Y = 0.5$ m, $Z = 4$ m lands at
+      $x = 800 \times 1/4 = 200$ and $y = 800 \times 0.5/4 = 100$ pixels from the image center.
+      Move it to $Z = 8$ m: $(100, 50)$, half as far from the center. A person 1.8 m tall standing
+      6 m away appears $800 \times 1.8 / 6 = 240$ pixels tall.
+    confusions: "Perspective projection is not Module 1's (orthographic) projection, where distance has no effect on size. The focal length here is a geometric distance, not zoom 'quality'. One pinhole image loses depth; recovering it needs a second view or extra knowledge."
+    visual:
+      kind: diagram
+      spec: "Side view: a 3D point, a straight ray through the pinhole at the origin, and the image plane at distance f; similar triangles labeled Y, Z and y, f. A second, farther point of the same height lands closer to the center."
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: camera-intrinsics-extrinsics
+    term: "Camera intrinsics and extrinsics"
+    aliases: ["camera intrinsics", "camera extrinsics", "intrinsic parameters", "extrinsic parameters", "intrinsic matrix", "camera matrix"]
+    lessonId: cv-features-4
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [pinhole-camera-model, affine-transformation, matrix-multiplication]
+    related: [six-dof-pose, odometry, slam, structure-from-motion, nerf, camera-calibration]
+    compareWith: [camera-calibration]
+    bridges:
+      - conceptId: pinhole-camera-model
+        relation: extends
+        sentence: "The pinhole model gives positions in units of focal length from the image center; intrinsics convert that to actual pixel coordinates."
+      - conceptId: affine-transformation
+        relation: extends
+        sentence: "Extrinsics are a 3D rotation plus a translation, an affine map with no stretching, that moves world coordinates into the camera's own coordinates."
+    definition: "The two sets of numbers that tell you which pixel any 3D point lands on. Intrinsics describe the camera itself (focal length, principal point); extrinsics describe where the camera is and which way it points (rotation and translation)."
+    analogy: "A slide projector on a tripod. Intrinsics are the projector's own lens and slide settings: how much it magnifies and where the center of the slide is. Extrinsics are where you put the tripod and which way you aim it. Moving the tripod changes only the extrinsics."
+    analogyLimit: "A projector throws light out while a camera takes light in, but the geometry is the same. Also, changing a zoom lens or focus does change the intrinsics, so 'fixed' only holds while those settings stay put."
+    simpleExplanation: |
+      To predict where a point in the world appears in a photo, you need two things. First, where the
+      camera is standing and which way it is pointing: these are the extrinsics, and they change every
+      time the camera moves. Second, the camera's own built-in properties, mainly how strongly it
+      magnifies and where the center of its image is: these are the intrinsics, and they stay the same
+      wherever you carry the camera. Extrinsics take a world point into the camera's view; intrinsics
+      turn that into a pixel position.
+    deepExplanation: |
+      The full camera model, in homogeneous coordinates:
+
+      $$\lambda \begin{pmatrix} u \\ v \\ 1 \end{pmatrix} = K\,[R \mid \mathbf{t}] \begin{pmatrix} X \\ Y \\ Z \\ 1 \end{pmatrix}$$
+
+      Here $(X, Y, Z)$ is a point in world coordinates, $(u, v)$ its pixel position, and $\lambda$ the
+      point's depth, which the final divide removes.
+
+      **Extrinsics $[R \mid \mathbf{t}]$** (6 numbers). $R$ is a 3 × 3 rotation matrix (3 angles) and
+      $\mathbf{t}$ a translation (3 numbers). Together they move a world point into **camera
+      coordinates**: $\mathbf{X}_c = R\mathbf{X} + \mathbf{t}$. This is the camera's **pose**. Note that
+      $\mathbf{t}$ is not the camera's position; the position is $-R^\top \mathbf{t}$.
+
+      **Intrinsics $K$** (usually 4 or 5 numbers):
+
+      $$K = \begin{pmatrix} f_x & s & c_x \\ 0 & f_y & c_y \\ 0 & 0 & 1 \end{pmatrix}$$
+
+      - $f_x, f_y$: the **focal length** measured in pixels (the physical focal length times pixels per
+        millimeter); usually almost equal.
+      - $(c_x, c_y)$: the **principal point**, where the camera's central axis hits the sensor, close to
+        the image center.
+      - $s$: skew, almost always 0 for modern sensors.
+
+      Then $u = f_x X_c / Z_c + c_x$ and $v = f_y Y_c / Z_c + c_y$ (with $s = 0$).
+
+      **Lens distortion** (a few extra coefficients for bending near the edges) is usually stored with
+      the intrinsics, because it belongs to the camera, not its placement.
+
+      **Who uses which.** Intrinsics are measured once by calibration and reused. Extrinsics change
+      with every frame of a moving camera; estimating them is the job of visual odometry and SLAM
+      (Module 19). Methods that build 3D scenes from photos, such as Structure from Motion and NeRF,
+      need both for every image.
+    example: |
+      Intrinsics: $f_x = f_y = 800$, $c_x = 320$, $c_y = 240$ (a 640 × 480 image), $s = 0$.
+      Extrinsics: no rotation ($R$ = identity) and $\mathbf{t} = (0, 0, 2)$, so the world origin sits
+      2 m in front of the camera.
+
+      World point $(1, 0.5, 2)$: camera coordinates $(1, 0.5, 4)$. Pixel:
+      $u = 800 \times 1/4 + 320 = 520$, $v = 800 \times 0.5/4 + 240 = 340$.
+      Carry the camera elsewhere and only $R$ and $\mathbf{t}$ change; $K$ stays the same.
+    confusions: |
+      **Intrinsics vs extrinsics:** inside the camera vs where the camera is. Moving the camera changes
+      only extrinsics; zooming changes intrinsics. **$\mathbf{t}$ is not the camera position.**
+      **Focal length in pixels vs millimeters:** $f_x$ depends on the sensor's pixel size, so two cameras
+      with the same 50 mm lens can have different $f_x$. **"Camera matrix"** may mean $K$ alone or the
+      full $K[R \mid \mathbf{t}]$; check which.
+    visual:
+      kind: diagram
+      spec: "A world coordinate frame and a camera frame drawn in 3D, an arrow labeled [R | t] between them; then the image plane with the principal point (cx, cy) marked and the focal length f drawn, an arrow labeled K from camera coordinates to pixels."
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: camera-calibration
+    term: "Camera calibration"
+    aliases: ["geometric camera calibration", "intrinsic calibration"]
+    lessonId: cv-features-4
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [camera-intrinsics-extrinsics, keypoints, homography]
+    related: [opencv, stereo-vision, sensor-fusion, harris-corner-detector]
+    compareWith: [camera-intrinsics-extrinsics]
+    bridges:
+      - conceptId: camera-intrinsics-extrinsics
+        relation: extends
+        sentence: "Calibration is how you measure a camera's intrinsics and lens distortion, along with the extrinsics of each calibration photo."
+      - conceptId: homography
+        relation: extends
+        sentence: "Each photo of a flat checkerboard gives a homography between board and image, and several such homographies pin down the intrinsics."
+    definition: "Measuring a camera's intrinsics and lens distortion, usually by photographing a known pattern such as a checkerboard from several angles. The result lets you undistort images and turn pixels into accurate 3D directions."
+    analogy: "Checking a ruler against a reference ruler before measuring anything: you photograph a pattern whose real sizes you already know, and see how the camera reports them."
+    analogyLimit: "A ruler has one error to correct; a camera has several linked unknowns (focal length, image center, lens bending), so many photos from different angles are needed to separate them."
+    simpleExplanation: null
+    deepExplanation: |
+      The standard recipe (Zhang's method, 2000, used by OpenCV's `calibrateCamera`):
+
+      1. Print a **checkerboard** with known square size and photograph it from 10 to 20 different
+         angles and distances.
+      2. **Detect the inner corners** in each photo to sub-pixel accuracy. Checkerboard corners are
+         ideal keypoints: sharp, unambiguous and at known positions on the board.
+      3. The board is flat, so each photo gives a **homography** from board to image. Each homography
+         puts constraints on the intrinsics; several photos solve for them.
+      4. **Refine** everything (intrinsics, distortion coefficients and each photo's extrinsics) to
+         minimize the **reprojection error**: the pixel distance between the detected corners and where
+         the model predicts they should appear.
+
+      The output is $K$ plus distortion coefficients, used to **undistort** images (straightening lines
+      bent by the lens) and for any 3D measurement. Stereo rigs are calibrated jointly to also get the
+      rotation and translation between the two cameras.
+    example: |
+      A 9 × 6 inner-corner checkerboard with 25 mm squares, photographed 15 times, gives
+      15 × 54 = 810 corner detections. Calibration might return $f_x \approx f_y \approx 1400$ pixels and a
+      principal point near the image center, with an average reprojection error of a fraction of a pixel
+      (illustrative values).
+    confusions: "Not the same as model calibration (Module 7), which makes a classifier's probabilities honest; this is geometric. Calibration measures intrinsics; extrinsics of a moving camera must be re-estimated every frame."
+    visual:
+      kind: diagram
+      spec: "A grid of six thumbnails of a checkerboard at different angles with detected corners marked, arrows into a box labeled 'solve', outputting K and distortion coefficients; a before/after pair showing a curved line straightened by undistortion."
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: epipolar-geometry
+    term: "Epipolar geometry"
+    aliases: ["epipolar constraint", "two-view geometry"]
+    lessonId: cv-features-4
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [pinhole-camera-model, camera-intrinsics-extrinsics, homography, ransac]
+    related: [stereo-vision, structure-from-motion, slam, depth-estimation, six-dof-pose]
+    compareWith: [homography]
+    bridges:
+      - conceptId: pinhole-camera-model
+        relation: extends
+        sentence: "A pixel in one pinhole camera could have come from anywhere along its ray; seen from a second camera, that ray is a line, the epipolar line."
+      - conceptId: homography
+        relation: contrasts
+        sentence: "A homography maps a point to a point, but only for a plane or a rotating camera; the fundamental matrix maps a point to a line, for any scene seen from two positions."
+      - conceptId: ransac
+        relation: extends
+        sentence: "The fundamental matrix is estimated from matched points with RANSAC, which also discards matches that break the epipolar constraint."
+    definition: "The geometry linking two camera views of the same 3D scene: a point in one image must appear somewhere along a specific line, its epipolar line, in the other. A 3 × 3 matrix (the fundamental matrix, or the essential matrix for calibrated cameras) captures this."
+    analogy: "Two friends watching a laser pointer's dot from different seats. One sees the dot but not how far away it is, so for her it could be anywhere along her line of sight. From the other seat, that whole line of sight looks like a line across the room, so he knows the dot is somewhere on it."
+    analogyLimit: "The friends see a real line of sight in the room; in images the 'line' is computed from a matrix, and it says nothing about where along it the point is. Finding that needs the actual match, after which the two rays can be crossed to get the depth."
+    simpleExplanation: |
+      When you see a point in one photo, you know which direction it is in but not how far away it is,
+      so it could be anywhere along a line of sight. A second camera standing elsewhere sees that whole
+      line of sight as a line across its own image. So the matching point in the second photo must lie
+      on that line. Instead of searching the whole image for a match, you only search along one line.
+      The fixed relationship between two cameras that gives these lines is epipolar geometry.
+    deepExplanation: |
+      **The setup.** Two cameras with centers $C$ and $C'$; the segment joining them is the **baseline**.
+      A pixel $\mathbf{x}$ in image 1 defines a ray from $C$ into the world. The plane through that ray
+      and the baseline cuts image 2 in a line, the **epipolar line** $\mathbf{l}'$. Every epipolar line in
+      image 2 passes through the **epipole** $\mathbf{e}'$, the image of camera 1's center in camera 2.
+
+      **The fundamental matrix.** With pixels in homogeneous coordinates, there is a 3 × 3 matrix $F$
+      such that every true match $\mathbf{x} \leftrightarrow \mathbf{x}'$ satisfies
+
+      $$\mathbf{x}'^\top F\,\mathbf{x} = 0$$
+
+      and the epipolar line of $\mathbf{x}$ is $\mathbf{l}' = F\mathbf{x}$ (a line $(a, b, c)$ is the set of
+      points with $ax + by + c = 0$). $F$ has 7 degrees of freedom (scale does not matter and it has rank
+      2). It is estimated from 8 or more matches (the eight-point algorithm) inside RANSAC.
+
+      **The essential matrix.** If the intrinsics $K$ are known, $E = K'^\top F K$ works in camera
+      coordinates. It encodes the relative rotation $R$ and translation direction $\mathbf{t}$ between
+      the cameras, $E = [\mathbf{t}]_\times R$, where $[\mathbf{t}]_\times$ is the matrix form of the cross
+      product with $\mathbf{t}$. Decomposing $E$ recovers the relative pose, up to the scale of
+      $\mathbf{t}$: two images alone cannot tell a small scene close up from a big one far away.
+
+      **Uses.** Matching (search along a line, not the whole image); rejecting bad matches; **stereo
+      rectification**, which warps both images so epipolar lines become matching rows, making depth
+      search a 1D scan (Module 19); and relative pose for Structure from Motion and SLAM.
+
+      **Edge cases.** With no baseline (the camera only rotated) there is no epipolar geometry; a
+      homography describes the views instead. If all points lie on one plane, $F$ cannot be pinned down
+      uniquely from them.
+    example: |
+      A rectified stereo pair: two identical cameras side by side, shifted only along $x$. Here
+      $F = \begin{pmatrix} 0 & 0 & 0 \\ 0 & 0 & -1 \\ 0 & 1 & 0 \end{pmatrix}$ (up to scale).
+
+      For the left pixel $\mathbf{x} = (412, 230, 1)$: $F\mathbf{x} = (0, -1, 230)$, the line
+      $-y' + 230 = 0$, that is, row $y' = 230$. Check the constraint for any right pixel
+      $(x', y', 1)$: $\mathbf{x}'^\top F \mathbf{x} = -y' + 230$, which is 0 exactly when $y' = 230$. The
+      match is somewhere on the same row; if it turns up at $x' = 380$, the shift of 32 pixels (the
+      disparity) tells you the depth.
+    confusions: |
+      **Point-to-line, not point-to-point:** without knowing depth, epipolar geometry only narrows the
+      match to a line; a homography gives an exact point but only for a plane. **Fundamental vs
+      essential:** $F$ works in pixels with unknown intrinsics; $E$ needs known intrinsics and directly
+      encodes rotation and translation direction. **Not only for stereo rigs:** it applies to any two
+      views from different positions, such as two frames of a moving camera.
+    visual:
+      kind: diagram
+      spec: "Two camera centers joined by the baseline, a 3D point X with rays to both, the epipolar plane shaded. In image 2 the epipolar line is drawn with candidate points along it for several depths of X, and the epipole marked where the baseline crosses the image plane."
+    # From source-notes/computer_vision_glossary.md, section 3. Incomplete (applies to any two
+    # views, not only stereo rigs) but not wrong; expanded above.
+    notesOriginal: |
+      *   **Epipolar Geometry:** The geometric relationship between two stereo cameras viewing the same 3D scene.
+    notesCorrection: null
+
+flashcards:
+  # --- Lesson 1 ---------------------------------------------------------------
+  - id: keypoints-t2m
+    kind: term_to_meaning
+    conceptId: keypoints
+    front: "Keypoints (corners and blobs)"
+    back: |
+      Small, distinctive image spots, such as corners and blobs, that can be found again in another
+      photo of the same scene; the landmarks used to match, align and track images.
+
+      *Analogy:* the corner-of-a-window jigsaw piece that fits in only one place.
+  - id: keypoints-m2t
+    kind: meaning_to_term
+    conceptId: keypoints
+    front: "_____: small, distinctive image spots, such as corners and blobs, that a computer can find again in another photo of the same scene."
+    back: "Keypoints (interest points)"
+  - id: keypoints-cloze
+    kind: cloze
+    conceptId: keypoints
+    front: "A corner makes a good keypoint because the image gradient is strong in _____ different directions, so the spot cannot slide without changing."
+    back: "two"
+
+  - id: harris-corner-detector-t2m
+    kind: term_to_meaning
+    conceptId: harris-corner-detector
+    front: "Harris corner detector"
+    back: |
+      A classic corner detector that sums gradient products in a window into a 2 × 2 matrix; both
+      eigenvalues large means a corner (one large means an edge). Rotation invariant, not scale invariant.
+
+      *Analogy:* a coin blocked in every direction in a corner of a raised border.
+  - id: harris-corner-detector-m2t
+    kind: meaning_to_term
+    conceptId: harris-corner-detector
+    front: "_____: a 1988 corner detector that scores each pixel from a 2 × 2 matrix of summed gradient products, flagging corners where both eigenvalues are large."
+    back: "Harris corner detector"
+
+  - id: fast-t2m
+    kind: term_to_meaning
+    conceptId: fast
+    front: "FAST corner detector"
+    back: |
+      A very fast corner detector: a pixel is a corner if enough contiguous pixels (often 9) on a ring of
+      16 around it are all much brighter or all much darker. No orientation, scale or descriptor.
+
+      *Analogy:* a guard glancing round a 16-position clock face and counting lit positions.
+  - id: fast-m2t
+    kind: meaning_to_term
+    conceptId: fast
+    front: "_____: a corner detector that tests a ring of 16 pixels for a long contiguous run all brighter, or all darker, than the center pixel."
+    back: "FAST (Features from Accelerated Segment Test)"
+
+  - id: scale-rotation-invariance-t2m
+    kind: term_to_meaning
+    conceptId: scale-rotation-invariance
+    front: "Scale and rotation invariance"
+    back: |
+      Finding the same keypoint, and describing it the same way, after the image is zoomed or rotated.
+      Achieved by searching over scales and describing each patch relative to its dominant orientation.
+
+      *Analogy:* recognizing a friend near or far, head tilted or not.
+  - id: scale-rotation-invariance-m2t
+    kind: meaning_to_term
+    conceptId: scale-rotation-invariance
+    front: "_____: the property of a keypoint method that finds the same spot and gives it the same description after the photo is zoomed in or out or turned."
+    back: "Scale and rotation invariance"
+
+  # --- Lesson 2 ---------------------------------------------------------------
+  - id: feature-descriptor-t2m
+    kind: term_to_meaning
+    conceptId: feature-descriptor
+    front: "Feature descriptor"
+    back: |
+      A vector summarizing the image patch around a keypoint, so that look-alike patches get nearby
+      vectors. Float descriptors (SIFT, SURF) use Euclidean distance; binary ones (ORB) count differing bits.
+
+      *Analogy:* a fingerprint card for each landmark.
+  - id: feature-descriptor-m2t
+    kind: meaning_to_term
+    conceptId: feature-descriptor
+    front: "_____: a vector that summarizes what the image patch around a keypoint looks like, so patches can be compared across photos."
+    back: "Feature descriptor"
+  - id: feature-descriptor-cloze
+    kind: cloze
+    conceptId: feature-descriptor
+    front: "A keypoint says _____ something distinctive is; its descriptor says what it looks like."
+    back: "where"
+
+  - id: sift-t2m
+    kind: term_to_meaning
+    conceptId: sift
+    front: "SIFT (Scale-Invariant Feature Transform)"
+    back: |
+      Finds blob keypoints as Difference-of-Gaussian peaks across position and scale, assigns each a
+      dominant orientation, and describes it with 4 × 4 cells × 8 direction bins = 128 numbers.
+
+      *Analogy:* find the landmark at its easiest distance, face it squarely, then describe it region by region.
+  - id: sift-m2t
+    kind: meaning_to_term
+    conceptId: sift
+    front: "_____: a classic method that finds blobs as Difference-of-Gaussian peaks across scales and describes each with 128 gradient-direction histogram values."
+    back: "SIFT (Scale-Invariant Feature Transform)"
+  - id: sift-cloze
+    kind: cloze
+    conceptId: sift
+    front: "SIFT's descriptor has 4 × 4 cells with 8 direction bins each, giving _____ numbers."
+    back: "128"
+
+  - id: surf-t2m
+    kind: term_to_meaning
+    conceptId: surf
+    front: "SURF (Speeded-Up Robust Features)"
+    back: |
+      A faster approximation of SIFT: box filters computed from an integral image (any size costs the
+      same), Haar-wavelet orientation, and a 64-number descriptor.
+
+      *Analogy:* summing rectangles from a running total instead of counting every tile.
+  - id: surf-m2t
+    kind: meaning_to_term
+    conceptId: surf
+    front: "_____: a 2006 detector and descriptor that approximates SIFT with box filters on an integral image and a 64-number descriptor."
+    back: "SURF (Speeded-Up Robust Features)"
+
+  - id: orb-t2m
+    kind: term_to_meaning
+    conceptId: orb
+    front: "ORB (Oriented FAST and Rotated BRIEF)"
+    back: |
+      FAST corners found on an image pyramid and given an orientation, described by 256 bits from
+      pixel-pair brightness tests rotated to that orientation; compared by Hamming distance. Fast and free.
+
+      *Analogy:* 256 quick yes-or-no questions, compared by counting disagreements.
+  - id: orb-m2t
+    kind: meaning_to_term
+    conceptId: orb
+    front: "_____: a fast, patent-free method that gives FAST corners an orientation and describes them with 256 rotated binary brightness tests."
+    back: "ORB (Oriented FAST and Rotated BRIEF)"
+
+  - id: hog-t2m
+    kind: term_to_meaning
+    conceptId: hog
+    front: "HOG (Histogram of Oriented Gradients)"
+    back: |
+      Describes a whole window by 9-bin gradient-direction histograms in 8 × 8-pixel cells, normalized
+      over overlapping 2 × 2-cell blocks; classically fed to a linear SVM for pedestrian detection.
+
+      *Analogy:* describing a figure by its pen-stroke directions, region by region.
+  - id: hog-m2t
+    kind: meaning_to_term
+    conceptId: hog
+    front: "_____: a 2005 descriptor that counts gradient directions in small cells across a whole detection window, classically used to find pedestrians."
+    back: "HOG (Histogram of Oriented Gradients)"
+  - id: hog-cloze
+    kind: cloze
+    conceptId: hog
+    front: "In HOG, each pixel votes for a direction bin with a weight equal to its gradient _____."
+    back: "strength (magnitude)"
+
+  # --- Lesson 3 ---------------------------------------------------------------
+  - id: feature-matching-t2m
+    kind: term_to_meaning
+    conceptId: feature-matching
+    front: "Feature matching"
+    back: |
+      Pairing keypoints across two images by nearest descriptors, filtered by the ratio test
+      (best clearly closer than second best). Some wrong matches always remain, so RANSAC follows.
+
+      *Analogy:* handing out name tags only when a description clearly fits one tag.
+  - id: feature-matching-m2t
+    kind: meaning_to_term
+    conceptId: feature-matching
+    front: "_____: pairing keypoints in two images that show the same physical spot, by finding descriptors closest to each other."
+    back: "Feature matching"
+  - id: feature-matching-cloze
+    kind: cloze
+    conceptId: feature-matching
+    front: "Lowe's _____ test accepts a match only if the nearest descriptor is clearly closer than the second nearest."
+    back: "ratio"
+
+  - id: affine-transformation-t2m
+    kind: term_to_meaning
+    conceptId: affine-transformation
+    front: "Affine transformation"
+    back: |
+      A linear transformation followed by a shift: $\mathbf{x}' = A\mathbf{x} + \mathbf{t}$, 6 numbers in 2D.
+      Keeps straight lines straight and parallel lines parallel; one 3 × 3 matrix in homogeneous coordinates.
+
+      *Analogy:* stretching and shearing a rubber mat, then sliding it across the table.
+  - id: affine-transformation-m2t
+    kind: meaning_to_term
+    conceptId: affine-transformation
+    front: "_____: a matrix transformation (rotate, scale, shear) followed by a shift, which keeps parallel lines parallel."
+    back: "Affine transformation"
+
+  - id: homography-t2m
+    kind: term_to_meaning
+    conceptId: homography
+    front: "Homography"
+    back: |
+      A 3 × 3 matrix (8 free numbers) mapping points between two images of the same plane, or of any
+      scene when the camera only rotates. Multiply, then divide by the third coordinate: perspective.
+
+      *Analogy:* a slide projector aimed at a wall at an angle.
+  - id: homography-m2t
+    kind: meaning_to_term
+    conceptId: homography
+    front: "_____: a 3 × 3 matrix mapping points between two views of the same flat surface, where parallel lines may meet and far parts shrink."
+    back: "Homography (projective transformation)"
+  - id: homography-cloze
+    kind: cloze
+    conceptId: homography
+    front: "A homography has 8 free numbers, so it needs at least _____ matched point pairs."
+    back: "4"
+
+  - id: ransac-t2m
+    kind: term_to_meaning
+    conceptId: ransac
+    front: "RANSAC (Random Sample Consensus)"
+    back: |
+      Robust fitting: repeatedly fit a model to a minimal random sample, count inliers within a
+      threshold, keep the model with the most, then refit on its inliers. Outliers get no vote.
+
+      *Analogy:* finding the true story from witnesses, some lying; liars rarely agree.
+  - id: ransac-m2t
+    kind: meaning_to_term
+    conceptId: ransac
+    front: "_____: fitting a model to data with many outliers by repeatedly fitting tiny random samples and keeping the model that the most points agree with."
+    back: "RANSAC (Random Sample Consensus)"
+  - id: ransac-cloze
+    kind: cloze
+    conceptId: ransac
+    front: "The number of RANSAC tries needed is $N = \\log(1-p) / \\log(1 - w^s)$, where $w$ is the fraction of _____."
+    back: "inliers"
+
+  - id: image-stitching-t2m
+    kind: term_to_meaning
+    conceptId: image-stitching
+    front: "Image stitching"
+    back: |
+      Combining overlapping photos into one larger image: detect and match keypoints, estimate
+      homographies with RANSAC, warp onto one canvas, blend the seams. Works best when the camera turns in place.
+
+      *Analogy:* taping overlapping prints into one strip, lining up shared buildings.
+  - id: image-stitching-m2t
+    kind: meaning_to_term
+    conceptId: image-stitching
+    front: "_____: combining several overlapping photos into one larger image, such as a panorama."
+    back: "Image stitching"
+
+  # --- Lesson 4 ---------------------------------------------------------------
+  - id: pinhole-camera-model-t2m
+    kind: term_to_meaning
+    conceptId: pinhole-camera-model
+    front: "Pinhole camera model"
+    back: |
+      Light from each 3D point goes in a straight line through one point onto the image plane:
+      $x = fX/Z$, $y = fY/Z$. Dividing by depth makes far things smaller and loses depth.
+
+      *Analogy:* a camera obscura painting the street on the wall of a dark room.
+  - id: pinhole-camera-model-m2t
+    kind: meaning_to_term
+    conceptId: pinhole-camera-model
+    front: "_____: the simplest camera model, where light from each 3D point travels in a straight line through one tiny hole onto an image plane."
+    back: "Pinhole camera model"
+  - id: pinhole-camera-model-cloze
+    kind: cloze
+    conceptId: pinhole-camera-model
+    front: "In the pinhole model, image position is the 3D position divided by _____, so far objects look smaller."
+    back: "depth (Z)"
+
+  - id: camera-intrinsics-extrinsics-t2m
+    kind: term_to_meaning
+    conceptId: camera-intrinsics-extrinsics
+    front: "Camera intrinsics and extrinsics"
+    back: |
+      Intrinsics $K$: the camera's own focal length (in pixels), principal point and skew.
+      Extrinsics $[R \mid \mathbf{t}]$: rotation and translation from world to camera coordinates (the pose).
+
+      *Analogy:* a projector's lens settings vs where its tripod stands and points.
+  - id: camera-intrinsics-extrinsics-m2t
+    kind: meaning_to_term
+    conceptId: camera-intrinsics-extrinsics
+    front: "_____: the two sets of camera numbers, one for the camera's own focal length and image center, one for its rotation and position in the world."
+    back: "Camera intrinsics and extrinsics"
+  - id: camera-intrinsics-extrinsics-cloze
+    kind: cloze
+    conceptId: camera-intrinsics-extrinsics
+    front: "The point where the camera's central axis hits the sensor, stored in the intrinsics, is called the _____ point."
+    back: "principal"
+
+  - id: camera-calibration-t2m
+    kind: term_to_meaning
+    conceptId: camera-calibration
+    front: "Camera calibration"
+    back: |
+      Measuring a camera's intrinsics and lens distortion, usually from 10 to 20 photos of a checkerboard,
+      by minimizing reprojection error. Lets you undistort images and measure in 3D.
+
+      *Analogy:* checking your ruler against a reference before measuring.
+  - id: camera-calibration-m2t
+    kind: meaning_to_term
+    conceptId: camera-calibration
+    front: "_____: measuring a camera's focal length, image center and lens distortion, usually from photos of a checkerboard taken at many angles."
+    back: "Camera calibration"
+
+  - id: epipolar-geometry-t2m
+    kind: term_to_meaning
+    conceptId: epipolar-geometry
+    front: "Epipolar geometry"
+    back: |
+      The geometry of two views: a point in one image must lie on its epipolar line in the other,
+      $\mathbf{x}'^\top F \mathbf{x} = 0$. $F$ (fundamental, pixels) or $E$ (essential, calibrated) encodes it.
+
+      *Analogy:* one friend's line of sight to a dot looks like a line across the room to another friend.
+  - id: epipolar-geometry-m2t
+    kind: meaning_to_term
+    conceptId: epipolar-geometry
+    front: "_____: the geometry linking two views of one scene, so that a point in one image must lie on a particular line in the other."
+    back: "Epipolar geometry"
+  - id: epipolar-geometry-cloze
+    kind: cloze
+    conceptId: epipolar-geometry
+    front: "A homography maps a point to a point; the fundamental matrix maps a point to a _____."
+    back: "line (its epipolar line)"
+
+  # --- Compare cards ----------------------------------------------------------
+  - id: compare-feature-descriptor-keypoints
+    kind: compare
+    pairIds: [feature-descriptor, keypoints]
+    front: "Keypoint vs feature descriptor: what is the difference?"
+    back: |
+      A **keypoint** is *where*: a distinctive location, often with a size and angle.
+      A **descriptor** is *what it looks like*: a vector summarizing the patch at that keypoint,
+      used to compare it with keypoints in other images.
+  - id: compare-fast-harris-corner-detector
+    kind: compare
+    pairIds: [fast, harris-corner-detector]
+    front: "Harris vs FAST: what is the difference?"
+    back: |
+      **Harris** computes gradients and a 2 × 2 matrix at every pixel and scores corners from its eigenvalues.
+      **FAST** only compares a pixel with a ring of 16 neighbors, so it is far faster but cruder.
+      Neither is scale invariant, and neither provides a descriptor.
+  - id: compare-sift-surf
+    kind: compare
+    pairIds: [sift, surf]
+    front: "SIFT vs SURF: what is the difference?"
+    back: |
+      Same plan (scale search, orientation, gradient-based descriptor). **SIFT** uses Gaussian blurs and a
+      128-number descriptor. **SURF** approximates with box filters on an integral image and uses 64
+      numbers: faster, slightly less precise.
+  - id: compare-orb-sift
+    kind: compare
+    pairIds: [orb, sift]
+    front: "SIFT vs ORB: what is the difference?"
+    back: |
+      **SIFT:** Difference-of-Gaussian blobs, 128 floating-point numbers, Euclidean distance; robust but slow.
+      **ORB:** FAST corners plus orientation, 256 bits, Hamming distance; much faster, usually less robust.
+      Real-time systems favor ORB.
+  - id: compare-hog-sift
+    kind: compare
+    pairIds: [hog, sift]
+    front: "SIFT vs HOG: what is the difference?"
+    back: |
+      Both are built from gradient-direction histograms. **SIFT** describes small patches at sparse
+      keypoints, for matching. **HOG** describes every cell of a whole window densely, to decide
+      (with a classifier such as an SVM) what object the window contains.
+  - id: compare-affine-transformation-homography
+    kind: compare
+    pairIds: [affine-transformation, homography]
+    front: "Affine transformation vs homography: what is the difference?"
+    back: |
+      **Affine:** 3 × 3 matrix with bottom row (0, 0, 1), 6 free numbers, 3 point pairs; parallel lines stay parallel.
+      **Homography:** any bottom row plus a divide, 8 free numbers, 4 point pairs; parallel lines can meet (perspective).
+      Every affine map is a homography, not the reverse.
+  - id: compare-linear-regression-ransac
+    kind: compare
+    pairIds: [linear-regression, ransac]
+    front: "Least-squares linear regression vs RANSAC: what is the difference?"
+    back: |
+      **Least squares** uses every point and squares the errors, so a few outliers drag the fit.
+      **RANSAC** fits tiny random samples, keeps the model most points agree with, and ignores outliers;
+      it often finishes with least squares on the inliers only.
+  - id: compare-pinhole-camera-model-projection
+    kind: compare
+    pairIds: [pinhole-camera-model, projection]
+    front: "Module 1 projection vs pinhole (perspective) projection: what is the difference?"
+    back: |
+      **Projection (Module 1)** drops points straight onto a line or plane: linear, and size never depends on distance.
+      **Pinhole projection** sends every ray through one point and divides by depth: far things look
+      smaller and parallel lines meet. It is not linear, except in homogeneous coordinates.
+  - id: compare-camera-calibration-camera-intrinsics-extrinsics
+    kind: compare
+    pairIds: [camera-calibration, camera-intrinsics-extrinsics]
+    front: "Camera intrinsics and extrinsics vs camera calibration: what is the difference?"
+    back: |
+      **Intrinsics and extrinsics** are the numbers: the camera's own properties, and its pose.
+      **Calibration** is the procedure that measures them (mainly the intrinsics and lens distortion),
+      usually from checkerboard photos.
+  - id: compare-epipolar-geometry-homography
+    kind: compare
+    pairIds: [epipolar-geometry, homography]
+    front: "Homography vs epipolar geometry (fundamental matrix): what is the difference?"
+    back: |
+      **Homography:** point to point, exact only for a plane or a camera that just rotates.
+      **Fundamental matrix:** point to line, for any scene seen from two positions; the match lies on
+      the epipolar line but its position along it depends on depth.
+
+questions:
+  # ===========================================================================
+  # Lesson 1: Finding keypoints
+  # ===========================================================================
+  - id: keypoints-mcq-1
+    type: mcq
+    conceptIds: [keypoints]
+    quickCheck: true
+    prompt: "You need a few spots in a photo that you can find again in a second photo of the same scene. Which spot is the best choice?"
+    options:
+      - text: "A pixel in the middle of a clear blue sky"
+        explanation: "Every patch of clear sky looks like every other, so this spot could match almost anywhere in the second photo."
+      - text: "A point halfway along the long straight edge of a roof"
+        explanation: "Along a straight edge the patch looks the same if you slide it along the edge, so its exact position is ambiguous."
+      - text: "The corner of a window frame"
+        explanation: "Correct. Moving away from a corner in any direction changes what you see, so it can be pinned down exactly and found again."
+      - text: "The single brightest pixel in the image"
+        explanation: "Brightness depends on lighting and exposure, so the brightest pixel in one photo is often a different spot in the next."
+    correctIndex: 2
+  - id: keypoints-mcq-2
+    type: mcq
+    conceptIds: [keypoints]
+    prompt: "In terms of the image gradient from Module 14, what makes a corner different from an edge?"
+    options:
+      - text: "At a corner the gradient is strong in two different directions within a small window; at an edge it is strong in only one"
+        explanation: "Correct. An edge changes brightness across it but not along it; a corner changes in every direction, which is what pins it down."
+      - text: "A corner simply has a larger gradient strength than an edge"
+        explanation: "A sharp edge can have a very strong gradient. What matters is whether strong change happens in more than one direction."
+      - text: "A corner is where the gradient is zero"
+        explanation: "Zero gradient means a flat region, the least useful kind of spot for matching."
+      - text: "A corner is wherever an edge detector such as Canny outputs a white pixel"
+        explanation: "Canny marks edge pixels, most of which lie along straight edges and are ambiguous; corners are a small, special subset."
+    correctIndex: 0
+  - id: keypoints-recall
+    type: recall_term
+    conceptIds: [keypoints]
+    prompt: "What is the general name for small, distinctive image spots, such as corners and blobs, that can be found again in another photo of the same scene?"
+    acceptedAnswers: ["keypoint", "interest points", "feature points", "corners and blobs"]
+  - id: keypoints-scenario
+    type: scenario
+    conceptIds: [keypoints]
+    prompt: "A drone tries to line up two overlapping photos. It works over a busy city block but fails over a huge, freshly paved, empty parking lot. What is the most likely reason?"
+    options:
+      - text: "The parking lot photos are too bright for any algorithm"
+        explanation: "Brightness alone is not the problem; even a bright scene with texture gives usable corners."
+      - text: "Uniform asphalt has almost no corners or blobs, so few repeatable keypoints exist to match"
+        explanation: "Correct. Matching relies on distinctive spots. A flat, uniform surface looks the same everywhere, so there is nothing to lock onto."
+      - text: "Keypoint matching only works on color images, and asphalt is gray"
+        explanation: "Most classical detectors work on grayscale images; gray content is not the issue, lack of distinctive structure is."
+      - text: "The drone must have used the wrong image resolution"
+        explanation: "Resolution affects detail, but the same drone photographed the city block successfully. The difference is the content."
+    correctIndex: 1
+  - id: keypoints-explain
+    type: explain
+    conceptIds: [keypoints]
+    prompt: "Explain what keypoints are, what makes a good one, and why corners make better keypoints than flat regions or edges."
+    modelAnswer: "Keypoints are small, distinctive spots in an image, such as corners and blobs, chosen so that the same spot can be found again in another photo of the scene; matching a few thousand of them is far cheaper than matching every pixel. A good keypoint is repeatable, distinctive and precisely located. In a flat region nudging a small window changes nothing, and along an edge sliding along the edge changes nothing, so both are ambiguous. At a corner the image gradient is strong in two different directions, so any movement changes the window and the position is pinned down. After detection, each keypoint gets a descriptor and is matched across images."
+    rubric:
+      - "Defines keypoints as distinctive spots (corners, blobs) that can be found again in other images of the same scene"
+      - "Says why: matching a few distinctive spots is cheaper and more reliable than matching all pixels"
+      - "Explains flat regions and edges are ambiguous because a window can move without changing (in any direction / along the edge)"
+      - "Says a corner has strong gradients in two directions, so its position is pinned down"
+
+  - id: harris-corner-detector-mcq-1
+    type: mcq
+    conceptIds: [harris-corner-detector]
+    quickCheck: true
+    prompt: "At one pixel, the Harris detector finds that both eigenvalues of its 2 × 2 gradient matrix are large. What is at that pixel?"
+    options:
+      - text: "A flat region"
+        explanation: "A flat region has small gradients in every direction, so both eigenvalues would be small."
+      - text: "An edge"
+        explanation: "An edge has strong change in only one direction: one large eigenvalue and one small."
+      - text: "Image noise that should always be ignored"
+        explanation: "Noise can trigger detections, which is why Harris uses a smoothing window and a threshold, but two large eigenvalues are the definition of a corner."
+      - text: "A corner"
+        explanation: "Correct. Two large eigenvalues mean brightness changes strongly in two perpendicular directions: a corner."
+    correctIndex: 3
+  - id: harris-corner-detector-recall
+    type: recall_term
+    conceptIds: [harris-corner-detector]
+    prompt: "Which classic 1988 detector sums gradient products in a window into a 2 × 2 matrix and marks a corner where both of its eigenvalues are large?"
+    acceptedAnswers: ["Harris", "Harris-Stephens", "Harris corner"]
+
+  - id: fast-mcq-1
+    type: mcq
+    conceptIds: [fast]
+    quickCheck: true
+    prompt: "How does the FAST detector decide whether a pixel is a corner?"
+    options:
+      - text: "It finds pixels that are peaks in a stack of Difference-of-Gaussian images"
+        explanation: "That is SIFT's detector, which searches across scales and is much slower."
+      - text: "It computes the eigenvalues of a gradient matrix around the pixel"
+        explanation: "That is the Harris detector. FAST never computes gradients."
+      - text: "It compares 256 pairs of pixels and stores each result as a bit"
+        explanation: "That is the BRIEF descriptor used by ORB. It describes a keypoint after it has been found."
+      - text: "It checks whether a long run of pixels on a 16-pixel ring are all much brighter or all much darker than the center"
+        explanation: "Correct. If enough contiguous ring pixels (often 9) pass the threshold test, the center is a corner."
+    correctIndex: 3
+  - id: fast-recall
+    type: recall_term
+    conceptIds: [fast]
+    prompt: "Which very fast corner detector tests a ring of 16 pixels around a candidate for a long contiguous run that is all brighter or all darker than the center?"
+    acceptedAnswers: ["FAST", "features from accelerated segment test", "FAST-9"]
+
+  - id: scale-rotation-invariance-mcq-1
+    type: mcq
+    conceptIds: [scale-rotation-invariance]
+    quickCheck: true
+    prompt: "A keypoint method finds the same window corner, and gives it nearly the same description, in a wide shot and in a zoomed-in, tilted close-up. Which property is this?"
+    options:
+      - text: "Translation invariance"
+        explanation: "Translation is shifting position. The challenge here is that the corner appears bigger and rotated."
+      - text: "Scale and rotation invariance"
+        explanation: "Correct. Searching over sizes handles the zoom, and describing the patch relative to its dominant direction handles the tilt."
+      - text: "Size invariance, a model accepting inputs of any length"
+        explanation: "That Module 4 idea is about input length, not about zoomed or rotated image content."
+      - text: "Permutation invariance"
+        explanation: "Permutation invariance means the order of inputs does not matter, which is unrelated to zoom or rotation."
+    correctIndex: 1
+  - id: scale-rotation-invariance-recall
+    type: recall_term
+    conceptIds: [scale-rotation-invariance]
+    prompt: "Name the property of a keypoint method that finds the same spot, and describes it the same way, when the photo is taken from further away or with the camera turned."
+    acceptedAnswers: ["scale invariance", "rotation invariance", "scale and rotation invariant", "scale-invariant"]
+
+  # ===========================================================================
+  # Lesson 2: Describing image patches
+  # ===========================================================================
+  - id: feature-descriptor-mcq-1
+    type: mcq
+    conceptIds: [feature-descriptor]
+    quickCheck: true
+    prompt: "What does a feature descriptor give you that a keypoint on its own does not?"
+    options:
+      - text: "The keypoint's exact position in the image"
+        explanation: "The position is what the keypoint itself already provides."
+      - text: "A vector summarizing what the patch looks like, so it can be compared with patches in other images"
+        explanation: "Correct. The keypoint says where; the descriptor says what it looks like, in a form you can compare by distance."
+      - text: "The name of the object the keypoint belongs to"
+        explanation: "Descriptors describe local appearance; they carry no object labels."
+      - text: "The transformation that aligns two images"
+        explanation: "That comes later, from many matches fitted together (for example a homography with RANSAC)."
+    correctIndex: 1
+  - id: feature-descriptor-mcq-2
+    type: mcq
+    conceptIds: [feature-descriptor]
+    prompt: "Keypoint A has descriptor (0.20, 0.50, 0.10, 0.70). Candidates: B1 = (0.25, 0.45, 0.10, 0.65) and B2 = (0.60, 0.10, 0.40, 0.20). Which is the better match?"
+    options:
+      - text: "B2, because its numbers are more spread out"
+        explanation: "How spread out a descriptor's own numbers are says nothing about whether it matches A. What matters is the distance between the two vectors."
+      - text: "B2, because a larger distance means the patches are more similar"
+        explanation: "It is the other way round: smaller distance means more similar patches."
+      - text: "Neither: descriptors are compared by adding up all their numbers"
+        explanation: "Sums throw away which number is which. Descriptors are compared entry by entry, with a distance."
+      - text: "B1, because its Euclidean distance to A (about 0.09) is far smaller than B2's (about 0.81)"
+        explanation: "Correct. Distance to B1 is the square root of 0.0075, about 0.087; to B2 it is the square root of 0.66, about 0.81."
+    correctIndex: 3
+  - id: feature-descriptor-recall
+    type: recall_term
+    conceptIds: [feature-descriptor]
+    prompt: "What is the vector called that summarizes the image patch around a keypoint so it can be compared with patches in other photos?"
+    acceptedAnswers: ["descriptor", "descriptors", "feature descriptors", "local feature"]
+  - id: feature-descriptor-scenario
+    type: scenario
+    conceptIds: [feature-descriptor]
+    prompt: "You compare raw 16 × 16 pixel patches around keypoints between a morning photo and a sunny afternoon photo of the same street. The keypoints sit in the right places, but almost nothing matches. What is the best fix?"
+    options:
+      - text: "Describe each patch with normalized gradient-direction histograms instead of raw pixels"
+        explanation: "Correct. Brighter light raises every raw pixel value; gradient-direction histograms normalized for contrast barely change, so the patches can match."
+      - text: "Detect ten times as many keypoints"
+        explanation: "More keypoints do not help if the comparison itself is thrown off by lighting."
+      - text: "Use bigger raw pixel patches"
+        explanation: "Bigger raw patches are still dominated by the overall brightness change."
+      - text: "Swap the color order from RGB to BGR before comparing"
+        explanation: "Channel order is a storage convention; it does not undo a change in lighting."
+    correctIndex: 0
+  - id: feature-descriptor-explain
+    type: explain
+    conceptIds: [feature-descriptor]
+    prompt: "Explain what a feature descriptor is, why raw pixel patches make poor descriptors, and how two descriptors are compared."
+    modelAnswer: "A feature descriptor is a vector that summarizes the patch around a keypoint, so that patches showing the same physical spot get nearby vectors. Raw pixels make poor descriptors because they change with lighting, small shifts and rotation, exactly the changes we want to ignore. Classical descriptors instead summarize patterns of change, typically histograms of gradient directions over small cells, measured relative to the keypoint's scale and orientation and normalized against contrast. Float descriptors such as SIFT's 128 numbers are compared with Euclidean distance; binary ones such as ORB's 256 bits are compared by counting differing bits (Hamming distance). Matching then means finding nearest neighbors."
+    rubric:
+      - "Defines a descriptor as a vector summarizing the patch around a keypoint (what it looks like, versus where)"
+      - "Explains raw pixels fail because they change with lighting, shifts or rotation"
+      - "Says classical descriptors use gradient-direction histograms, measured relative to scale and orientation and normalized"
+      - "Says float descriptors use Euclidean distance and binary ones use Hamming distance (count of differing bits)"
+
+  - id: sift-mcq-1
+    type: mcq
+    conceptIds: [sift]
+    quickCheck: true
+    prompt: "Why does SIFT give nearly the same description for one spot in a normal photo and in a zoomed-in, rotated photo?"
+    options:
+      - text: "It stores the raw pixels of the whole photo at full resolution"
+        explanation: "Raw pixels change completely when the photo is zoomed and rotated, so they would not match."
+      - text: "It rotates the whole photo upright using the horizon first"
+        explanation: "SIFT handles rotation per keypoint, not for the whole photo, and needs no horizon."
+      - text: "It describes each patch only after adjusting it to the patch's own size and main direction"
+        explanation: "Correct. Each keypoint gets its own scale and orientation, and the description is made relative to them, so zoom and rotation cancel out."
+      - text: "It only uses color, which does not change when the photo is rotated"
+        explanation: "SIFT normally works on grayscale and describes patterns of brightness change, not color."
+    correctIndex: 2
+  - id: sift-mcq-2
+    type: mcq
+    conceptIds: [sift]
+    prompt: "In SIFT, what makes a pixel in the Difference-of-Gaussians stack a candidate keypoint?"
+    options:
+      - text: "It is larger or smaller than all 26 neighbors: 8 in its own level and 9 each in the levels above and below"
+        explanation: "Correct. Being a peak across both position and blur level gives the keypoint its location and its scale."
+      - text: "It has the highest Harris corner score in the image"
+        explanation: "Harris scores are used by ORB to rank FAST corners; SIFT uses peaks in the DoG stack."
+      - text: "It has 9 contiguous brighter pixels on a ring around it"
+        explanation: "That is the FAST segment test, which works at a single scale."
+      - text: "It has the strongest gradient in its 16 × 16 descriptor window"
+        explanation: "Gradients are used afterwards, for orientation and the descriptor, not to detect the keypoint."
+    correctIndex: 0
+  - id: sift-recall
+    type: recall_term
+    conceptIds: [sift]
+    prompt: "Which method finds blob keypoints as Difference-of-Gaussian peaks across scales and describes each one with 128 numbers from gradient-direction histograms?"
+    acceptedAnswers: ["SIFT", "scale invariant feature transform"]
+  - id: sift-scenario
+    type: scenario
+    conceptIds: [sift]
+    prompt: "You are building a desktop tool to align archive photos of the same buildings taken decades apart, at different zoom levels and angles. Speed hardly matters; robustness does. Which feature method fits best?"
+    options:
+      - text: "FAST corners on their own"
+        explanation: "FAST only detects corners at one scale and gives no descriptor, so it cannot match points across different zoom levels by itself."
+      - text: "SIFT"
+        explanation: "Correct. SIFT handles scale and rotation and its 128-number descriptors are robust; its slowness does not matter for an offline desktop tool."
+      - text: "HOG with a linear SVM"
+        explanation: "HOG describes whole windows to classify objects; it does not produce keypoints to match between two photos."
+      - text: "ORB, because binary descriptors are the most robust"
+        explanation: "ORB is chosen for speed; its binary descriptors are usually less robust than SIFT's, the opposite of what this task needs."
+    correctIndex: 1
+  - id: sift-explain
+    type: explain
+    conceptIds: [sift]
+    prompt: "Walk through SIFT's main stages and explain how they make its keypoints and descriptors survive zoom, rotation and lighting changes."
+    modelAnswer: "SIFT blurs the image with Gaussians of growing strength, shrinking it each octave, and subtracts neighboring blurs to get Differences of Gaussians. Keypoints are pixels that are larger or smaller than all 26 neighbors across position and blur level, so each comes with its own scale; low-contrast and edge-like peaks are removed. A histogram of gradient directions around the keypoint gives its dominant orientation. The descriptor samples a 16 × 16 grid rotated to that orientation and scaled to that size, split into 4 × 4 cells with 8-bin direction histograms, giving 128 numbers; normalizing and clipping the vector reduces lighting effects. Because size and angle are removed first, the same spot in a zoomed or rotated photo gives a close descriptor, compared by Euclidean distance with a ratio test."
+    rubric:
+      - "Describes Difference-of-Gaussian peaks across position and scale, giving each keypoint a scale"
+      - "Says an orientation is assigned from a histogram of gradient directions around the keypoint"
+      - "Describes the descriptor: 4 × 4 cells × 8 direction bins = 128 numbers, on a patch rotated and scaled to the keypoint"
+      - "Says normalizing (and clipping) the descriptor reduces the effect of lighting changes"
+      - "Mentions matching by Euclidean distance (with the ratio test)"
+
+  - id: surf-mcq-1
+    type: mcq
+    conceptIds: [surf]
+    quickCheck: true
+    prompt: "SURF runs faster than SIFT mainly because of which idea, related to the box blur of Module 14?"
+    options:
+      - text: "It replaces floating-point descriptors with 256-bit binary ones"
+        explanation: "That is ORB's approach. SURF's descriptor is still 64 floating-point numbers."
+      - text: "It skips orientation, so it is not rotation invariant"
+        explanation: "Standard SURF does assign an orientation (an upright variant skips it); this is not its main source of speed."
+      - text: "It only detects keypoints on a quarter of the image"
+        explanation: "SURF searches the whole image; its speed comes from cheaper filters, not from looking at less."
+      - text: "It uses box filters whose sums an integral image gives in a few lookups at any size"
+        explanation: "Correct. With an integral image, any rectangle sum costs four lookups, so even large filters are cheap and scale search is fast."
+    correctIndex: 3
+  - id: surf-recall
+    type: recall_term
+    conceptIds: [surf]
+    prompt: "Which 2006 detector and descriptor approximates SIFT using box filters on an integral image and describes each keypoint with 64 numbers?"
+    acceptedAnswers: ["SURF", "speeded up robust features"]
+
+  - id: orb-mcq-1
+    type: mcq
+    conceptIds: [orb]
+    quickCheck: true
+    prompt: "ORB describes each keypoint with a string of 256 bits. How should two ORB descriptors be compared?"
+    options:
+      - text: "By Euclidean distance, as with SIFT"
+        explanation: "Euclidean distance on 0s and 1s gives the square root of the differing-bit count, so it ranks matches the same way, but it is much slower than counting bits directly, which is the point of binary descriptors."
+      - text: "By Hamming distance: count the positions where the bits differ"
+        explanation: "Correct. This takes an exclusive-or and a bit count, which is extremely fast."
+      - text: "By cosine similarity, ignoring length"
+        explanation: "Cosine similarity suits real-valued vectors; ORB's bits are compared by how many of them disagree."
+      - text: "By checking only whether the first bits match"
+        explanation: "One bit carries almost no information; all 256 comparisons together make the descriptor distinctive."
+    correctIndex: 1
+  - id: orb-recall
+    type: recall_term
+    conceptIds: [orb]
+    prompt: "Which fast, patent-free method adds orientation and an image pyramid to FAST corners and describes them with rotated BRIEF bits?"
+    acceptedAnswers: ["ORB", "oriented fast and rotated brief"]
+
+  - id: hog-mcq-1
+    type: mcq
+    conceptIds: [hog]
+    quickCheck: true
+    prompt: "What does a HOG descriptor describe, and how?"
+    options:
+      - text: "A single keypoint's patch, with 128 numbers"
+        explanation: "That is SIFT's descriptor, built around sparse keypoints for matching."
+      - text: "The color distribution of the whole image"
+        explanation: "HOG ignores color and counts directions of brightness change."
+      - text: "A whole image window, by counting gradient directions in a grid of small cells"
+        explanation: "Correct. Each cell's histogram of gradient directions, normalized over neighboring cells, captures the shape inside the window."
+      - text: "Corners, by computing eigenvalues of a gradient matrix"
+        explanation: "That is the Harris detector, which finds points rather than describing a window."
+    correctIndex: 2
+  - id: hog-mcq-2
+    type: mcq
+    conceptIds: [hog]
+    prompt: "HOG builds on the histogram (Module 13) and the image gradient (Module 14). In one cell, with bins at 0, 20, 40, ..., 160 degrees, a pixel has gradient direction 30 degrees and strength 10. How does it vote?"
+    options:
+      - text: "10 to bin 20 only"
+        explanation: "HOG splits each vote between the two nearest bins, so a direction halfway between bins is shared."
+      - text: "1 to bin 20 and 1 to bin 40"
+        explanation: "This counts pixels like a brightness histogram. HOG weights each vote by gradient strength."
+      - text: "10 to bin 40 only"
+        explanation: "30 degrees is exactly halfway between 20 and 40, so neither bin gets the whole vote."
+      - text: "5 to bin 20 and 5 to bin 40"
+        explanation: "Correct. The vote is weighted by strength (10) and split between the two nearest bins in proportion to closeness, here half each."
+    correctIndex: 3
+  - id: hog-recall
+    type: recall_term
+    conceptIds: [hog]
+    prompt: "Which 2005 descriptor counts gradient directions in 8 × 8-pixel cells across a detection window and was classically paired with a linear SVM to find pedestrians?"
+    acceptedAnswers: ["HOG", "histogram of oriented gradients", "histograms of oriented gradients"]
+  - id: hog-scenario
+    type: scenario
+    conceptIds: [hog]
+    prompt: "It is 2008. You must detect upright pedestrians in street-camera images on an ordinary CPU, without neural networks. Which approach fits best?"
+    options:
+      - text: "Match SIFT keypoints against one template photo of a person"
+        explanation: "Keypoint matching finds the same object instance; pedestrians all look different in clothing and pose, so one template matches poorly."
+      - text: "Compare the brightness histogram of each window with that of a person"
+        explanation: "A brightness histogram throws away all spatial layout and shape, so it cannot tell a person from a lamp post with similar tones."
+      - text: "Slide a window, compute HOG at each position, and classify it with a linear SVM"
+        explanation: "Correct. This was the standard pedestrian detector of the time: HOG captures the outline's edge directions and the SVM decides person or not."
+      - text: "Run FAST and count the corners in each window"
+        explanation: "A corner count says little about shape; busy backgrounds would score higher than people."
+    correctIndex: 2
+  - id: hog-explain
+    type: explain
+    conceptIds: [hog]
+    prompt: "Explain how a HOG descriptor is built, and why it suited detecting objects such as pedestrians."
+    modelAnswer: "HOG computes each pixel's image gradient, then divides the detection window into small cells, typically 8 × 8 pixels. In each cell it builds a histogram of gradient directions, usually 9 bins over 0 to 180 degrees, where each pixel votes with its gradient strength, split between the nearest bins. Groups of 2 × 2 cells form overlapping blocks that are normalized, which removes the effect of brightness and contrast. All block values are joined into one long vector (3780 numbers for a 64 × 128 window). It suits pedestrians because the outline of an upright person has a characteristic layout of edge directions that survives changes in clothing color and lighting; a linear SVM on top, applied in a sliding window, decides whether each window contains a person."
+    rubric:
+      - "Says it uses image gradients and builds per-cell histograms of gradient direction"
+      - "Says votes are weighted by gradient strength (magnitude)"
+      - "Mentions block normalization over neighboring cells to handle lighting and contrast"
+      - "Explains it captures the shape/outline layout of an object and is fed to a classifier (linear SVM) in a sliding window"
+
+  # ===========================================================================
+  # Lesson 3: Matching and aligning images
+  # ===========================================================================
+  - id: feature-matching-mcq-1
+    type: mcq
+    conceptIds: [feature-matching]
+    quickCheck: true
+    prompt: "When matching keypoints between two photos, what is the ratio test for?"
+    options:
+      - text: "Dropping ambiguous matches, where the best candidate is barely closer than the second best"
+        explanation: "Correct. A clear winner is probably right; two near-equal candidates (such as identical windows) suggest the match is a guess."
+      - text: "Making sure both photos have the same aspect ratio"
+        explanation: "Aspect ratio is about image shape; the ratio test compares two descriptor distances."
+      - text: "Scaling each descriptor to length 1"
+        explanation: "That is descriptor normalization, done before matching, not a test on candidate matches."
+      - text: "Deciding how many iterations RANSAC should run"
+        explanation: "RANSAC's iteration count comes from the inlier fraction and sample size, not from the ratio test."
+    correctIndex: 0
+  - id: feature-matching-mcq-2
+    type: mcq
+    conceptIds: [feature-matching]
+    prompt: "Matching keypoints by their descriptors is most like which earlier idea?"
+    options:
+      - text: "k-means clustering, grouping descriptors into clusters"
+        explanation: "k-means groups many points around centers; matching pairs each descriptor with its closest partner in another image."
+      - text: "Gradient descent, adjusting descriptors to reduce a loss"
+        explanation: "Classical descriptors are fixed by a recipe; nothing is trained or adjusted during matching."
+      - text: "Nearest-neighbor search, as in k-NN, over descriptor vectors"
+        explanation: "Correct. For each descriptor you look up the closest ones in the other image by distance, exactly the search k-NN performs."
+      - text: "Logistic regression, predicting match or no match"
+        explanation: "Basic matching uses distances directly; no classifier is trained."
+    correctIndex: 2
+  - id: feature-matching-recall
+    type: recall_term
+    conceptIds: [feature-matching]
+    prompt: "What is the step called that pairs keypoints in two images by finding the descriptors closest to each other?"
+    acceptedAnswers: ["matching", "keypoint matching", "descriptor matching", "feature matches"]
+  - id: feature-matching-scenario
+    type: scenario
+    conceptIds: [feature-matching]
+    prompt: "You match keypoints between two photos of an office tower covered in identical windows. Many matches point to the wrong window. Which change at the matching step helps most?"
+    options:
+      - text: "Detect more keypoints in each photo"
+        explanation: "More keypoints on identical windows just create more ambiguous matches."
+      - text: "Apply the ratio test and drop matches whose best and second-best distances are close"
+        explanation: "Correct. Identical windows give near-equal best and second-best distances, which is exactly what the ratio test removes."
+      - text: "Switch the ORB descriptors to Euclidean distance"
+        explanation: "On bits, Euclidean distance ranks matches the same way as counting differing bits, so it would not reduce ambiguity, only add cost."
+      - text: "Accept every pair whose distance is below the average distance"
+        explanation: "Near-identical windows have small distances, so they would all pass; this keeps the ambiguous matches."
+    correctIndex: 1
+  - id: feature-matching-explain
+    type: explain
+    conceptIds: [feature-matching]
+    prompt: "Explain how keypoints are matched between two images, how ambiguous matches are filtered out, and why some wrong matches remain."
+    modelAnswer: "Each keypoint has a descriptor. For every descriptor in image A, we find its nearest neighbor in image B, using Euclidean distance for float descriptors such as SIFT or Hamming distance for binary ones such as ORB; brute force works for thousands, approximate search for millions. The ratio test compares the nearest and second-nearest distances and keeps the match only if the nearest is clearly closer (ratio below about 0.7 to 0.8), which drops ambiguous cases like repeated windows; a cross-check can keep only mutual nearest neighbors. Wrong matches still remain because two different spots can look alike and matching never checks geometry, so a robust step such as RANSAC follows."
+    rubric:
+      - "Says matching finds the nearest descriptor in the other image (nearest-neighbor search)"
+      - "Uses the correct distance: Euclidean for float descriptors, Hamming for binary"
+      - "Explains the ratio test: nearest must be clearly closer than the second nearest, to drop ambiguous matches"
+      - "Says wrong matches remain because look-alike patches exist and no geometry is checked, so RANSAC follows"
+
+  - id: affine-transformation-mcq-1
+    type: mcq
+    conceptIds: [affine-transformation]
+    quickCheck: true
+    prompt: "Which change can an affine transformation NOT make to an image?"
+    options:
+      - text: "Rotate it"
+        explanation: "Rotation is a linear transformation, so it is part of what affine maps can do."
+      - text: "Shift it to a new position"
+        explanation: "The shift (translation) is exactly what affine adds on top of a linear transformation."
+      - text: "Shear it, slanting a square into a parallelogram"
+        explanation: "Shear is linear, so affine maps include it; parallel sides stay parallel."
+      - text: "Make parallel lines meet, as railway tracks do in a photo"
+        explanation: "Correct. Affine maps always keep parallel lines parallel. Making them meet needs a homography."
+    correctIndex: 3
+  - id: affine-transformation-mcq-2
+    type: mcq
+    conceptIds: [affine-transformation]
+    prompt: "In Module 1's strict sense, why is an affine transformation not a linear transformation?"
+    options:
+      - text: "It can bend straight lines into curves"
+        explanation: "Affine maps keep straight lines straight, just as linear ones do."
+      - text: "It adds a translation, so the origin can move, and linear transformations always keep the origin fixed"
+        explanation: "Correct. Linear means $T(\\mathbf{0}) = \\mathbf{0}$; any nonzero shift breaks that."
+      - text: "It cannot be written with a matrix at all"
+        explanation: "It can: a 2 × 3 matrix, or a 3 × 3 matrix in homogeneous coordinates."
+      - text: "It changes the number of dimensions"
+        explanation: "A 2D affine map takes 2D points to 2D points; changing dimensions is not the issue."
+    correctIndex: 1
+  - id: affine-transformation-recall
+    type: recall_term
+    conceptIds: [affine-transformation]
+    prompt: "What do we call a transformation that applies a matrix (rotation, scaling, shear) and then adds a shift, keeping parallel lines parallel?"
+    acceptedAnswers: ["affine", "affine transformations"]
+  - id: affine-transformation-scenario
+    type: scenario
+    conceptIds: [affine-transformation]
+    prompt: "You scan many pages on a flatbed scanner. Each scan is slightly rotated and shifted on the glass, and nothing else changes. Which transformation should you estimate to line the scans up?"
+    options:
+      - text: "A homography"
+        explanation: "It would work, but it adds perspective freedom the flat scanner glass cannot produce, and needs 4 good matches instead of 3, making the estimate less stable."
+      - text: "A fundamental matrix"
+        explanation: "That relates two camera views of a 3D scene point to line; it does not map one page onto another."
+      - text: "An affine transformation"
+        explanation: "Correct. Rotation plus shift is a special case of affine, and the flat glass keeps parallel lines parallel. (A rigid fit, rotation plus shift only, would be even tighter.)"
+      - text: "A pure translation"
+        explanation: "A translation alone cannot undo the rotation."
+    correctIndex: 2
+  - id: affine-transformation-explain
+    type: explain
+    conceptIds: [affine-transformation]
+    prompt: "Explain what an affine transformation is, what it keeps and what it can change, and why homogeneous coordinates are useful for it."
+    modelAnswer: "An affine transformation applies a linear transformation (rotation, scaling, shear, reflection) and then adds a translation: x' = Ax + t, which is 6 numbers in 2D. It keeps straight lines straight, parallel lines parallel and ratios along a line, but can change lengths, angles and the position of the origin, which is why it is not strictly linear. In homogeneous coordinates, writing each point as (x, y, 1), the whole map becomes one 3 × 3 matrix with bottom row (0, 0, 1), so the shift is also a matrix multiplication and a chain of transformations is a single matrix product. Three matched point pairs determine it."
+    rubric:
+      - "Says it is a linear transformation followed by a translation (Ax + t)"
+      - "Says it keeps straight lines and parallel lines (but not necessarily lengths or angles)"
+      - "Explains why it is not strictly linear: the origin can move"
+      - "Explains homogeneous coordinates: appending 1 turns it into one 3 × 3 matrix, so chaining is matrix multiplication"
+
+  - id: homography-mcq-1
+    type: mcq
+    conceptIds: [homography]
+    quickCheck: true
+    prompt: "You photograph a rectangular poster on a wall from an angle. In the photo it is a four-sided shape whose far side looks shorter. Which transformation relates the flat poster to its photo?"
+    options:
+      - text: "An affine transformation"
+        explanation: "Affine maps keep parallel sides parallel, but here the poster's parallel sides lean toward each other."
+      - text: "A homography"
+        explanation: "Correct. A flat surface seen at an angle is exactly what a homography describes: lines stay straight, parallel lines may meet, far parts shrink."
+      - text: "A linear transformation"
+        explanation: "Linear maps keep the origin fixed and parallel lines parallel, so they cannot produce perspective."
+      - text: "A pure translation"
+        explanation: "A shift only moves the poster; it cannot change its shape."
+    correctIndex: 1
+  - id: homography-mcq-2
+    type: mcq
+    conceptIds: [homography]
+    prompt: "Why do you need at least 4 matched point pairs to estimate a homography?"
+    options:
+      - text: "Because a quadrilateral always has 4 corners"
+        explanation: "Any 4 points in general position work, not only the corners of a quadrilateral; the count comes from the unknowns."
+      - text: "Because its 3 × 3 matrix has 9 entries, and each pair gives about 2 equations, so you need 4.5, rounded down"
+        explanation: "Overall scale does not matter, so only 8 of the 9 entries are free; and you cannot round down below the number of equations you need."
+      - text: "Because it has 8 free numbers and each point pair gives 2 equations"
+        explanation: "Correct. Scaling the whole matrix gives the same mapping, so 8 numbers remain; 4 pairs give 8 equations."
+      - text: "Because RANSAC always samples 4 points, whatever the model"
+        explanation: "RANSAC's sample size depends on the model: 2 for a line, 3 for affine, 4 for a homography."
+    correctIndex: 2
+  - id: homography-recall
+    type: recall_term
+    conceptIds: [homography]
+    prompt: "What is the 3 × 3 matrix called that maps points between two images of the same flat surface, capturing perspective?"
+    acceptedAnswers: ["projective transformation", "perspective transform", "homography matrix", "projective transform"]
+  - id: homography-scenario
+    type: scenario
+    conceptIds: [homography]
+    prompt: "You stitch two photos of a street taken after walking 5 m sideways between shots. The distant buildings line up, but a lamp post close to the camera appears doubled. What is the cause?"
+    options:
+      - text: "RANSAC ran too few iterations"
+        explanation: "More iterations would find the same best homography; the problem is that no single homography fits this pair."
+      - text: "A homography can only use 4 points, so it ignored the lamp post"
+        explanation: "Four is the minimum; many points are used in the final fit. The issue is geometric, not the point count."
+      - text: "The lens distorted the lamp post"
+        explanation: "Lens distortion bends lines near the edges but would not double one object while aligning the rest."
+      - text: "The camera moved, so near and far objects shifted by different amounts (parallax), and one homography cannot fit both"
+        explanation: "Correct. A homography is exact only for one plane or a camera that just rotates. Walking sideways makes near objects shift more than far ones."
+    correctIndex: 3
+  - id: homography-explain
+    type: explain
+    conceptIds: [homography]
+    prompt: "Explain what a homography is, how it produces perspective effects, how many matches it needs, and when it is valid."
+    modelAnswer: "A homography is a 3 × 3 matrix that maps points between two images. You write each point as (x, y, 1), multiply by H, and divide the first two results by the third. Unlike an affine map, the bottom row is free, so the divisor varies across the image: points with a larger divisor shrink, which makes far parts smaller and lets parallel lines meet, while straight lines stay straight. Because scaling H changes nothing, it has 8 free numbers, and each matched pair gives 2 equations, so 4 pairs (no three in a line) are the minimum; with wrong matches it is estimated with RANSAC. It is exact only when the points lie on one plane, or when the camera only rotates about its center; otherwise parallax breaks it."
+    rubric:
+      - "Says it is a 3 × 3 matrix applied in homogeneous coordinates, followed by dividing by the third coordinate"
+      - "Explains the divide creates perspective: far parts shrink and parallel lines can meet, straight lines stay straight"
+      - "Says it has 8 free numbers, so at least 4 point pairs are needed"
+      - "States validity: one plane, or a purely rotating camera (not a general 3D scene with a moving camera)"
+
+  - id: ransac-mcq-1
+    type: mcq
+    conceptIds: [ransac]
+    quickCheck: true
+    prompt: "RANSAC fits a line to just two randomly chosen points at a time, many times over. Why does that help when some points are wildly wrong?"
+    options:
+      - text: "Two points are faster to fit, and speed is all that RANSAC improves"
+        explanation: "Speed is a side benefit; the real gain is that wrong points stop influencing the answer."
+      - text: "Two random points always give the true line"
+        explanation: "Many samples include a wrong point and give a bad line; RANSAC rejects those because few other points agree with them."
+      - text: "Wrong points rarely agree with each other, so the line with the most supporters comes from good points"
+        explanation: "Correct. RANSAC counts how many points lie near each candidate line and keeps the one with the most, which the wrong points cannot win."
+      - text: "It averages all the candidate lines it tries"
+        explanation: "Averaging would let bad lines pull the result. RANSAC keeps only the best-supported line, then refits on its inliers."
+    correctIndex: 2
+  - id: ransac-mcq-2
+    type: mcq
+    conceptIds: [ransac]
+    prompt: "Five points lie on y = 2x + 1, plus two wild outliers. Least squares (Module 6) on all seven gives a slope of about 0.67. Why does RANSAC recover a slope of 2?"
+    options:
+      - text: "RANSAC uses absolute errors instead of squared errors, which is enough to ignore outliers"
+        explanation: "Absolute errors reduce the pull of outliers but still let every point vote. RANSAC's key move is giving outliers no vote at all."
+      - text: "Least squares squares every error, so far-off points pull hard; RANSAC counts outliers as outside the threshold and ignores them"
+        explanation: "Correct. Squaring makes a single distant point dominate the fit; RANSAC's model is chosen by inlier count and refit only on inliers."
+      - text: "RANSAC uses more points than least squares does"
+        explanation: "It is the opposite: each RANSAC fit uses a minimal sample, and the final fit uses only the inliers."
+      - text: "Least squares cannot fit a straight line through seven points"
+        explanation: "It can fit a line to any number of points; the problem is that outliers drag it."
+    correctIndex: 1
+  - id: ransac-recall
+    type: recall_term
+    conceptIds: [ransac]
+    prompt: "Which method repeatedly fits a model to a minimal random sample, counts the points that agree with it, and keeps the model with the most agreement?"
+    acceptedAnswers: ["RANSAC", "random sample consensus"]
+  - id: ransac-scenario
+    type: scenario
+    conceptIds: [ransac]
+    prompt: "You have 500 feature matches between two photos of a flat building facade, and you expect about 40% of them to be wrong. How should you estimate the homography?"
+    options:
+      - text: "Least squares on all 500 matches"
+        explanation: "With 40% wrong matches, least squares would be dragged far from the true homography."
+      - text: "Average the homographies computed from every set of 4 matches"
+        explanation: "Averaging lets the many bad homographies corrupt the result, and the number of 4-match sets is astronomically large."
+      - text: "Use the 4 matches with the smallest descriptor distances"
+        explanation: "The closest descriptors can still be wrong (for example identical windows), and 4 noisy points give an unstable fit."
+      - text: "RANSAC with random 4-match samples, keeping the homography with the most inliers, then refitting on those inliers"
+        explanation: "Correct. With 60% inliers, a few dozen random samples almost surely include an all-inlier one, and the refit uses only the good matches."
+    correctIndex: 3
+  - id: ransac-explain
+    type: explain
+    conceptIds: [ransac]
+    prompt: "Explain how RANSAC works, why it is robust to outliers where least squares is not, and what the number of iterations depends on."
+    modelAnswer: "RANSAC repeats a simple loop: pick the minimal random sample (2 points for a line, 4 matches for a homography), fit the model to it, and count the inliers, the points within a distance threshold of the model. It keeps the model with the most inliers and finally refits it on all those inliers, for example with least squares. Least squares lets every point vote and squares errors, so a few distant outliers pull the fit strongly; in RANSAC an outlier outside the threshold has no vote, and since outliers rarely agree with each other they cannot win. The number of iterations N = log(1 - p) / log(1 - w^s) grows with the sample size s and with the outlier share (lower inlier fraction w): for p = 0.99 and w = 0.5, a homography needs about 72 tries."
+    rubric:
+      - "Describes the loop: minimal random sample, fit, count inliers within a threshold, keep the best"
+      - "Mentions the final refit on all inliers"
+      - "Explains least squares is dragged because every point votes and errors are squared, while RANSAC ignores outliers outside the threshold"
+      - "Says iterations depend on the inlier fraction and the sample size (and desired confidence)"
+
+  - id: image-stitching-mcq-1
+    type: mcq
+    conceptIds: [image-stitching]
+    quickCheck: true
+    prompt: "What is the usual order of steps in classic panorama stitching?"
+    options:
+      - text: "Blend the photos, then detect keypoints, then estimate homographies"
+        explanation: "Blending needs the photos already aligned, so it must come last."
+      - text: "Detect and describe keypoints, match them, estimate homographies with RANSAC, warp onto one canvas, blend"
+        explanation: "Correct. Each step needs the one before it: matches need descriptors, homographies need matches, warping needs homographies, blending needs warped images."
+      - text: "Estimate homographies, then detect keypoints to check them"
+        explanation: "Homographies are estimated from keypoint matches, so keypoints must come first."
+      - text: "Warp each photo by a fixed amount, then blend"
+        explanation: "The right warp depends on how the camera turned between shots, which must be measured from the photos."
+    correctIndex: 1
+  - id: image-stitching-recall
+    type: recall_term
+    conceptIds: [image-stitching]
+    prompt: "What is the task called that combines several overlapping photos into one larger image, such as a panorama?"
+    acceptedAnswers: ["stitching", "panorama stitching", "image mosaicing", "photo stitching"]
+
+  # ===========================================================================
+  # Lesson 4: Cameras and two-view geometry
+  # ===========================================================================
+  - id: pinhole-camera-model-mcq-1
+    type: mcq
+    conceptIds: [pinhole-camera-model]
+    quickCheck: true
+    prompt: "In the pinhole camera model, why does a person 8 m away look half as tall as the same person 4 m away?"
+    options:
+      - text: "Because image position is the 3D position divided by depth, so doubling the depth halves the size"
+        explanation: "Correct. With x = fX/Z, doubling Z halves x: far things look smaller."
+      - text: "Because the lens blurs distant objects, making them look smaller"
+        explanation: "Blur changes sharpness, not size; the pinhole model has no lens and no blur at all."
+      - text: "Because distant objects are covered by fewer sensor pixels, which shrinks them"
+        explanation: "Fewer pixels is the result of looking smaller, not the cause."
+      - text: "Because the camera drops points straight onto the image plane"
+        explanation: "Dropping straight down (orthographic projection) keeps sizes the same at every distance."
+    correctIndex: 0
+  - id: pinhole-camera-model-mcq-2
+    type: mcq
+    conceptIds: [pinhole-camera-model]
+    prompt: "How does the pinhole camera's projection differ from Module 1's projection onto a plane?"
+    options:
+      - text: "They are the same operation with different names"
+        explanation: "They differ in a key way: whether size depends on distance."
+      - text: "The pinhole projection is linear, while Module 1's is not"
+        explanation: "It is the reverse: Module 1's projection is linear; the pinhole's divide by depth is not (outside homogeneous coordinates)."
+      - text: "Module 1 drops points straight onto the plane, so size ignores distance; the pinhole sends rays through one point and divides by depth"
+        explanation: "Correct. That divide is what makes far things smaller and parallel lines meet in photos."
+      - text: "Module 1's projection works only in 2D, and the pinhole only in 3D"
+        explanation: "Module 1's projection works in any number of dimensions; the difference is straight-down versus through-a-point."
+    correctIndex: 2
+  - id: pinhole-camera-model-recall
+    type: recall_term
+    conceptIds: [pinhole-camera-model]
+    prompt: "Which simple camera model sends light from every 3D point in a straight line through one tiny hole onto an image plane?"
+    acceptedAnswers: ["pinhole model", "pinhole", "camera obscura model"]
+  - id: pinhole-camera-model-scenario
+    type: scenario
+    conceptIds: [pinhole-camera-model]
+    prompt: "From a single photo, a system must decide whether a figure is a child standing nearby or an adult standing far away. Both cover the same pixels. Using only the pinhole model and that one photo, what can it conclude?"
+    options:
+      - text: "The figure is an adult, because adults are taller"
+        explanation: "The figure's image height is the same either way; the photo alone does not say which case it is."
+      - text: "Geometry alone cannot decide: every point along a ray lands on the same pixel, so it needs depth from another view, a sensor, or a known size"
+        explanation: "Correct. Dividing by depth throws depth away. A second camera, a depth sensor or prior knowledge of real size is needed."
+      - text: "Knowing the focal length solves it"
+        explanation: "The focal length scales all image sizes equally; it cannot separate a small near object from a big far one."
+      - text: "Measuring the figure's width as well as its height solves it"
+        explanation: "Width shrinks with distance in the same way as height, so the ratio is the same in both cases."
+    correctIndex: 1
+  - id: pinhole-camera-model-explain
+    type: explain
+    conceptIds: [pinhole-camera-model]
+    prompt: "Explain the pinhole camera model, its formula, and what information a single pinhole image loses."
+    modelAnswer: "In the pinhole model, light from each 3D point travels in a straight line through a single point, the center of projection, onto an image plane at distance f, the focal length. By similar triangles, a point (X, Y, Z) lands at x = fX/Z and y = fY/Z, where Z is its depth in front of the camera. Dividing by depth makes far objects smaller and makes parallel lines meet at vanishing points, unlike Module 1's straight-down projection, where size ignores distance. A single image loses depth: every point along the same ray lands on the same pixel, so a small near object and a big far one can look identical. The model ignores lens effects such as distortion and blur."
+    rubric:
+      - "Describes straight rays through a single point onto an image plane at focal length f"
+      - "Gives x = fX/Z (and y = fY/Z), with Z the depth"
+      - "Explains dividing by depth makes far objects smaller (perspective), unlike orthographic projection"
+      - "Says depth is lost: all points on one ray land on the same pixel"
+
+  - id: camera-intrinsics-extrinsics-mcq-1
+    type: mcq
+    conceptIds: [camera-intrinsics-extrinsics]
+    quickCheck: true
+    prompt: "You mount a camera on a robot and drive it across a room, keeping the zoom and focus fixed. Which camera parameters change?"
+    options:
+      - text: "Only the intrinsics, because the view changes"
+        explanation: "Intrinsics belong to the camera itself and stay fixed while zoom and focus are unchanged."
+      - text: "Both intrinsics and extrinsics"
+        explanation: "Moving the camera does not change its own focal length or image center."
+      - text: "Neither, because the camera is the same camera"
+        explanation: "The camera's position and direction in the room are changing, and those are parameters too."
+      - text: "Only the extrinsics: where the camera is and which way it points"
+        explanation: "Correct. Moving changes the pose (rotation and translation); the camera's own properties stay the same."
+    correctIndex: 3
+  - id: camera-intrinsics-extrinsics-mcq-2
+    type: mcq
+    conceptIds: [camera-intrinsics-extrinsics]
+    prompt: "A camera has fx = fy = 800, principal point (320, 240) and no skew. A point has camera coordinates (1, 0.5, 4). Which pixel does it land on?"
+    options:
+      - text: "(200, 100)"
+        explanation: "This is fX/Z and fY/Z, but the principal point offset (320, 240) has not been added."
+      - text: "(1120, 640)"
+        explanation: "This forgets to divide by the depth Z = 4 before adding the principal point."
+      - text: "(520, 340)"
+        explanation: "Correct. u = 800 × 1/4 + 320 = 520 and v = 800 × 0.5/4 + 240 = 340."
+      - text: "(320, 240)"
+        explanation: "That is the principal point itself, where a point straight ahead on the central axis would land."
+    correctIndex: 2
+  - id: camera-intrinsics-extrinsics-recall
+    type: recall_term
+    conceptIds: [camera-intrinsics-extrinsics]
+    prompt: "What are the two sets of camera parameters called: one for the camera itself (focal length, principal point), and one for its pose (rotation and translation)?"
+    acceptedAnswers: ["intrinsics and extrinsics", "intrinsic and extrinsic parameters", "intrinsic and extrinsic"]
+  - id: camera-intrinsics-extrinsics-scenario
+    type: scenario
+    conceptIds: [camera-intrinsics-extrinsics]
+    prompt: "You reconstruct a statue in 3D from 80 photos taken by walking around it with one phone at a fixed zoom. Which parameters should be estimated once for all photos, and which separately for each photo?"
+    options:
+      - text: "Intrinsics once for all photos; extrinsics separately for each photo"
+        explanation: "Correct. Same camera and zoom means one set of intrinsics, while every photo was taken from a different position and direction."
+      - text: "Extrinsics once for all photos; intrinsics separately for each photo"
+        explanation: "This is reversed: the camera moved between photos (extrinsics change), but its lens settings did not (intrinsics stay)."
+      - text: "Both once, since the same phone took every photo"
+        explanation: "The phone's position and direction were different for every photo, so one set of extrinsics cannot fit them all."
+      - text: "Neither is needed for 3D reconstruction"
+        explanation: "Turning pixels into 3D rays requires knowing both the camera's own properties and where it was for each shot."
+    correctIndex: 0
+  - id: camera-intrinsics-extrinsics-explain
+    type: explain
+    conceptIds: [camera-intrinsics-extrinsics]
+    prompt: "Explain the difference between camera intrinsics and extrinsics, what each contains, and how they combine to map a 3D point to a pixel."
+    modelAnswer: "Extrinsics describe the camera's pose in the world: a 3D rotation R and a translation t (6 numbers) that move a world point into camera coordinates, X_c = R X + t. They change whenever the camera moves. Intrinsics describe the camera itself, in a matrix K: the focal length in pixels (fx, fy), the principal point (cx, cy) where the central axis hits the sensor, and usually zero skew; lens distortion coefficients are stored with them. They stay fixed while zoom and focus are unchanged and are measured by calibration. To map a point, apply the extrinsics, then divide by depth and apply K: u = fx X_c / Z_c + cx, v = fy Y_c / Z_c + cy. In one line, the pixel is K [R | t] X in homogeneous coordinates, followed by a divide."
+    rubric:
+      - "Says extrinsics are rotation and translation (pose) from world to camera coordinates and change when the camera moves"
+      - "Says intrinsics are focal length (in pixels) and principal point (plus skew), fixed for a camera at given zoom/focus"
+      - "Describes the mapping order: extrinsics, divide by depth, then intrinsics (K [R | t] X)"
+      - "Notes lens distortion belongs with the intrinsics or that intrinsics are measured by calibration"
+
+  - id: camera-calibration-mcq-1
+    type: mcq
+    conceptIds: [camera-calibration]
+    quickCheck: true
+    prompt: "How is a camera's geometry usually calibrated?"
+    options:
+      - text: "By adjusting a model's predicted probabilities so they match observed frequencies"
+        explanation: "That is model calibration from Module 7, which is about classifier confidence, not camera geometry."
+      - text: "By reading the focal length printed on the lens, with nothing else needed"
+        explanation: "The printed value is in millimeters and approximate; it gives neither the focal length in pixels, the principal point nor the lens distortion."
+      - text: "By photographing a known checkerboard from many angles, detecting its corners and solving for the intrinsics and distortion"
+        explanation: "Correct. The known pattern lets you solve for the camera's parameters by minimizing reprojection error."
+      - text: "By training a CNN on many photos from that camera"
+        explanation: "Geometric calibration is a direct measurement with a known target, not a learning task."
+    correctIndex: 2
+  - id: camera-calibration-recall
+    type: recall_term
+    conceptIds: [camera-calibration]
+    prompt: "What is the process called that measures a camera's focal length, principal point and lens distortion, usually from photos of a checkerboard?"
+    acceptedAnswers: ["calibration", "calibrating the camera", "intrinsic calibration"]
+
+  - id: epipolar-geometry-mcq-1
+    type: mcq
+    conceptIds: [epipolar-geometry]
+    quickCheck: true
+    prompt: "Two cameras at different positions photograph the same scene. You see a point in the left image. Where can its match be in the right image?"
+    options:
+      - text: "At exactly the same pixel position"
+        explanation: "The cameras stand in different places, so the point generally appears at a different position."
+      - text: "Somewhere along one particular line"
+        explanation: "Correct. The point's unknown depth puts it anywhere on a line of sight, and the second camera sees that line of sight as a line in its image."
+      - text: "Anywhere in the right image, with no way to narrow it down"
+        explanation: "The cameras' fixed relationship narrows the search to one line."
+      - text: "Within a small circle around the same pixel"
+        explanation: "The match can be far from the same pixel; what is guaranteed is that it lies on one specific line."
+    correctIndex: 1
+  - id: epipolar-geometry-mcq-2
+    type: mcq
+    conceptIds: [epipolar-geometry]
+    prompt: "How does the fundamental matrix differ from a homography?"
+    options:
+      - text: "The fundamental matrix works only for flat scenes, and a homography works for any scene"
+        explanation: "It is the other way round: homographies need a plane or a rotating camera; the fundamental matrix handles any scene."
+      - text: "They are the same 3 × 3 matrix written in different coordinates"
+        explanation: "Both are 3 × 3, but they encode different relationships: point-to-point versus point-to-line."
+      - text: "The fundamental matrix needs only 4 matches"
+        explanation: "That is the minimum for a homography; the fundamental matrix needs 7 or 8."
+      - text: "The fundamental matrix maps a point to a line, for any scene seen from two positions; a homography maps a point to a point, but only for a plane or a rotating camera"
+        explanation: "Correct. Without depth, two general views only narrow a match to a line; a plane or pure rotation removes the depth ambiguity."
+    correctIndex: 3
+  - id: epipolar-geometry-recall
+    type: recall_term
+    conceptIds: [epipolar-geometry]
+    prompt: "What is the geometry called that links two views of the same scene, so that a point in one image must lie on a particular line in the other?"
+    acceptedAnswers: ["epipolar constraint", "two-view geometry", "epipolar"]
+  - id: epipolar-geometry-scenario
+    type: scenario
+    conceptIds: [epipolar-geometry]
+    prompt: "You are building a stereo depth system with two cameras side by side. Searching the whole right image for each left pixel's match is slow and error-prone. What should you do?"
+    options:
+      - text: "Fit one homography to the whole scene and use it to map every pixel"
+        explanation: "A homography is only exact for one plane; for a 3D scene, objects at different depths would be mismatched."
+      - text: "Use longer descriptors so matches are found anywhere in the image"
+        explanation: "Better descriptors help a little, but searching the whole image remains slow and prone to look-alike matches."
+      - text: "Calibrate the pair and rectify the images so epipolar lines become rows, then search along the same row"
+        explanation: "Correct. Epipolar geometry restricts each match to a line; rectification makes that line the same row, turning the search into a fast 1D scan."
+      - text: "Only check the same pixel position in the right image"
+        explanation: "The match is shifted by an amount that depends on depth, so it is rarely at the same pixel."
+    correctIndex: 2
+  - id: epipolar-geometry-explain
+    type: explain
+    conceptIds: [epipolar-geometry]
+    prompt: "Explain epipolar geometry: why a point in one image corresponds to a line in the other, what the fundamental and essential matrices are, and what this is used for."
+    modelAnswer: "A pixel in the first camera fixes a ray from that camera's center, but not the depth along it. The plane containing that ray and the baseline between the two camera centers cuts the second image in a line, the epipolar line, so the match must lie on it; all epipolar lines pass through the epipole, the image of the other camera's center. The fundamental matrix F captures this for pixel coordinates: every true match satisfies x'ᵀ F x = 0, and F x is the epipolar line; it has 7 degrees of freedom and is estimated from 8 or more matches with RANSAC. If the intrinsics are known, the essential matrix E = K'ᵀ F K encodes the relative rotation and translation direction. Uses include searching along a line instead of the whole image, rejecting bad matches, rectifying stereo pairs so the search runs along rows, and recovering relative camera pose for Structure from Motion and SLAM."
+    rubric:
+      - "Explains that unknown depth puts the point anywhere on a ray, which the second camera sees as a line (the epipolar line)"
+      - "States the constraint x'ᵀ F x = 0 (or that F maps a point to its epipolar line)"
+      - "Distinguishes F (pixels, unknown intrinsics) from E (calibrated, encodes rotation and translation direction)"
+      - "Gives uses: 1D match search or stereo rectification, rejecting bad matches, or recovering relative pose"

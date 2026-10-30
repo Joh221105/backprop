@@ -157,3 +157,15 @@ One line per judgment call. Newest at the bottom of each phase.
 - Module 11's attention follows the PRD's simple layer wording and bridges to dot products (Module 1) and softmax (Module 8).
 - Fact-check rulings: the extra correction on `bottleneck-layer` was kept (the note attributes ResNet's 256 -> 64 -> 256 block to U-Net and calls it lossy, which is wrong, not just incomplete); all Module 11 and 12 notes stay correction-free.
 - Mixture-of-experts text hedges "1 or 2 experts per token": some recent models route each token to about 8 of hundreds of smaller experts.
+
+## Phase 4: Content batch 4 (Part 4: Computer vision)
+
+- Term auto-linking is now case-sensitive for single-word names with two or more capitals (acronyms and stylized names like CLIP, IoU, LoRA, ResNet), so the verb "clip" never links to CLIP and LoRA/LoRa each link to their own page; all other names still match case-insensitively.
+- Seven modules written in parallel; every cross-module collision compare card was assigned to one writer (Module 14 created the convolution, kernel and NMS cards).
+- Core share: M14 61%, M15 61%, M16 61%, M17 55%, M18 61%, M19 60%, M20 57%. Hard share 24-30%.
+- Terms qualified so auto-linking stays precise: "Stride (convolution)", "Padding (convolution)", "Flatten (layer)", "Backbone (model)", "Segmentation mask", "Keypoint (pose)" vs "Keypoints (corners and blobs)", "FAST corner detector", "Morphological dilation/erosion/opening/closing", "Drift (localization)".
+- "mAP" is an alias of mean average precision (safe now that acronym-style names link case-sensitively); "IoU" has the alias "Jaccard index" and Dice must not reuse it.
+- No concept owns "CNN"/"convolutional neural network" as an alias (no planned id is a true synonym); "CNN" mentions stay unlinked for now. Revisit if a dedicated concept is added.
+- Notes that span several concepts are stored on each concept they describe (e.g. the one-stage detector line on SSD and RetinaNet; sub-bullets on their own concepts), joined with a blank line when a concept has notes in two files.
+- Part 4 cannot build on Part 6: GPU, bytes, wavelength, codec hardware and similar terms are explained in plain words where used and linked only via `related`.
+- Fact-check rulings: kept `homography` (any two photos of a scene are not related by a homography), `frame-cap` (a cap alone doesn't prevent tearing), the LiDAR "better than radar" correction on `lidar`, `radar` and `time-of-flight` (the same note line is shown on all three), and `isaac-lab`; downgraded `affine-transformation` (common loose use of "linear") and `screen-tearing` (incomplete, not wrong) to the explanations.

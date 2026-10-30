@@ -1,0 +1,2603 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 17: Object detection (Part 4: Computer vision).
+# The learner knows Parts 1-3, Module 13 (images), and Modules 14-16 (classical
+# processing, classical features, CNNs: feature map, backbone, classification
+# head, receptive field, upsampling). Module 7's precision, recall and PR curve
+# are the base for mAP.
+# Lessons: (1) what a detector outputs, (2) overlap, duplicates and mAP,
+# (3) inside a detector: heads, anchors and proposals, (4) one-stage detectors,
+# scale and imbalance.
+#
+# Running numbers (all illustrative, checked with a script):
+# - IoU: prediction (60, 40, 160, 140) vs ground truth (50, 50, 150, 150):
+#   overlap 90 x 90 = 8,100, union 11,900, IoU about 0.68.
+# - NMS: four car boxes A 0.95, B 0.90, D 0.85, C 0.80; IoU(A,B) 0.75,
+#   IoU(A,C) 0.80, IoU(A,D) 0, IoU(B,C) 0.60; threshold 0.5 keeps A and D.
+# - mAP: one class, 3 ground-truth cars, 5 ranked detections:
+#   TP TP FP TP FP at IoU 0.5 (AP 0.917), TP FP FP TP FP at IoU 0.75 (AP 0.5).
+# - Anchors: person 60 x 140 and car 200 x 100 at one spot; tall anchor 64 x 128,
+#   wide anchor 192 x 96.
+
+moduleId: cv-detection
+
+lessons:
+  - id: cv-detection-1
+    moduleId: cv-detection
+    title: "What a detector outputs"
+    order: 1
+    conceptIds: [object-detection, bounding-box, bounding-box-formats, ground-truth, confidence-score]
+  - id: cv-detection-2
+    moduleId: cv-detection
+    title: "Overlap, duplicates and mAP"
+    order: 2
+    conceptIds: [iou, detection-nms, mean-average-precision]
+  - id: cv-detection-3
+    moduleId: cv-detection
+    title: "Inside a detector: heads, anchors and proposals"
+    order: 3
+    conceptIds: [detection-head, localization-loss, anchor-boxes, region-proposal, two-stage-vs-one-stage, faster-rcnn]
+  - id: cv-detection-4
+    moduleId: cv-detection
+    title: "One-stage detectors, scale and imbalance"
+    order: 4
+    conceptIds: [yolo, ssd-detector, feature-pyramid-network, focal-loss, retinanet, anchor-free-detectors]
+
+concepts:
+  # ===========================================================================
+  # Lesson 1: What a detector outputs
+  # ===========================================================================
+  - id: object-detection
+    term: "Object detection"
+    lessonId: cv-detection-1
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [image-classification, classification-vs-regression, image-as-array]
+    related: [bounding-box, confidence-score, semantic-segmentation, instance-segmentation, canny-edge-detector]
+    bridges:
+      - conceptId: image-classification
+        relation: extends
+        sentence: "Image classification (Module 16) gives one label for the whole image; object detection adds where each object is and how many there are."
+      - conceptId: classification-vs-regression
+        relation: extends
+        sentence: "Detection is classification and regression at once (Module 4): choosing each object's label is classification, predicting its four box numbers is regression."
+    definition: "The computer vision task of finding every object of interest in an image and giving each one a box (where it is), a class label (what it is) and a confidence score. The number of objects is not fixed in advance."
+    analogy: "A wildlife spotter handed a photo and a marker. Instead of writing one word for the whole photo ('birds'), they draw a rectangle around each animal and write its name and how sure they are next to it. One photo gets a single rectangle, the next gets twenty."
+    analogyLimit: "The spotter sees an animal and then draws around it. A detector works the other way: it scores a huge number of candidate rectangles all over the image and keeps the best ones. And it only draws rectangles whose sides are parallel to the image edges."
+    deepExplanation: |
+      Image classification (Module 16) answers one question: what is this image of? That breaks
+      down when an image holds several objects, or when you need to know where they are. A
+      self-driving car must know where each pedestrian is, not just that the scene contains one.
+
+      Object detection answers **what, where and how many**. Its output is a list with one entry
+      per object found:
+
+      - a **bounding box**: a rectangle described by four numbers,
+      - a **class label** from a fixed list (car, person, dog, ...),
+      - a **confidence score** between 0 and 1.
+
+      So detection mixes the two kinds of prediction from Module 4: picking the label is
+      classification, and predicting the four box numbers is regression.
+
+      The hard part is the **varying number of outputs**. A neural network outputs an array of fixed
+      size, but an image may hold zero objects or fifty. Detectors get around this by predicting a
+      large, fixed number of candidate boxes spread over the image, each with scores, and then
+      throwing away the low-scoring and duplicate ones.
+
+      This module covers the pieces in order: boxes and how they are written, how predictions are
+      checked against human labels, how duplicates are removed, how detectors are scored, and the
+      main detector designs. Detection sits between classification (one label per image) and
+      segmentation (Module 18), which labels every single pixel.
+    example: |
+      A street photo goes through a detector, which returns (made-up numbers):
+
+      | box $(x_{\min}, y_{\min}, x_{\max}, y_{\max})$ | class | score |
+      | --- | --- | --- |
+      | (34, 120, 98, 310) | person | 0.94 |
+      | (150, 160, 420, 300) | car | 0.88 |
+      | (430, 175, 610, 290) | car | 0.61 |
+
+      That reads as "one person and two cars, and here is where each one is". An image classifier
+      given the same photo would return a single label, perhaps "car". If the app only shows boxes
+      scoring 0.7 or more, the second car disappears from the screen.
+    confusions: "Object detection is not image classification: classification gives one label per image and says nothing about where. It is not segmentation (Module 18) either: a detector gives rectangles, so a box around a diagonal lamp post is mostly background, while segmentation marks the exact pixels. And the 'detection' in edge detection (Module 14) is a different job: finding pixel-level brightness changes, not objects."
+    visual:
+      kind: diagram
+      spec: "The same street photo shown three times side by side. Left: one caption 'car' (classification). Middle: a rectangle around each person and car, each with a label and a score (detection). Right: each object's exact pixels colored in (segmentation, Module 18). Caption: 'what' vs 'what and where' vs 'which pixels'."
+    # From source-notes/tech_and_ml_notes.md and computer_vision_glossary.md. Correct; expanded above.
+    notesOriginal: |
+      Object Detection: classifies the object and where it is (bounding box)
+
+      | **Object Detection** | Locates and classifies multiple distinct objects within an image. | Bounding boxes $[x_{\min}, y_{\min}, x_{\max}, y_{\max}]$ + Class labels |
+    notesCorrection: null
+
+  - id: bounding-box
+    term: "Bounding box"
+    aliases: ["bbox"]
+    lessonId: cv-detection-1
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [object-detection, pixel]
+    related: [bounding-box-formats, iou, ground-truth, mask]
+    bridges:
+      - conceptId: object-detection
+        relation: extends
+        sentence: "A bounding box is the 'where' part of every detection: the four numbers a detector predicts alongside the class label."
+      - conceptId: pixel
+        relation: extends
+        sentence: "Its four numbers are positions on the pixel grid from Module 13, counted from the image's top-left corner."
+    definition: "The smallest rectangle, with sides parallel to the image edges, that encloses an object, described by four numbers in pixel coordinates. In detection it comes paired with a class label and a confidence score."
+    analogy: "The snuggest rectangular shipping box you can fit an oddly shaped lamp into, kept upright and square to the walls. The lamp touches every side, but much of the box is air."
+    analogyLimit: "A shipping box is 3D and can be tipped at any angle. A standard bounding box is a flat rectangle whose sides always stay parallel to the image edges (rotated boxes exist, but they are a separate variant)."
+    deepExplanation: |
+      **Coordinates.** Image coordinates start at the **top-left corner**: $x$ grows to the right and
+      $y$ grows **downward**, unlike graphs in school. A box needs four numbers, for example its left
+      edge $x_{\min}$, top edge $y_{\min}$, right edge $x_{\max}$ and bottom edge $y_{\max}$. Other ways of
+      writing the same four numbers are the next concept.
+
+      **Tight and axis-aligned.** The box touches the object's leftmost, rightmost, topmost and
+      bottommost pixels, and its sides are horizontal and vertical. That makes boxes cheap to
+      store, draw and compare, but it means they include background, a lot of it for thin or
+      diagonal objects: a box around a ladder leaning on a wall is mostly wall.
+
+      **What the box is not.** The box is only the rectangle. A detector's output for one object is
+      the box *plus* a class label and a confidence score attached to it.
+
+      **Occlusion.** When something blocks part of an object, many datasets box only the visible
+      part; a detector learns whatever convention its training labels follow.
+
+      Width is $x_{\max} - x_{\min}$, height is $y_{\max} - y_{\min}$, and area is width times height.
+    example: |
+      A cat's leftmost pixel is at $x = 40$, its rightmost at $x = 200$, its top at $y = 60$ and its
+      bottom at $y = 180$. Its box is $(40, 60, 200, 180)$: width $200 - 40 = 160$, height
+      $180 - 60 = 120$, area $160 \times 120 = 19{,}200$ pixels. Because $y$ grows downward, the top
+      edge has the *smaller* $y$. If the cat itself covers only about half that area (a made-up
+      figure), the other half of the box is background.
+    confusions: "The box is only the rectangle; the class label and score are attached to it, not part of it. A box is not a mask: a mask (Module 18) marks the object's exact pixels. And y grows downward in images, so the top of the box has the smaller y value."
+    # From source-notes/extra_terms.tsv. Loose (label and confidence belong to the
+    # detection, not the box itself) but not wrong; clarified in the explanation.
+    notesOriginal: |
+      Bounding Box: output of object detection with a class label (e.g., dog, cat, car, etc.) and a confidence level
+    notesCorrection: null
+
+  - id: bounding-box-formats
+    term: "Bounding box formats"
+    aliases: ["box formats", "box coordinate formats"]
+    lessonId: cv-detection-1
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [bounding-box, resolution]
+    related: [yolo, iou, ground-truth]
+    bridges:
+      - conceptId: bounding-box
+        relation: extends
+        sentence: "A format is just a convention for writing a bounding box's four numbers; the rectangle itself does not change."
+      - conceptId: resolution
+        relation: extends
+        sentence: "Normalized formats divide each number by the image's width or height (its resolution, Module 13), so the values run from 0 to 1 at any image size."
+    definition: "The different ways of writing a box's four numbers: by two corners (x_min, y_min, x_max, y_max) or by its center plus its size (x_center, y_center, width, height), in pixels or as fractions of the image size. Datasets and libraries disagree, so boxes must be converted carefully."
+    analogy: "Describing a rectangular room by two opposite corners, or by its middle point plus its width and length. Same room, different numbers, and if a builder reads one as the other the walls go up in the wrong place."
+    analogyLimit: "Floor plans rarely surprise you about which way is up. Images count y downward from the top, and some formats store fractions instead of pixels, so there are more ways to misread a box than a room."
+    deepExplanation: |
+      Three formats cover most code you will meet:
+
+      1. **Corners** $(x_{\min}, y_{\min}, x_{\max}, y_{\max})$, often called *xyxy*. Used by the
+         PASCAL VOC dataset, and the easiest to compute overlaps with.
+      2. **Top-left corner plus size** $(x_{\min}, y_{\min}, w, h)$. Used by the COCO dataset's
+         annotation files.
+      3. **Center plus size** $(x_c, y_c, w, h)$. YOLO label files store this **normalized**: $x_c$
+         and $w$ divided by the image width $W$, $y_c$ and $h$ divided by the height $H$, so every
+         value lies between 0 and 1.
+
+      **Conversions.** $w = x_{\max} - x_{\min}$ and $x_c = (x_{\min} + x_{\max})/2$ (the same for $y$
+      and $h$). Going back: $x_{\min} = x_c - w/2$ and $x_{\max} = x_c + w/2$. Normalizing divides by
+      $W$ or $H$; un-normalizing multiplies.
+
+      **Common bugs.** Reading a size as a corner (boxes come out shrunken or inside out),
+      forgetting to un-normalize, and forgetting to rescale boxes when the image is resized. The
+      quickest sanity check is to draw a few converted boxes on their images and look.
+    example: |
+      In a $640 \times 480$ image, the cat box from the previous page in each format:
+
+      | format | numbers |
+      | --- | --- |
+      | corners | (40, 60, 200, 180) |
+      | top-left + size (COCO) | (40, 60, 160, 120) |
+      | center + size, pixels | (120, 120, 160, 120) |
+      | center + size, normalized (YOLO) | (0.1875, 0.25, 0.25, 0.25) |
+
+      The center is $((40 + 200)/2, (60 + 180)/2) = (120, 120)$; normalized, $120/640 = 0.1875$,
+      $120/480 = 0.25$, $160/640 = 0.25$ and $120/480 = 0.25$.
+
+      **The classic bug:** read the COCO numbers (40, 60, 160, 120) as corners and you get a box
+      from $x = 40$ to $160$ and $y = 60$ to $120$: $120 \times 60 = 7{,}200$ pixels instead of $19{,}200$.
+    confusions: "Different formats describe the same box; a format is a convention, not a different rectangle. '(x, y, w, h)' is ambiguous on its own: x and y may be the top-left corner (COCO) or the center (YOLO), so always check which one a dataset or library means."
+    # From source-notes/computer_vision_glossary.md. Correct; expanded above.
+    notesOriginal: |
+      *   **Bounding Box Formats:**
+          *   `[x_min, y_min, x_max, y_max]` (corner-based)
+          *   `[x_center, y_center, width, height]` (center-based, commonly normalized in YOLO format)
+    notesCorrection: null
+
+  - id: ground-truth
+    term: "Ground truth"
+    lessonId: cv-detection-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [label, dataset, bounding-box]
+    related: [iou, mean-average-precision, localization-loss, benchmark]
+    bridges:
+      - conceptId: label
+        relation: special-case-of
+        sentence: "Ground truth is Module 4's label applied to detection: for each image, the boxes and classes that people drew."
+    definition: "The correct answers a model is trained and scored against; in detection, the boxes and class labels that human annotators drew on each image. Predictions are judged by how well they match it."
+    analogy: "The answer key a teacher grades with. Each student answer (prediction) is marked against the key, and if the key itself has a mistake, a right answer gets marked wrong."
+    analogyLimit: "An answer key is usually exactly right. Ground-truth boxes are drawn by people, so they are a few pixels loose or tight, and some objects are missed or mislabeled. 'Truth' means 'the reference we agree to use', not perfection."
+    deepExplanation: |
+      Every image in a detection dataset comes with a list of **ground-truth objects**, each a box
+      plus a class. They have two jobs:
+
+      1. **Training targets.** The loss compares the detector's predictions with them.
+      2. **Evaluation.** A prediction counts as correct only if it matches a ground-truth box of the
+         same class closely enough (the overlap measure IoU, next lesson).
+
+      Drawing boxes is slow, expensive human work, so datasets come with **guidelines**: what counts
+      as a "car", whether to box hidden parts, what to do with crowds. Even careful annotators
+      disagree by a few pixels, which is one reason detectors are scored with an overlap threshold
+      rather than demanding an exact match.
+
+      Two well-known datasets are PASCAL VOC (20 object classes) and COCO (80 object classes).
+
+      Errors in ground truth have real effects. A missed object in the labels teaches the model
+      that the object is background, and at test time a correct detection of an unlabeled object
+      is scored as a false positive.
+    example: |
+      A test image is labeled with 3 cars and 1 person. The detector finds all four, plus a fifth
+      object: a real car, far in the background, that the annotator missed. The evaluation marks
+      the fifth box as a **false positive**, so measured precision drops even though the detector
+      was right. Measured scores can only be as good as the ground truth they compare against.
+    confusions: "Ground truth is the human reference, not the model's output. It is not guaranteed correct: label noise is normal. 'Ground truth' is the general word for reference labels in any task; in detection it means boxes plus classes."
+
+  - id: confidence-score
+    term: "Confidence score"
+    aliases: ["detection score"]
+    lessonId: cv-detection-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [object-detection, sigmoid-and-tanh, softmax, decision-threshold]
+    related: [calibration, detection-nms, mean-average-precision, logits]
+    compareWith: [iou]
+    bridges:
+      - conceptId: softmax
+        relation: extends
+        sentence: "A detector's score is the softmax or sigmoid output from Module 8 for one box and one class."
+      - conceptId: decision-threshold
+        relation: extends
+        sentence: "Keeping only boxes above a score cutoff is Module 7's decision threshold, applied to every candidate box."
+    definition: "A number from 0 to 1 that a detector attaches to each predicted box, saying how strongly it believes the box holds an object of that class. Boxes are filtered and ranked by it."
+    analogy: "The loudness of a metal detector's beep: loud means 'very likely something here', faint means 'maybe'. You dig only where the beep passes your cutoff, and you dig the loudest spots first."
+    analogyLimit: "A beep says nothing about what the object is or where its edges are. A confidence score is given per class, and a high score does not mean the box is well placed. Nor does 0.8 mean 'right 80% of the time' unless the model is calibrated (Module 7)."
+    deepExplanation: |
+      **Where it comes from.** For every candidate box, the detection network outputs a raw score
+      (a logit) per class. A **sigmoid** turns each into a probability on its own, or a **softmax**
+      makes the classes, often including a "background" class, compete so they sum to 1. Some
+      detectors also predict **objectness**, the probability that the box holds any object at all,
+      and report objectness times the class probability.
+
+      **What it is used for.**
+
+      1. **Filtering:** boxes below a cutoff are dropped. An app might show only boxes above 0.5;
+         evaluation uses a much lower cutoff so that the full precision-recall trade-off can be
+         measured.
+      2. **Ranking for duplicate removal:** the highest-scoring box of a cluster survives (NMS,
+         next lesson).
+      3. **Ranking for scoring the detector:** detections are sorted by confidence to trace a
+         precision-recall curve (mAP, next lesson).
+
+      **What it is not.** It is the model's belief about the class, not a measure of how well the
+      box fits the object. And out of the box it is often not calibrated: among boxes scored 0.9,
+      the share that are correct may be well below 90%.
+    example: |
+      For one candidate box a detector predicts objectness 0.9, and, given an object,
+      P(car) = 0.8 and P(truck) = 0.15 (made-up numbers).
+
+      - car score: $0.9 \times 0.8 = 0.72$
+      - truck score: $0.9 \times 0.15 = 0.135$
+
+      With a display cutoff of 0.5, the box is shown as "car 0.72" and the truck reading is dropped.
+      With a cutoff of 0.75, the box disappears entirely, even if it fits a real car perfectly.
+    confusions: "A confidence score is not IoU: the score is the model's own belief, computed without any ground truth, while IoU measures how well a box overlaps a ground-truth box and is known only when labels exist. And it is not automatically a calibrated probability (Module 7)."
+
+  # ===========================================================================
+  # Lesson 2: Overlap, duplicates and mAP
+  # ===========================================================================
+  - id: iou
+    term: "Intersection over Union (IoU)"
+    aliases: ["IoU", "intersection over union", "Jaccard index"]
+    lessonId: cv-detection-2
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [bounding-box, ground-truth]
+    related: [detection-nms, mean-average-precision, localization-loss, anchor-boxes, mean-iou, dice-coefficient]
+    compareWith: [confidence-score]
+    bridges:
+      - conceptId: bounding-box
+        relation: extends
+        sentence: "IoU compares two bounding boxes by area: how much they share, relative to how much they cover together."
+      - conceptId: ground-truth
+        relation: extends
+        sentence: "It is how a predicted box is checked against its ground-truth box: a prediction counts as correct only above an IoU threshold."
+    definition: "A measure of how much two regions overlap: the area they share divided by the total area they cover together. It runs from 0 (no overlap) to 1 (identical regions)."
+    analogy: "Two people each spread a picnic blanket on the grass. IoU asks: of all the grass covered by either blanket, what fraction is covered by both? Blankets laid exactly on top of each other score 1; blankets that don't touch score 0; a huge blanket over a small one scores low, because most of the covered grass is under only one."
+    analogyLimit: "IoU ignores how far apart non-overlapping regions are: blankets 1 cm apart and 100 m apart both score 0. That matters when IoU is used as a training loss, because it gives no hint which way to move a box that misses completely."
+    deepExplanation: |
+      For two regions $A$ and $B$:
+
+      $$\text{IoU}(A, B) = \frac{|A \cap B|}{|A \cup B|} = \frac{|A \cap B|}{|A| + |B| - |A \cap B|}$$
+
+      $|A|$ is the area of $A$; $A \cap B$ (the **intersection**) is the part inside both; $A \cup B$
+      (the **union**) is the part inside either. The union's area is the two areas added, minus the
+      overlap, which would otherwise be counted twice.
+
+      **For two corner-format boxes**, the overlap's width is
+      $\max(0,\ \min(x_{\max}^A, x_{\max}^B) - \max(x_{\min}^A, x_{\min}^B))$: the leftmost right edge
+      minus the rightmost left edge, or 0 if they don't overlap. The height works the same way, and
+      the overlap area is width times height.
+
+      **Why a ratio?** A 10-pixel shift barely matters for a box 300 pixels wide but ruins one 20
+      pixels wide. Dividing by the union makes IoU independent of size. It also punishes boxes
+      that are too big: a box that swallows the object with lots of margin gets a big union and so
+      a low score.
+
+      **IoU drops fast.** Two equal squares shifted by half their width share half their area, but
+      the union is 1.5 squares, so IoU is $0.5/1.5 \approx 0.33$.
+
+      **Where it is used.** Deciding whether a detection is correct (classically IoU ≥ 0.5), finding
+      duplicates to remove, matching training targets, and as a training loss ($1 - \text{IoU}$).
+    example: |
+      Predicted box $(60, 40, 160, 140)$, ground truth $(50, 50, 150, 150)$, both $100 \times 100$
+      (area 10,000).
+
+      - overlap width: $\min(160, 150) - \max(60, 50) = 150 - 60 = 90$
+      - overlap height: $\min(140, 150) - \max(40, 50) = 140 - 50 = 90$
+      - intersection: $90 \times 90 = 8{,}100$
+      - union: $10{,}000 + 10{,}000 - 8{,}100 = 11{,}900$
+      - IoU $= 8{,}100 / 11{,}900 \approx 0.68$: correct at threshold 0.5, not at 0.75.
+
+      Two more: shifting a $100 \times 100$ box by 50 pixels both right *and* down from its ground
+      truth gives overlap $50 \times 50 = 2{,}500$, union $17{,}500$, IoU $\approx 0.14$. A
+      $200 \times 200$ box that fully contains a $100 \times 100$ ground truth has IoU
+      $10{,}000 / 40{,}000 = 0.25$, even though it "covers" the object completely.
+    confusions: "IoU is not the confidence score: the score is the model's belief, IoU measures agreement with a ground-truth box. Overlap area alone is not IoU: without dividing by the union, an enormous box would score best. The Dice coefficient (Module 18) is a close cousin, 2 × overlap / (sum of the two areas); for the same pair it is always at least as high as IoU."
+    visual:
+      kind: interactive
+      spec: "Two draggable, resizable rectangles: a green 'ground truth' and a blue 'prediction'. The overlap is shaded and the union outlined. Live readout: intersection area, union area and IoU to two decimals, with a badge that turns green when IoU ≥ 0.5 (and a second badge for ≥ 0.75). Presets: 'half shift' (0.33), 'diagonal half shift' (0.14), 'oversized box' (0.25)."
+    # From source-notes/tech_and_ml_notes.md and computer_vision_glossary.md. Correct; expanded above.
+    notesOriginal: |
+      Intersection over Union (IOU): metric for detection/segmentation, how much predicted and actual regions overlap
+
+      *   **Intersection over Union (IoU):** The ratio of the area of overlap between predicted and ground-truth boxes to their total area of union:
+          $$\text{IoU} = \frac{\text{Area of Overlap}}{\text{Area of Union}}$$
+    notesCorrection: null
+
+  - id: detection-nms
+    term: "Non-maximum suppression (detection)"
+    aliases: ["NMS", "non-maximum suppression"]
+    lessonId: cv-detection-2
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [iou, confidence-score]
+    related: [region-proposal, yolo, anchor-free-detectors, mean-average-precision]
+    compareWith: [edge-thinning-nms]
+    disambiguation: "This is box-level NMS in object detection: deleting duplicate boxes on the same object. The Canny edge detector (Module 14) has a different step with the same name, which thins edges to one pixel wide by keeping only pixels whose edge strength is the largest among their neighbors across the edge. Both keep only the local maximum, but here the things compared are whole boxes, judged by IoU."
+    bridges:
+      - conceptId: confidence-score
+        relation: extends
+        sentence: "NMS ranks boxes by confidence score and lets the most confident box in each cluster win."
+      - conceptId: iou
+        relation: extends
+        sentence: "It decides that two boxes are duplicates when their IoU is above a threshold."
+    definition: "A clean-up step after a detector runs: keep the highest-scoring box, delete other boxes of the same class that overlap it by more than an IoU threshold, and repeat. It turns a cluster of near-duplicate boxes into one box per object."
+    analogy: "Sorting holiday photos taken in bursts: keep the best shot, delete every shot that is nearly the same picture, then take the best remaining shot of a different moment and repeat, until each moment has one photo."
+    analogyLimit: "You would judge 'nearly the same picture' by looking at what is in it. NMS judges only by box overlap: two different people standing close together can overlap so much that one of them is deleted."
+    deepExplanation: |
+      **Why it is needed.** A detector predicts many candidate boxes, and neighboring positions all
+      see the same object, so several of them fire on it. Without clean-up, one car gets five boxes,
+      and four of them count as false positives.
+
+      **The algorithm**, run separately for each class:
+
+      1. Drop boxes whose confidence score is below a cutoff.
+      2. Sort the remaining boxes by score, highest first.
+      3. Take the top box and **keep** it.
+      4. Compute its IoU with every remaining box, and **delete** those above the NMS threshold
+         (often around 0.5).
+      5. Repeat from step 3 with the highest-scoring box still left, until none remain.
+
+      **Choosing the threshold.** Too high (say 0.9) and duplicates survive, which hurts precision.
+      Too low (say 0.3) and real objects that overlap, like people in a crowd or parked cars, get
+      deleted, which hurts recall.
+
+      **Per class.** A rider on a horse: the person box and the horse box overlap a lot, but they are
+      different classes, so per-class NMS keeps both.
+
+      NMS is a fixed algorithm, not a learned layer. Variants exist, such as **Soft-NMS**, which
+      lowers the scores of overlapping boxes instead of deleting them, and some newer detectors are
+      designed to output one box per object so they need no NMS at all.
+    example: |
+      Four "car" boxes after the score cutoff (two real cars in the image):
+
+      | box | corners | score |
+      | --- | --- | --- |
+      | A | (100, 100, 200, 200) | 0.95 |
+      | B | (110, 105, 210, 205) | 0.90 |
+      | D | (300, 120, 380, 200) | 0.85 |
+      | C | (95, 98, 190, 195) | 0.80 |
+
+      Threshold 0.5. Keep A. IoU(A, B) $= 8{,}550 / 11{,}450 \approx 0.75$: delete B.
+      IoU(A, D) $= 0$: D stays. IoU(A, C) $= 8{,}550 / 10{,}665 \approx 0.80$: delete C.
+      Next highest left is D: keep it. Result: **A and D, one box per car.**
+
+      With a threshold of 0.9 instead, nothing is deleted (B and C stay, since IoU(B, C) $\approx$ 0.60
+      too), and the first car keeps three boxes.
+    confusions: "NMS in detection is not the edge-thinning NMS inside the Canny edge detector (Module 14), which works on single pixels. It is not the score cutoff either: the cutoff drops weak boxes on its own, while NMS removes boxes because a stronger box overlaps them. And it is not learned; it is a fixed post-processing step with a threshold you choose."
+    visual:
+      kind: interactive
+      spec: "A photo with two cars and about eight overlapping candidate boxes, each labeled with its score. A step button runs NMS one iteration at a time: highlight the top box in green, show each remaining box's IoU with it, fade out the ones above the threshold in red. A slider sets the NMS threshold (0.1 to 0.95) so the learner sees duplicates survive at high values and a real car vanish at low values."
+    # From source-notes/extra_terms.tsv and computer_vision_glossary.md. Correct; expanded above.
+    notesOriginal: |
+      Non-maximum supression (NMS): object detection, model might draw many bounding boxes over a predicted object, sorts by confidence level. Checks the other boxes IOU with the highest confidence box, if there are significant overlap, delete the box with lower confidence
+
+      *   **Non-Maximum Suppression (NMS):** Post-processing algorithm that eliminates redundant, overlapping bounding boxes by iteratively keeping the highest-confidence box and discarding others with IoU exceeding a threshold.
+    notesCorrection: null
+
+  - id: mean-average-precision
+    term: "Mean average precision (mAP)"
+    aliases: ["mean average precision", "mAP"]
+    lessonId: cv-detection-2
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [pr-curve, precision-metric, recall-metric, true-false-positives-negatives, mean, iou, confidence-score, detection-nms]
+    related: [benchmark, ground-truth, mean-iou]
+    compareWith: [pr-curve]
+    bridges:
+      - conceptId: pr-curve
+        relation: extends
+        sentence: "A class's average precision (AP) is the area under its precision-recall curve from Module 7; mAP is the mean of AP over all classes."
+      - conceptId: true-false-positives-negatives
+        relation: extends
+        sentence: "A detection is a true positive only if it overlaps a not-yet-matched ground-truth box closely enough; duplicates are false positives and unmatched ground-truth boxes are false negatives."
+      - conceptId: iou
+        relation: extends
+        sentence: "IoU sets the bar for 'closely enough': mAP@0.5 uses IoU 0.5, and COCO's mAP averages over thresholds from 0.5 to 0.95."
+    definition: "The standard accuracy score for object detectors: for each class, rank the detections by confidence and take the area under the resulting precision-recall curve (that class's average precision, AP), then average over classes. A detection counts as correct only if its IoU with an unmatched ground-truth box passes a threshold."
+    analogy: "A treasure hunt with a strict referee. Each team hands in its finds ranked from most to least sure. The referee walks down the list and accepts a find only if it is real treasure, close enough to the true spot, and not already claimed. A team scores well only if its most confident finds are real *and* it eventually finds most of the treasure, and the final mark is averaged over every kind of treasure."
+    analogyLimit: "A referee gives one mark per hunt. mAP's value depends on how strict 'close enough' is (IoU 0.5 or 0.95) and on how the area is computed, so two mAP numbers are only comparable when they use the same definition."
+    simpleExplanation: |
+      Take one class, say cars, and line up every car box the detector produced across the test
+      images, from most to least confident. Walk down the list: a box is a hit if it overlaps a real
+      car closely enough that no earlier box has already claimed, and a miss otherwise, which
+      includes duplicates. As you go, precision and recall change, tracing the precision-recall curve
+      from Module 7; the area under it is the class's average precision. mAP is the average of that
+      over all classes, so it is high only when confident boxes are right and few objects are missed,
+      for every class.
+    deepExplanation: |
+      **Matching.** For one class, sort all its detections over the test set by confidence. Take each
+      in turn and find the ground-truth box of that class, in the same image, with the highest IoU.
+      If that IoU is at least the threshold $t$ and the ground truth is still unclaimed, the
+      detection is a **TP** and claims it. Otherwise it is an **FP**: a poor box, a wrong spot, or a
+      duplicate of an object already claimed (which is why NMS matters). Ground-truth boxes never
+      claimed are **FN**s.
+
+      **The curve.** After the $k$-th detection, with $G$ ground-truth boxes of the class:
+
+      $$P_k = \frac{\text{TPs so far}}{k}, \qquad R_k = \frac{\text{TPs so far}}{G}$$
+
+      **Average precision.** Module 7's sum, with one change:
+
+      $$\text{AP} = \sum_k (R_k - R_{k-1})\,\tilde{P}_k$$
+
+      Recall only rises at a TP, so only TPs add to the sum. $\tilde{P}_k$ is the **interpolated
+      precision**: the highest precision reached at any recall of $R_k$ or more, which smooths the
+      sawtooth. The example below uses this at every step where recall rises (PASCAL VOC's method
+      since 2010). Some benchmarks instead read the interpolated curve at fixed recall levels
+      (VOC 2007 used 11, COCO uses 101), which can shift the result slightly.
+
+      **The mean.** With $C$ classes, $\text{mAP} = \frac{1}{C}\sum_c \text{AP}_c$. A rare class counts
+      as much as a common one.
+
+      **IoU thresholds.** **mAP@0.5** (PASCAL VOC style) uses $t = 0.5$. **COCO mAP** averages over ten
+      thresholds, $t = 0.50, 0.55, \ldots, 0.95$, written mAP@[.5:.95]; it rewards precise boxes,
+      and COCO's own tables simply call it "AP". The two are not comparable.
+
+      **Edge cases.** Adding low-scoring detections at the end of the ranking cannot lower
+      interpolated AP and may raise recall, so evaluation keeps boxes down to a very low score
+      cutoff. An object the detector never boxes caps recall below 1. mAP says nothing about speed.
+    example: |
+      **One class (car), 3 ground-truth cars, 5 detections after NMS** (made-up numbers):
+
+      | rank | score | best IoU | at 0.5 | precision | recall |
+      | --- | --- | --- | --- | --- | --- |
+      | 1 | 0.95 | 0.82 | TP | 1/1 = 1.00 | 1/3 |
+      | 2 | 0.90 | 0.60 | TP | 2/2 = 1.00 | 2/3 |
+      | 3 | 0.80 | 0.71, car already claimed | FP | 2/3 ≈ 0.67 | 2/3 |
+      | 4 | 0.70 | 0.78 | TP | 3/4 = 0.75 | 3/3 |
+      | 5 | 0.40 | 0.10 | FP | 3/5 = 0.60 | 3/3 |
+
+      AP@0.5 $= \frac{1}{3}(1.00) + \frac{1}{3}(1.00) + \frac{1}{3}(0.75) \approx 0.917$.
+
+      **At IoU 0.75**, rank 2 (0.60) becomes an FP and its car is never matched: TP, FP, FP, TP, FP.
+      Precision runs 1, 0.50, 0.33, 0.50, 0.40 and recall stops at $2/3$.
+      AP@0.75 $= \frac{1}{3}(1.00) + \frac{1}{3}(0.50) = 0.50$.
+
+      **Averaging over classes.** If the person class had AP 0.80 at IoU 0.5 and 0.55 at IoU 0.75
+      (also made up), then mAP@0.5 $= (0.917 + 0.80)/2 \approx 0.86$ and
+      mAP@0.75 $= (0.50 + 0.55)/2 \approx 0.53$. Same detector, very different numbers.
+    confusions: "mAP is not the plain average of precision values: it is an area under a precision-recall curve, averaged over classes. It is not mean IoU (Module 18), which averages overlap for segmentation and ignores confidence ranking. In COCO papers 'AP' usually means the mAP averaged over IoU 0.5 to 0.95, so an 'AP' of 40 and an mAP@0.5 of 60 can describe the same detector."
+    visual:
+      kind: diagram
+      spec: "Left: the five ranked detections from the example as a list with TP/FP badges. Right: the jagged precision-recall curve they trace, with the interpolated (staircase) version drawn over it and the area under the staircase shaded; label the three recall steps of 1/3 with heights 1.00, 1.00 and 0.75. A toggle switches to IoU 0.75 and redraws the curve with area 0.50."
+    # From source-notes/tech_and_ml_notes.md and computer_vision_glossary.md. The first note
+    # leaves out the IoU threshold (incomplete, not wrong); covered above.
+    notesOriginal: |
+      - mAP (mean average precision): average of the area under the precision-recall curve across all object classes
+        - standard benchmark metric for object detection
+
+      *   **Mean Average Precision (mAP):** Standard benchmark metric for object detection, calculating the mean of the Average Precision (area under the precision-recall curve) across all classes at specific IoU thresholds (e.g., $\text{mAP@0.5}$, $\text{mAP@0.5:0.95}$).
+    notesCorrection: null
+
+  # ===========================================================================
+  # Lesson 3: Inside a detector: heads, anchors and proposals
+  # ===========================================================================
+  - id: detection-head
+    term: "Detection head"
+    aliases: ["detector head"]
+    lessonId: cv-detection-3
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [classification-head, backbone, feature-map, receptive-field, object-detection, confidence-score]
+    related: [anchor-boxes, localization-loss, retinanet, yolo, feature-pyramid-network]
+    bridges:
+      - conceptId: classification-head
+        relation: extends
+        sentence: "A classification head (Module 16) turns the backbone's features into one set of class scores per image; a detection head produces class scores and box numbers at every position of the feature map."
+      - conceptId: backbone
+        relation: extends
+        sentence: "Most detectors reuse a backbone pretrained for classification and swap only the head on top."
+    definition: "The final layers of a detector, which turn the backbone's feature map into predictions: at every position, class scores and four box numbers. It is usually a few small convolutional layers applied across the whole map."
+    analogy: "A grid of inspectors standing over a map of the image, one on every square. Each looks at the features under their feet and fills in the same form: 'what object, if any, is around here, and where exactly are its edges?'"
+    analogyLimit: "The inspectors are not separately trained people: one small set of convolution weights slides over every position, so they all use the same judgment. And each position 'sees' a patch of the image as large as its receptive field, much bigger than its own square."
+    deepExplanation: |
+      A detector has three parts: a **backbone** (a CNN, often pretrained on classification, that
+      produces feature maps), sometimes a **neck** that mixes feature maps of different sizes (the
+      Feature Pyramid Network later in this module), and the **head**.
+
+      Because the head is made of convolutional layers, it runs at every position of the feature map
+      at once. Each position corresponds to a patch of the image, its receptive field (Module 16).
+      At every position the head outputs:
+
+      - **class scores**: one per class (sometimes plus a "background" score), which become
+        confidence scores,
+      - **four box numbers** describing a box near that position.
+
+      Many detectors predict several boxes per position, one for each of $A$ reference shapes (the
+      anchor boxes, two pages on), so the head outputs $A \times (K + 4)$ numbers per position for
+      $K$ classes. Often the class scores and the box numbers come from two separate small branches.
+
+      The box numbers are usually **offsets** (shift this way, stretch that much) relative to a
+      reference box, not raw pixel coordinates, because small corrections are easier to learn.
+
+      Contrast a classification head: it pools the whole feature map into one vector and outputs a
+      single set of class scores for the image.
+    example: |
+      An $800 \times 800$ image passes through a backbone with stride 16, giving a $50 \times 50$
+      feature map. The head predicts 9 boxes per position for 80 classes:
+
+      - class branch: $9 \times 80 = 720$ output channels per position
+      - box branch: $9 \times 4 = 36$ output channels per position
+      - candidate boxes: $50 \times 50 \times 9 = 22{,}500$, each with 80 class scores and 4 numbers
+
+      Almost all of those 22,500 candidates are background; later steps keep only a few.
+    confusions: "The head is not the backbone: the backbone extracts general-purpose features and is often reused across tasks, while the head is specific to detection. A detection head is also not a classifier run separately on many image crops: it reads the shared feature map once and predicts everywhere in one go."
+
+  - id: localization-loss
+    term: "Localization loss"
+    aliases: ["box regression loss", "bounding box regression loss"]
+    lessonId: cv-detection-3
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [loss-function, mean-squared-error, iou, detection-head, ground-truth]
+    related: [anchor-boxes, focal-loss, cross-entropy, faster-rcnn, outlier]
+    bridges:
+      - conceptId: mean-squared-error
+        relation: contrasts
+        sentence: "Like mean squared error (Module 5) it measures how far predicted numbers are from their targets, but detectors usually prefer absolute (L1-style) errors, so a few badly wrong boxes don't dominate, or IoU-based losses, which measure overlap instead of raw distance."
+      - conceptId: iou
+        relation: extends
+        sentence: "IoU loss is simply 1 minus IoU, turning the evaluation measure into something to minimize."
+    definition: "The part of a detector's training loss that measures how far predicted boxes are from their ground-truth boxes. It is added to a classification loss and computed only for predictions that were matched to a real object."
+    analogy: "A tailor's fitting: one check asks whether you made the right garment at all (classification), and a separate tape-measure check asks how many centimeters each seam is off (localization). Nobody measures seams for a customer who never ordered anything."
+    analogyLimit: "A tailor measures in centimeters. Detectors usually measure box errors relative to the box's size or as overlap, so a few pixels off on a tiny object counts far more than the same pixels on a huge one."
+    deepExplanation: |
+      A detector's training loss has two parts:
+
+      $$\text{loss} = \text{classification loss} + \lambda \cdot \text{localization loss}$$
+
+      $\lambda$ is a weight (a hyperparameter) that balances them. The localization part is computed
+      **only for positive predictions**, those matched to a ground-truth object; a prediction of
+      "background" has no true box to compare with.
+
+      Common choices, comparing the predicted box numbers $p$ with the target numbers $t$:
+
+      1. **L2 (squared error, as in MSE):** $\sum (p - t)^2$. Squaring makes big errors dominate, so
+         a few badly matched boxes, like outliers, pull training around.
+      2. **L1 (absolute error):** $\sum |p - t|$. Every pixel of error costs the same, so it is more
+         robust to those few bad boxes.
+      3. **Smooth L1:** squared for small errors (smooth near zero), absolute for large ones. Used by
+         Faster R-CNN and SSD.
+      4. **IoU-based:** $1 - \text{IoU}$. Directly rewards overlap and ignores box size. Variants
+         such as GIoU add a term so boxes that don't overlap at all still get a useful gradient.
+
+      To make the first three fairer across sizes, the targets are usually written as offsets
+      relative to a reference box and scaled by its size (anchor boxes, next page).
+    example: |
+      Ground truth $(50, 50, 150, 150)$, prediction $(60, 40, 160, 140)$: each corner number is off
+      by 10.
+
+      - L1: $10 + 10 + 10 + 10 = 40$
+      - L2: $100 + 100 + 100 + 100 = 400$
+      - IoU loss: IoU is about 0.68 (previous lesson), so $1 - 0.68 = 0.32$
+
+      **Why raw pixels mislead.** Shift a $20 \times 20$ box 10 pixels sideways: IoU
+      $= 200/600 \approx 0.33$, IoU loss $\approx 0.67$. Shift a $200 \times 200$ box 10 pixels: IoU
+      $= 38{,}000/42{,}000 \approx 0.90$, IoU loss $\approx 0.10$. The L1 error is 20 pixels in both
+      cases, though only the small box is badly placed.
+    confusions: "Localization loss is not the classification loss: one asks 'where exactly', the other 'what'. It is not computed on background predictions. And a low localization loss alone does not mean a good detector: it only measures boxes that were matched, so a detector that misses half the objects can still have a small one."
+
+  - id: anchor-boxes
+    term: "Anchor boxes"
+    aliases: ["anchor box", "default boxes", "prior boxes"]
+    lessonId: cv-detection-3
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [bounding-box, aspect-ratio, iou, feature-map, detection-head, localization-loss, logarithm]
+    related: [region-proposal, faster-rcnn, ssd-detector, retinanet, yolo, k-means-clustering]
+    compareWith: [region-proposal, anchor-free-detectors]
+    bridges:
+      - conceptId: aspect-ratio
+        relation: extends
+        sentence: "Anchors come in a few fixed aspect ratios (Module 13), such as tall 1:2, square 1:1 and wide 2:1, each at several sizes."
+      - conceptId: iou
+        relation: extends
+        sentence: "In training, each anchor is matched by IoU to the ground-truth box it overlaps most, which decides what it should predict."
+      - conceptId: detection-head
+        relation: extends
+        sentence: "The detection head's four box numbers are small offsets that shift and stretch an anchor, not coordinates from scratch."
+    definition: "A fixed set of template boxes, in several sizes and shapes, placed at every position of a feature map. For each anchor the detector predicts whether it holds an object and how to shift and stretch it to fit."
+    analogy: "A set of cookie cutters (tall, square, wide) laid at every spot on a sheet of dough. For each cookie shape in the dough you pick the cutter that matches best and trim it a little, which is far easier than carving each outline freehand."
+    analogyLimit: "Picking the best cutter happens only in training, by IoU with the ground truth. At test time every anchor makes a prediction, and duplicates are cleaned up afterward with NMS. The 'trimming' is also learned: the network predicts the shift and stretch."
+    simpleExplanation: |
+      Predicting a box from nothing is hard, so the detector starts from guesses. At every position
+      of the feature map it places a few template boxes: tall and thin, square, short and wide, in a
+      few sizes. For each template it only answers two questions: is there an object here, and how
+      should this template be nudged to fit it? If a person stands in front of a car, the tall
+      template at that spot can catch the person while the wide one catches the car, even though both
+      objects are centered in the same place.
+    deepExplanation: |
+      **Layout.** A feature map with $H \times W$ positions and $A$ anchors per position gives
+      $H \cdot W \cdot A$ anchors. Faster R-CNN, which made anchors popular, used 3 sizes times 3
+      aspect ratios, so $A = 9$.
+
+      **Matching in training.** Compute the IoU between every anchor and every ground-truth box. An
+      anchor whose best IoU is above an upper threshold is **positive** and must predict that
+      object; below a lower threshold it is **negative** (background); in between it is ignored.
+      (Faster R-CNN's proposal network uses 0.7 and 0.3; RetinaNet 0.5 and 0.4.) Each ground-truth
+      box also claims its best anchor, so no object goes unassigned.
+
+      **Offsets.** For an anchor with center $(x_a, y_a)$, width $w_a$ and height $h_a$, and a matched
+      box with center $(x, y)$, width $w$ and height $h$, the targets are
+
+      $$t_x = \frac{x - x_a}{w_a}, \quad t_y = \frac{y - y_a}{h_a}, \quad t_w = \ln\frac{w}{w_a}, \quad t_h = \ln\frac{h}{h_a}$$
+
+      Shifts are measured in anchor widths and heights, so they mean the same for big and small
+      anchors. Sizes use the natural log ($\ln$, Module 3) of the ratio, so doubling ($\ln 2 \approx
+      0.69$) and halving ($\ln 0.5 \approx -0.69$) are symmetric. The head predicts the four $t$
+      values, the localization loss compares them with these targets, and at test time they are
+      inverted: $x = x_a + t_x w_a$ and $w = w_a e^{t_w}$.
+
+      **Costs.** Anchor sizes and ratios are hyperparameters that must suit the dataset (YOLOv2
+      chose its anchors by k-means clustering on the training boxes' sizes). Nearly every anchor
+      is background, which creates a huge class imbalance (focal loss, next lesson). And many
+      anchors fire on each object, so NMS is needed. These costs led to anchor-free detectors.
+    example: |
+      **A person standing in front of a car**, both centered at the same spot (for simplicity).
+      Two anchors sit there: tall $64 \times 128$ and wide $192 \times 96$.
+
+      | object | IoU with tall anchor | IoU with wide anchor |
+      | --- | --- | --- |
+      | person, $60 \times 140$ | $7{,}680 / 8{,}912 \approx 0.86$ | $5{,}760 / 21{,}072 \approx 0.27$ |
+      | car, $200 \times 100$ | $6{,}400 / 21{,}792 \approx 0.29$ | $18{,}432 / 20{,}000 \approx 0.92$ |
+
+      With a positive threshold of 0.5, the tall anchor learns the person and the wide anchor learns
+      the car: two overlapping objects, two different anchors.
+
+      **Offsets.** Say the tall anchor is centered at $(200, 300)$ and the person's box at
+      $(206, 290)$. The targets are $t_x = 6/64 \approx 0.094$, $t_y = -10/128 \approx -0.078$,
+      $t_w = \ln(60/64) \approx -0.065$ and $t_h = \ln(140/128) \approx 0.090$: four small numbers,
+      easy for a network to learn.
+    confusions: "Anchors are fixed templates, not predictions: the network never moves the anchors themselves, it predicts offsets from them. Anchors are not region proposals: proposals are predicted boxes that come out of a first stage, while anchors are chosen before training. And an anchor is not a grid cell: one position holds several anchors of different shapes."
+    visual:
+      kind: diagram
+      spec: "A photo of a person standing in front of a car with a grid over it. At one grid position, draw its anchors: tall, square and wide, at two sizes, in light outlines. Highlight the tall anchor matched to the person (IoU 0.86) and the wide anchor matched to the car (IoU 0.92), with small arrows showing the predicted shift and stretch to each final box."
+    # From source-notes/computer_vision_glossary.md and extra_terms.tsv (the PRD's person-and-car
+    # example is reused above). Correct; expanded above.
+    notesOriginal: |
+      *   **Anchor Boxes:** Predefined bounding boxes of fixed aspect ratios and scales used as reference priors for regression.
+
+      Anchor Boxes: pre-defined "guesses" or template boxes that give the AI a head start in object detection
+      How do Anchor Boxes work?: divides image into grids, in each grid, AI places a few dimensions of anchor boxes (tall and thin for humans, wide and short for cars, etc.), then the ai model just has to adjust the anchor boxes to create the bounding boxes
+
+      If a person was standing in front of a car (overlapping), the ai model can still detect the person using the tall box and the car using the wide box
+    notesCorrection: null
+
+  - id: region-proposal
+    term: "Region proposal"
+    aliases: ["object proposal"]
+    lessonId: cv-detection-3
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [anchor-boxes, confidence-score, detection-nms]
+    related: [faster-rcnn, two-stage-vs-one-stage]
+    compareWith: [anchor-boxes]
+    bridges:
+      - conceptId: anchor-boxes
+        relation: extends
+        sentence: "A region proposal network scores every anchor for 'object or not' and nudges it; its best few hundred nudged anchors become the proposals."
+      - conceptId: detection-nms
+        relation: extends
+        sentence: "Overlapping proposals are thinned out with NMS before the second stage looks at them."
+    definition: "A candidate box that probably contains some object, of any class, produced as a first step so that a second, more careful step only has to examine a few hundred regions instead of the whole image."
+    analogy: "A museum guard's first sweep: walk the room and put a sticky note on anything that looks out of place, without deciding what it is. Then an expert visits only the sticky-noted spots and identifies each one."
+    analogyLimit: "A guard is slow and walks spot by spot. A proposal network marks thousands of candidate spots in one pass over the feature map and keeps a few hundred. And the expert does more than identify: it also redraws each box more precisely."
+    deepExplanation: |
+      **The idea.** Most of an image is background. If a cheap first step can point at the few
+      hundred regions likely to hold *something*, an expensive second step can examine just those.
+      That is the first stage of a two-stage detector (next page).
+
+      **Hand-made proposals.** Early detectors used **selective search**, an algorithm with no
+      learning that merges neighboring patches of similar color and texture into candidate regions,
+      about 2,000 per image. R-CNN (2014) then ran a CNN separately on each cropped region, which
+      was slow.
+
+      **Learned proposals.** Faster R-CNN (2015) replaced selective search with a **region proposal
+      network (RPN)**: a small convolutional head on the backbone's feature map. For every anchor it
+      predicts
+
+      - an **objectness** score: object of any class vs background, and
+      - four offsets that refine the anchor.
+
+      The boxes are sorted by objectness, thinned with NMS (IoU 0.7 in the paper), and the top few
+      hundred kept (300 at test time in the paper).
+
+      **Class-agnostic.** A proposal answers "is there something here?", never "what is it?".
+      **Recall matters most:** an object with no proposal can never be detected by the second stage.
+    example: |
+      An $800 \times 600$ image and a backbone with stride 16 give a feature map of about
+      $50 \times 38$ positions. With 9 anchors per position that is $50 \times 38 \times 9 = 17{,}100$
+      anchors. The RPN scores all of them, NMS removes overlapping ones, and the top 300 boxes go on
+      to the second stage as proposals.
+    confusions: "Region proposals are not anchor boxes: anchors are fixed templates chosen before training, proposals are predicted and refined boxes. Proposals are not final detections either: they carry no class label, only an objectness score, and the second stage still has to classify and tighten them."
+
+  - id: two-stage-vs-one-stage
+    term: "Two-stage vs one-stage detectors"
+    aliases: ["two-stage detector", "one-stage detector", "single-stage detector"]
+    lessonId: cv-detection-3
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [region-proposal, detection-head, anchor-boxes]
+    related: [faster-rcnn, yolo, ssd-detector, retinanet, focal-loss, class-imbalance]
+    bridges:
+      - conceptId: region-proposal
+        relation: contrasts
+        sentence: "Two-stage detectors make region proposals first and then examine each one; one-stage detectors skip proposals and let the detection head predict final boxes directly at every position."
+    definition: "The two main detector designs. Two-stage detectors first propose candidate regions, then classify and refine each one; one-stage detectors predict classes and boxes at every position in a single pass, which is simpler and usually faster."
+    analogy: "Two ways to proofread a long report. Two-stage: skim it once and highlight suspicious sentences, then read only those carefully. One-stage: read every sentence once at a steady pace, marking errors as you go. The first spends its effort where it counts; the second is quicker and simpler."
+    analogyLimit: "One-stage detectors are not careless by design. After focal loss and feature pyramids (next lesson) the best one-stage detectors became as accurate as two-stage ones, so 'two-stage is more accurate, one-stage is faster' is a historical tendency, not a law."
+    deepExplanation: |
+      **Two-stage** (for example Faster R-CNN, the last page of this lesson):
+
+      1. The backbone computes a feature map.
+      2. A region proposal network keeps a few hundred likely regions.
+      3. For each proposal, its patch of the feature map is cropped and resized to a fixed size.
+      4. A second head classifies each one (or calls it background) and refines its box.
+
+      *Strengths:* the second stage gets a second look at a short, balanced list of candidates,
+      since most background was removed in stage 1. Historically more accurate, especially for small
+      objects and tight boxes. *Costs:* more parts, more computation per image, slower.
+
+      **One-stage** (YOLO, SSD and RetinaNet, next lesson):
+
+      1. The backbone computes a feature map.
+      2. A detection head predicts class scores and boxes at every position (for every anchor).
+      3. Score cutoff and NMS.
+
+      *Strengths:* one network pass, simple, fast enough for real-time video. *Costs:* the head must
+      classify tens of thousands of candidates per image, almost all background. That extreme class
+      imbalance (Module 4) kept early one-stage detectors behind two-stage ones in accuracy until
+      focal loss (2017).
+
+      **Today** both families are used; the choice depends on the speed budget, the hardware and how
+      precise the boxes must be.
+    example: |
+      The same $800 \times 600$ image, about 17,100 anchors on a stride-16 feature map:
+
+      - **Two-stage:** the proposal network scores all 17,100 anchors, keeps 300 proposals, and the
+        second head runs on each of those 300 cropped feature patches.
+      - **One-stage:** the head classifies all 17,100 anchors directly into object classes and
+        refines their boxes, in one pass; then NMS removes duplicates. Only a handful of the 17,100
+        contain an object.
+    confusions: "'Stage' means a step of the detection pipeline, not a training phase and not a layer. One-stage does not mean no post-processing: one-stage detectors still use a score cutoff and usually NMS. And both families use a backbone; what differs is whether there is a proposal step before the final predictions."
+    # From source-notes/computer_vision_glossary.md. The speed/accuracy contrast is a
+    # historical tendency (incomplete, not wrong); covered above.
+    notesOriginal: |
+      *   **Two-Stage vs. One-Stage Detectors:**
+          *   **Two-Stage (e.g., Faster R-CNN):** Generates region proposals first, then classifies and refines boundaries per proposal. High accuracy, slower inference.
+          *   **One-Stage (e.g., YOLO, SSD, RetinaNet):** Directly maps input pixels to class probabilities and bounding box coordinates in a single pass. Optimized for real-time inference.
+    notesCorrection: null
+
+  - id: faster-rcnn
+    term: "Faster R-CNN"
+    aliases: ["Faster Region-based Convolutional Neural Network"]
+    lessonId: cv-detection-3
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [two-stage-vs-one-stage, region-proposal, anchor-boxes, backbone, max-pooling, detection-nms, localization-loss, cross-entropy]
+    related: [mask-rcnn, feature-pyramid-network, yolo, retinanet]
+    compareWith: [yolo]
+    bridges:
+      - conceptId: two-stage-vs-one-stage
+        relation: special-case-of
+        sentence: "Faster R-CNN is the classic two-stage detector: proposals first, then a second look at each."
+      - conceptId: region-proposal
+        relation: extends
+        sentence: "Its key step was making region proposals learned: a region proposal network shares the backbone's features instead of running a slow hand-made search."
+      - conceptId: anchor-boxes
+        relation: extends
+        sentence: "It is the detector that made anchor boxes popular: 9 anchors at every position of the feature map."
+    definition: "A two-stage detector (2015) in which a region proposal network, sharing the backbone's feature map, proposes candidate boxes from anchors, and a second head classifies and refines each proposal. It made the whole detector one trainable network."
+    analogy: "A newsroom. One research desk (the backbone) prepares notes on the whole story. A tipster reading those notes flags a few hundred leads (the proposal network). An editor then pulls the notes for each lead, decides what it is and words it precisely (the second head). Nobody re-researches a lead from scratch; everyone reads the same notes."
+    analogyLimit: "The research desk, tipster and editor are trained together as one network. And 'pulling the notes for a lead' is concrete: cutting a rectangle out of the feature map and pooling it to a fixed grid size."
+    simpleExplanation: |
+      Faster R-CNN works in two steps on top of one shared backbone. First, a small network slides
+      over the backbone's feature map and, starting from anchor boxes, proposes a few hundred regions
+      that probably contain something. Second, for each proposal it cuts that region out of the
+      feature map, and a head decides which class it is (or background) and tightens the box. Its
+      predecessors found regions with a slow hand-made method; making the proposals learned and
+      sharing the features made detection much faster and trainable as one network.
+    deepExplanation: |
+      **Lineage.** **R-CNN** (2014) cropped about 2,000 selective-search regions from the image and
+      ran a CNN on each separately: accurate but very slow. **Fast R-CNN** (2015) ran the backbone
+      once and cut each region out of the shared feature map, but its hand-made proposals were now
+      the slowest part. **Faster R-CNN** (Ren, He, Girshick and Sun, 2015) replaced them with a
+      learned region proposal network (RPN).
+
+      **Pipeline.**
+
+      1. **Backbone** (VGG-16 or ResNet in the paper) gives a feature map with stride 16.
+      2. **RPN:** a $3 \times 3$ convolution slides over the map, followed by two small output layers
+         that give, for each of 9 anchors per position, an objectness score and 4 offsets. Boxes
+         are thinned by NMS (IoU 0.7), and the top few hundred become proposals.
+      3. **RoI pooling** (RoI means "region of interest", a proposal): each proposal's rectangle on
+         the feature map is split into a fixed $7 \times 7$ grid and each cell is max-pooled, so every
+         proposal, big or small, becomes a feature block of the same size. (RoI Align, a later
+         refinement, samples by interpolation instead of rounding to whole cells.)
+      4. **Second head:** fully connected layers output $K + 1$ class scores (softmax, including
+         background) and a refined box per class.
+      5. **Per-class NMS** gives the final detections.
+
+      **Training.** Each stage has a classification loss (cross-entropy) plus a localization loss
+      (smooth L1 on offsets) on its positives: four loss terms in all. Both stages sample their
+      training examples to limit imbalance, for example at most a quarter positives per batch of
+      proposals in the second stage.
+
+      **Legacy.** Adding a Feature Pyramid Network (next lesson) lets proposals of different sizes be
+      pooled from different levels, and Mask R-CNN (Module 18) adds a branch that predicts each
+      object's exact pixels.
+    example: |
+      An $800 \times 600$ image with a VGG-16 backbone (stride 16):
+
+      1. Feature map about $50 \times 38$ positions, 512 channels.
+      2. $50 \times 38 \times 9 = 17{,}100$ anchors scored by the RPN; after NMS, the top 300 become
+         proposals.
+      3. A $160 \times 120$-pixel proposal covers $10 \times 7.5$ feature cells; RoI pooling turns it
+         into a $7 \times 7 \times 512$ block, exactly like every other proposal.
+      4. The second head scores each block over 21 classes (PASCAL VOC's 20 plus background) and
+         refines its box; per-class NMS gives the final list.
+    confusions: "Faster R-CNN is 'faster' than R-CNN and Fast R-CNN, not fast in absolute terms: one-stage detectors like YOLO are usually quicker. R-CNN, Fast R-CNN and Faster R-CNN are three different systems. And Mask R-CNN (Module 18) is Faster R-CNN plus a mask branch, not a separate idea."
+    visual:
+      kind: diagram
+      spec: "Pipeline left to right: image -> backbone -> feature map. Branch 1: RPN sliding over the feature map with 9 anchors at one position, outputting objectness + offsets -> NMS -> 300 proposals drawn on the image. Branch 2: each proposal's rectangle cut from the feature map -> RoI pooling to a 7 x 7 grid -> fully connected layers -> class scores + refined box -> NMS -> final detections."
+    # From source-notes/computer_vision_glossary.md (the only note naming Faster R-CNN). Correct; expanded above.
+    notesOriginal: |
+      *   **Two-Stage vs. One-Stage Detectors:**
+          *   **Two-Stage (e.g., Faster R-CNN):** Generates region proposals first, then classifies and refines boundaries per proposal. High accuracy, slower inference.
+    notesCorrection: null
+
+  # ===========================================================================
+  # Lesson 4: One-stage detectors, scale and imbalance
+  # ===========================================================================
+  - id: yolo
+    term: "YOLO (You Only Look Once)"
+    aliases: ["YOLO", "You Only Look Once"]
+    lessonId: cv-detection-4
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [two-stage-vs-one-stage, detection-head, confidence-score, detection-nms, faster-rcnn, bounding-box-formats]
+    related: [anchor-boxes, anchor-free-detectors, batch-normalization, k-means-clustering]
+    compareWith: [faster-rcnn, ssd-detector]
+    bridges:
+      - conceptId: two-stage-vs-one-stage
+        relation: special-case-of
+        sentence: "YOLO is the best-known one-stage detector: no proposal step, one network pass."
+      - conceptId: faster-rcnn
+        relation: contrasts
+        sentence: "Where Faster R-CNN proposes regions and then takes a second look at each, YOLO looks at the image once and outputs every box and class straight away."
+    definition: "A family of one-stage detectors, started in 2016, that predicts all boxes, class scores and confidences in a single forward pass over the whole image. It is built for speed and widely used for real-time video."
+    analogy: "A referee who watches the whole field and makes every call live, instead of a video-review panel that rewinds to study each suspicious moment. Fast enough for live play, though early on it missed more of the small, crowded details."
+    analogyLimit: "'YOLO' is not one referee but a long line of them: many versions from different authors, which changed nearly everything (anchors added, later dropped; new backbones and heads). Today the name stands for a lineage and a speed-first goal more than one fixed design."
+    deepExplanation: |
+      **The original** (Redmon and colleagues, 2016) splits the image into an $S \times S$ grid, with
+      $S = 7$. The cell that contains an object's **center** is responsible for detecting it. Each cell
+      predicts:
+
+      - $B = 2$ boxes, each with 4 numbers ($x, y, w, h$) and a confidence score, and
+      - one set of $C$ class probabilities, shared by the cell's boxes.
+
+      A box's confidence estimates "there is an object here" times how well the box fits it; the final
+      score for a class is that confidence times the class probability. Everything comes out of one
+      network pass as one output array, is trained with one loss, and is then cleaned up with NMS.
+
+      **Strengths.** Very fast, and because it sees the whole image at once, it makes fewer
+      mistakes of the "background patch looks like an object" kind than methods that only look at
+      cropped regions.
+
+      **Weaknesses of the first version.** Each cell has only 2 boxes and one class, so groups of
+      small objects (a flock of birds) were hard, and boxes were less precise than Faster R-CNN's.
+
+      **Later versions.** YOLOv2 (2017) added batch normalization and anchor boxes, choosing anchor
+      sizes by k-means clustering on the training boxes. YOLOv3 (2018) predicted at three scales.
+      Many later versions, from other groups, went back to anchor-free designs. YOLO-style label
+      files store boxes in the normalized center format.
+    example: |
+      Original YOLO on PASCAL VOC (20 classes): each of the $7 \times 7 = 49$ cells outputs
+      $2 \times 5 + 20 = 30$ numbers (2 boxes of 4 coordinates plus a confidence, and 20 class
+      probabilities). The whole output is a $7 \times 7 \times 30$ array holding
+      $49 \times 2 = 98$ candidate boxes, all from one pass.
+
+      If a cell's box has confidence 0.8 and the cell gives P(dog) = 0.9, that box's dog score is
+      $0.8 \times 0.9 = 0.72$. Faster R-CNN, by contrast, runs its second head separately on each of
+      about 300 proposals.
+    confusions: "YOLO is a family, not one model: 'YOLO' results differ hugely between versions. Most versions still use NMS. 'Look once' means one network pass over the image, not that each object is seen by one cell only. And YOLO is not the only one-stage detector: SSD and RetinaNet are others."
+    # From source-notes/tech_and_ml_notes.md. Correct; expanded above.
+    notesOriginal: |
+      You Only Look Once (YOLO): family of real time object detection models
+      - earlier detectors run in 2 stages (propose regions then classify, looking at images many times)
+      - YOLO is single pass predicting bounding boxes and class labels all at once
+        - fast enough for real time videos
+    notesCorrection: null
+
+  - id: ssd-detector
+    term: "SSD (Single Shot Detector)"
+    aliases: ["SSD", "Single Shot MultiBox Detector", "Single Shot Detector"]
+    lessonId: cv-detection-4
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [yolo, anchor-boxes, feature-map, cnn-hierarchy, two-stage-vs-one-stage]
+    related: [feature-pyramid-network, focal-loss, retinanet]
+    compareWith: [ssd-drive, yolo]
+    disambiguation: "SSD here is the Single Shot (MultiBox) Detector, a one-stage object detector from 2016. SSD also stands for Solid State Drive (Module 26), a storage device built from flash memory. A detector draws boxes around objects; a drive stores files."
+    bridges:
+      - conceptId: yolo
+        relation: contrasts
+        sentence: "Like YOLO, SSD predicts everything in one pass, but it uses anchor boxes and predicts from several feature maps of different sizes instead of one coarse grid."
+      - conceptId: anchor-boxes
+        relation: extends
+        sentence: "Its 'default boxes' are anchor boxes of several aspect ratios at every position of every prediction map."
+      - conceptId: cnn-hierarchy
+        relation: extends
+        sentence: "It uses the CNN hierarchy (Module 16) for scale: large early maps catch small objects, small deep maps catch large ones."
+    definition: "A one-stage detector (2016) that attaches small prediction heads to several feature maps of decreasing size, so large maps catch small objects and small maps catch large ones, each with anchor boxes of several shapes."
+    analogy: "Casting several fishing nets with different mesh sizes in one throw: the fine mesh catches small fish, the coarse mesh large ones."
+    analogyLimit: "In SSD the fine 'mesh', an early, high-resolution feature map, has passed through only a few layers, so its features understand little. Small objects end up judged by the weakest features, which is exactly what the Feature Pyramid Network (next page) fixes."
+    deepExplanation: |
+      SSD (Liu and colleagues, 2016) takes a VGG-16 backbone and adds extra convolutional layers that
+      keep shrinking the feature map. Instead of predicting only from the last map, it attaches a
+      small convolutional predictor to **six maps of different sizes**. At every position of each
+      map sit 4 or 6 **default boxes** (anchor boxes of several aspect ratios), and for each one the
+      predictor outputs class scores (including background) and 4 offsets.
+
+      Large early maps have small receptive fields and fine positions, so they handle small
+      objects; small late maps see big regions and handle large ones. All predictions come from one
+      pass ("single shot"), followed by a score cutoff and NMS.
+
+      Training matches default boxes to ground truth by IoU (0.5 or more is positive) and uses
+      smooth L1 for boxes plus softmax cross-entropy for classes. Almost all default boxes are
+      background, so SSD uses **hard negative mining**: it keeps only the background boxes with the
+      highest loss, at most 3 per positive, and ignores the rest.
+
+      Its weakness: small objects are predicted from early layers whose features are shallow.
+    example: |
+      SSD300 (a $300 \times 300$ input) predicts from six maps:
+
+      | map | default boxes per position | boxes |
+      | --- | --- | --- |
+      | $38 \times 38$ | 4 | 5,776 |
+      | $19 \times 19$ | 6 | 2,166 |
+      | $10 \times 10$ | 6 | 600 |
+      | $5 \times 5$ | 6 | 150 |
+      | $3 \times 3$ | 4 | 36 |
+      | $1 \times 1$ | 4 | 4 |
+
+      In total 8,732 candidate boxes per image, compared with original YOLO's 98.
+    confusions: "Not the Solid State Drive (Module 26). Predicting from several feature maps is not an image pyramid, which would resize the input image several times and run the network on each copy. And SSD is not an FPN: its early maps never receive information back from the deep layers."
+    # From source-notes/computer_vision_glossary.md (the only note on this SSD; the
+    # extra_terms SSD entry is the Solid State Drive, Module 26). Correct; expanded above.
+    notesOriginal: |
+      *   **Two-Stage vs. One-Stage Detectors:**
+          *   **One-Stage (e.g., YOLO, SSD, RetinaNet):** Directly maps input pixels to class probabilities and bounding box coordinates in a single pass. Optimized for real-time inference.
+    notesCorrection: null
+
+  - id: feature-pyramid-network
+    term: "Feature Pyramid Network (FPN)"
+    aliases: ["FPN", "feature pyramid"]
+    lessonId: cv-detection-4
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [ssd-detector, feature-map, cnn-hierarchy, upsampling, receptive-field, detection-head]
+    related: [unet, one-by-one-convolution, encoder-decoder-skip-connections, retinanet, faster-rcnn, anchor-free-detectors, linknet]
+    bridges:
+      - conceptId: ssd-detector
+        relation: fixes-flaw-in
+        sentence: "SSD predicted small objects from early, high-resolution maps whose features understand little; FPN sends the deep layers' understanding back down to those maps before predicting."
+      - conceptId: upsampling
+        relation: extends
+        sentence: "Its top-down path is upsampling (Module 16): each coarse map is enlarged 2x and added to the next finer map."
+      - conceptId: cnn-hierarchy
+        relation: extends
+        sentence: "It uses both ends of the CNN hierarchy at once: fine detail from early layers and meaning from deep ones."
+    definition: "A neck added on top of a CNN backbone that builds feature maps at several resolutions, all rich in meaning, by enlarging deep maps and adding them to earlier, finer ones. The detector then predicts at every level: small objects on the fine maps, large objects on the coarse ones."
+    analogy: "A stack of maps: a country map knows which region you're in but shows no streets; a street map shows every alley but no labels for the bigger picture. FPN traces each coarser map's labels onto the next finer map, so the street map ends up with both alleys and region names. Then you search for big things on the coarse maps and small things on the fine ones."
+    analogyLimit: "Map labels are words a person reads. FPN passes feature channels, and 'tracing onto the finer map' means enlarging the coarse feature map 2x and adding it number by number, after a 1x1 convolution has given both maps the same depth."
+    simpleExplanation: |
+      A CNN's early feature maps are sharp but understand little; its deep maps understand a lot but
+      are small and blurry. FPN adds a second, downward path: it takes the deepest map, enlarges it,
+      and adds it to the next earlier map, then repeats level by level, so every level ends up both
+      sharp and meaningful. The detector runs the same head on every level, looking for small objects
+      on the large sharp maps and large objects on the small ones.
+    deepExplanation: |
+      **The problem.** Objects range from a few pixels to the whole image. Before FPN, the options
+      were an **image pyramid** (run the network on several resized copies: accurate but slow), a
+      **single deep map** (Faster R-CNN's original design: weak on small objects), or **SSD's
+      several maps** (fast, but small objects get shallow features).
+
+      **Structure** (Lin and colleagues, 2017):
+
+      1. **Bottom-up:** the backbone's stages give maps $C_2, \ldots, C_5$ at strides 4, 8, 16 and
+         32; each is half the size of the one before, with more channels.
+      2. **Lateral connections:** a **1x1 convolution** on each $C_i$ (a convolution whose kernel
+         covers one pixel, so it only mixes the channels at each position; Module 18) changes its
+         channel count to 256.
+      3. **Top-down:** $P_5$ is the lateral version of $C_5$. Then, going down,
+         $P_i = \text{up}_{2\times}(P_{i+1}) + \text{lateral}(C_i)$: enlarge the coarser result 2x
+         (nearest-neighbor upsampling in the paper) and **add** it element by element.
+      4. **Smoothing:** a $3 \times 3$ convolution on each merged map reduces upsampling artifacts.
+      5. **Prediction at every level:** one head, with the same weights, runs on every $P_i$; each
+         level handles a range of object sizes. In Faster R-CNN with FPN, a $224 \times 224$ object
+         is pooled from $P_4$ and a $112 \times 112$ one from $P_3$.
+
+      **Why addition?** Giving every level 256 channels lets the maps be added cheaply, keeps the depth
+      fixed, and lets one shared head work on all levels.
+
+      **FPN vs U-Net.** U-Net (Module 18) is a segmentation network with a similar shape: down,
+      then up, with side connections. But U-Net **concatenates** (stacks the two maps' channels side
+      by side) and makes **one** full-resolution prediction at the end; FPN **adds** and predicts at
+      **every** level.
+    example: |
+      An $800 \times 800$ input (illustrative) through a ResNet-50 backbone:
+
+      | level | backbone map | after lateral 1x1 conv | merged map |
+      | --- | --- | --- | --- |
+      | 5 | $25 \times 25 \times 2048$ | $25 \times 25 \times 256$ | $P_5$: $25 \times 25 \times 256$ |
+      | 4 | $50 \times 50 \times 1024$ | $50 \times 50 \times 256$ | $P_4 = \text{up}(P_5) + \text{lat}(C_4)$: $50 \times 50 \times 256$ |
+      | 3 | $100 \times 100 \times 512$ | $100 \times 100 \times 256$ | $P_3$: $100 \times 100 \times 256$ |
+      | 2 | $200 \times 200 \times 256$ | $200 \times 200 \times 256$ | $P_2$: $200 \times 200 \times 256$ |
+
+      At one position and channel of $P_4$: if the enlarged $P_5$ holds 0.8 and the lateral map
+      holds 0.3, the merged value is $0.8 + 0.3 = 1.1$ (made-up numbers). Concatenating instead
+      would have produced $256 + 256 = 512$ channels. The head then predicts on all four levels:
+      $40{,}000 + 10{,}000 + 2{,}500 + 625 = 53{,}125$ positions.
+    confusions: "FPN is not a detector on its own: it is a neck that feeds a detection head (RetinaNet, Faster R-CNN). It is not an image pyramid: the image is processed once. It is not SSD's multi-map trick: SSD has no top-down path. And it is not a U-Net (Module 18): U-Net concatenates features and predicts once at full resolution, FPN adds them and predicts at every level."
+    visual:
+      kind: diagram
+      spec: "Two columns of stacked rectangles. Left (bottom-up): four backbone maps shrinking upward, labeled C2 to C5 with strides 4 to 32. Right (top-down): P5 to P2 growing downward. Horizontal arrows labeled '1x1 conv' link each C to its P; downward arrows labeled 'upsample 2x' meet them at a '+' circle. Small 'head' boxes hang off every P level, with a small object marked on P2 and a large one on P5. An inset contrasts U-Net: side arrows ending at a 'concat' symbol and one output at the top."
+    # From source-notes/tech_and_ml_notes.md and computer_vision_glossary.md.
+    notesOriginal: |
+      Feature Pyramid Network (FPN): similar to U-NET with downsampling and upsampling, except it has multiple levels of output (object detection/bounding)
+      - UNET makes 1 high resolution prediction at the very end (main use case, segmentation)
+      - FPN downsamples compresses image to get the deep smart meaning of the image but loses resolution
+        - Then it upsamples them level by level, at each level it merges with the high res details from the downward pass
+        - Essentially FPN is a U-net that is adapted at hunting objects of different sizes
+
+      *   **Multi-Scale Feature Pyramid Network (FPN):** Top-down architecture with lateral connections to construct multi-scale feature representations for detecting objects of varying sizes.
+    notesCorrection: "Similar shape, but FPN is not a U-Net adapted for object sizes. FPN merges each enlarged level with the matching backbone level by addition, after a 1x1 convolution gives both the same number of channels, while U-Net concatenates them. And FPN makes predictions at every level of its pyramid, not one prediction at the end. (U-Net is taught in Module 18.)"
+
+  - id: focal-loss
+    term: "Focal loss"
+    lessonId: cv-detection-4
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [cross-entropy, class-imbalance, logarithm, anchor-boxes, two-stage-vs-one-stage, ssd-detector]
+    related: [retinanet, hyperparameter, calibration]
+    compareWith: [cross-entropy]
+    bridges:
+      - conceptId: cross-entropy
+        relation: fixes-flaw-in
+        sentence: "Focal loss is cross-entropy (Module 5) with an extra factor that shrinks the loss of easy examples, fixing plain cross-entropy's weakness under extreme class imbalance (Module 4), where thousands of easy background boxes drown out the few objects."
+      - conceptId: ssd-detector
+        relation: contrasts
+        sentence: "SSD fought the flood of background boxes with hard negative mining, throwing away all but the hardest ones; focal loss keeps every box and simply turns down the easy ones."
+    definition: "A version of cross-entropy that shrinks the loss on examples the model already gets right with confidence, so training concentrates on the hard ones. It was introduced in 2017 so one-stage detectors could learn from tens of thousands of candidate boxes that are almost all easy background."
+    analogy: "A teacher going over a quiz with 100 students: 98 got question 1 right easily and 2 got it badly wrong. Rather than giving everyone equal time, and so spending nearly all of it on the 98, the teacher gives time in proportion to how wrong each student was. The easy majority still counts a little; the struggling few get most of the attention."
+    analogyLimit: "The teacher judges by hand. Focal loss does it automatically from the model's own probability for the right answer, recomputed at every training step. And it cannot tell a genuinely hard example from a mislabeled one, so wrong labels get extra attention too."
+    simpleExplanation: |
+      A one-stage detector scores tens of thousands of candidate boxes per image, and nearly all of
+      them are plain background that the model soon learns to call background. Each easy box has a
+      small cross-entropy loss, but there are so many that together they swamp the loss from the few
+      real objects. Focal loss shrinks the loss of any example the model already gets right
+      confidently, almost to zero, while leaving hard examples nearly untouched. Training then spends
+      its effort on the objects and the tricky background, which is what let one-stage detectors
+      catch up with two-stage ones in accuracy.
+    deepExplanation: |
+      **Start from cross-entropy.** For one candidate box and one class, let $p_t$ be the probability
+      the model gives to the **true** answer: $p$ if the box really is that class, $1 - p$ if it is
+      not. Cross-entropy is $\text{CE} = -\ln p_t$.
+
+      **Focal loss** (Lin and colleagues, 2017):
+
+      $$\text{FL}(p_t) = -\alpha_t\,(1 - p_t)^{\gamma}\,\ln p_t$$
+
+      - $(1 - p_t)^{\gamma}$ is the **modulating factor**. If the model is confidently right,
+        $p_t$ is near 1, so the factor is near 0. If it is wrong, $p_t$ is small and the factor is
+        near 1, leaving the loss almost unchanged.
+      - $\gamma \geq 0$ (gamma) is the **focusing parameter**. $\gamma = 0$ gives back ordinary
+        cross-entropy; with $\gamma = 2$, an example at $p_t = 0.9$ is scaled by $0.1^2 = 0.01$, a
+        hundred times less.
+      - $\alpha_t$ (alpha) is a plain class weight: $\alpha$ for objects, $1 - \alpha$ for
+        background. The paper's best setting was $\gamma = 2$, $\alpha = 0.25$; once $\gamma$
+        silences the easy background, the rare class needed *less* extra weight, not more.
+
+      **Why it was needed.** Two-stage detectors control imbalance with their proposal step and by
+      sampling, say, a quarter positives. A one-stage detector evaluates on the order of 100,000
+      anchors per image, with a handful of objects. Each easy negative adds little loss, but their sum
+      dominates the gradient. Hard negative mining (SSD) throws data away; class weighting alone
+      ($\alpha$ without $\gamma$) balances objects against background but not easy against hard.
+
+      **Practical details.** The total is divided by the number of positive anchors, not all anchors,
+      and the classifier's bias starts so that every anchor predicts "object" with probability about
+      0.01, which keeps the first training steps stable. Too large a $\gamma$ ignores useful,
+      moderately easy examples. Focal loss is applied to the classification branch only; boxes still
+      use a localization loss.
+    example: |
+      Loss per box with $\gamma = 2$ (and no $\alpha$, to keep it simple):
+
+      | $p_t$ (prob. of the true answer) | cross-entropy $-\ln p_t$ | factor $(1 - p_t)^2$ | focal loss |
+      | --- | --- | --- | --- |
+      | 0.9 (easy) | 0.105 | 0.01 | 0.00105 |
+      | 0.5 | 0.693 | 0.25 | 0.173 |
+      | 0.1 (hard) | 2.303 | 0.81 | 1.865 |
+
+      **One image, made-up counts:** 10,000 easy background boxes at $p_t = 0.9$ and 10 objects the
+      model gets badly wrong, at $p_t = 0.1$.
+
+      - Cross-entropy: background $10{,}000 \times 0.105 \approx 1{,}054$; objects
+        $10 \times 2.303 \approx 23$. The easy background is about 98% of the total loss.
+      - Focal loss: background $10{,}000 \times 0.00105 \approx 10.5$; objects
+        $10 \times 1.865 \approx 18.7$. Now the objects carry most of the loss.
+    confusions: "Focal loss is still a classification loss; it does not touch the box coordinates. It is not just class weighting: alpha weights a whole class, gamma weights each example by how easy it is. It is not hard negative mining: no example is thrown away, easy ones are only turned down."
+    visual:
+      kind: diagram
+      spec: "Loss (y axis, 0 to 5) against p_t, the probability of the true class (x axis, 0 to 1), for gamma = 0 (plain cross-entropy), 0.5, 1, 2 and 5. All curves are high at the left; as gamma grows, the curves flatten to almost zero sooner on the right. Shade the region p_t > 0.6 and label it 'well-classified (easy) examples'."
+    # From source-notes/computer_vision_glossary.md. Correct; expanded above.
+    notesOriginal: |
+      *   **Focal Loss:** A dynamically scaled cross-entropy loss that down-weights easy, well-classified examples to handle severe foreground-background class imbalance.
+    notesCorrection: null
+
+  - id: retinanet
+    term: "RetinaNet"
+    lessonId: cv-detection-4
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [focal-loss, feature-pyramid-network, anchor-boxes, detection-head, faster-rcnn]
+    related: [ssd-detector, yolo, anchor-free-detectors, resnet]
+    bridges:
+      - conceptId: focal-loss
+        relation: extends
+        sentence: "RetinaNet is the detector that introduced focal loss, built to show what the new loss could do."
+      - conceptId: feature-pyramid-network
+        relation: extends
+        sentence: "It sits on a Feature Pyramid Network and runs the same small heads on every pyramid level."
+      - conceptId: faster-rcnn
+        relation: contrasts
+        sentence: "Unlike Faster R-CNN it has no proposal stage, yet the paper reported it beating the two-stage detectors of its time in accuracy."
+    definition: "A one-stage detector (2017) made of a ResNet backbone with a Feature Pyramid Network, two small heads (classes and boxes) shared across pyramid levels, and focal loss. It showed that a one-stage detector could match two-stage ones in accuracy."
+    analogy: "A test car built to try out one new engine: a standard chassis (ResNet and FPN) and standard wheels (anchor boxes), with the new engine (focal loss) as the main novelty, so any gain is clearly the engine's."
+    analogyLimit: "Not everything else was off the shelf: details such as the starting bias of the classifier and the head design mattered too. And RetinaNet went on to become a widely used detector in its own right, not just a test car."
+    deepExplanation: |
+      RetinaNet comes from the 2017 paper "Focal Loss for Dense Object Detection" (Lin, Goyal,
+      Girshick, He and Dollár). Its parts:
+
+      1. **Backbone:** a ResNet.
+      2. **Neck:** an FPN with levels $P_3$ to $P_7$ (strides 8 to 128).
+      3. **Anchors:** 9 per position (3 sizes times 3 aspect ratios), from $32 \times 32$ on $P_3$ to
+         $512 \times 512$ on $P_7$.
+      4. **Two heads, shared across all levels:** each four $3 \times 3$ convolution layers deep. The
+         classification head outputs $K \times A$ scores per position, each through its own sigmoid;
+         the box head outputs $4 \times A$ offsets.
+      5. **Losses:** focal loss ($\gamma = 2$, $\alpha = 0.25$) for classes, smooth L1 for boxes.
+      6. **Inference:** keep up to 1,000 top-scoring boxes per level above score 0.05, merge the
+         levels, and apply NMS at IoU 0.5.
+
+      The paper's message: the accuracy gap between one-stage and two-stage detectors came mostly
+      from class imbalance during training, not from the one-stage design itself.
+    example: |
+      COCO has $K = 80$ classes and RetinaNet uses $A = 9$ anchors, so at every position the
+      classification head outputs $80 \times 9 = 720$ numbers and the box head $4 \times 9 = 36$.
+
+      For an $800 \times 800$ input the levels are $100 \times 100$ ($P_3$), $50 \times 50$,
+      $25 \times 25$, $13 \times 13$ and $7 \times 7$ ($P_7$): $10{,}000 + 2{,}500 + 625 + 169 + 49 =
+      13{,}343$ positions, times 9 anchors $\approx 120{,}000$ anchors, almost all background.
+    confusions: "RetinaNet is a one-stage detector, despite its accuracy. It is not a backbone or a loss: it is a whole detector combining ResNet, FPN, anchors and focal loss. (The name has nothing to do with retina images in medicine.)"
+    # From source-notes/computer_vision_glossary.md (the only note naming RetinaNet). Correct; expanded above.
+    notesOriginal: |
+      *   **Two-Stage vs. One-Stage Detectors:**
+          *   **One-Stage (e.g., YOLO, SSD, RetinaNet):** Directly maps input pixels to class probabilities and bounding box coordinates in a single pass. Optimized for real-time inference.
+    notesCorrection: null
+
+  - id: anchor-free-detectors
+    term: "Anchor-free detectors"
+    aliases: ["anchor-free detection"]
+    lessonId: cv-detection-4
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [anchor-boxes, feature-pyramid-network, detection-head, detection-nms, max-pooling]
+    related: [yolo, retinanet, keypoint-pose]
+    compareWith: [anchor-boxes]
+    bridges:
+      - conceptId: anchor-boxes
+        relation: fixes-flaw-in
+        sentence: "Anchor-free detectors drop anchor boxes, with their hand-tuned sizes, shapes and IoU matching rules: each feature-map position predicts a box directly."
+      - conceptId: feature-pyramid-network
+        relation: extends
+        sentence: "FCOS, a typical example, runs on an FPN and assigns each object to one pyramid level by its size."
+    definition: "Detectors that predict boxes directly from feature-map positions, without predefined anchor boxes: for example by predicting an object's center point and size, or each position's distances to the four sides of the box. They need fewer hand-tuned settings."
+    analogy: "Instead of holding a rack of preset picture frames up at every spot on the wall, you stand at a point on the painting and measure how far it is to its left, top, right and bottom edges. Those four distances give you the frame directly."
+    analogyLimit: "A person measures one painting from one point. The detector measures from every position inside every object at once, so it still produces many overlapping boxes that must be ranked and, in most designs, cleaned up with NMS."
+    deepExplanation: |
+      Anchors bring hyperparameters (sizes, ratios, IoU thresholds), many outputs per position and
+      lots of near-duplicates. Anchor-free detectors remove them. Two common styles:
+
+      1. **Center points** (CenterNet, "Objects as Points", 2019): for each class, predict a heatmap
+         whose peaks are object centers, plus the box's width and height at each center. Peaks are
+         picked with a $3 \times 3$ max-pooling filter (keep a point only if it is the largest in its
+         neighborhood), which takes the place of NMS.
+      2. **Distances from every position** (FCOS, 2019): every feature-map position inside a
+         ground-truth box predicts its distances to the box's left, top, right and bottom sides, the
+         class scores, and a **centerness** score that is 1 at the box center and falls toward the
+         edges. Positions near an edge tend to give poor boxes, so their scores are multiplied by
+         centerness. FCOS runs on an FPN and still uses NMS.
+
+      The idea is older than the name: the original YOLO used no anchors, and many recent YOLO
+      versions are anchor-free again. Anchor-free detectors still need rules for which positions
+      count as positives for each object.
+    example: |
+      **FCOS:** a ground-truth box $(100, 50, 180, 150)$ and a feature-map position at image
+      point $(120, 80)$, inside the box. Its targets are left $= 120 - 100 = 20$, top $= 80 - 50 = 30$,
+      right $= 180 - 120 = 60$, bottom $= 150 - 80 = 70$; from them the box is rebuilt as
+      $(120 - 20, 80 - 30, 120 + 60, 80 + 70) = (100, 50, 180, 150)$.
+
+      Centerness $= \sqrt{\frac{\min(20, 60)}{\max(20, 60)} \times \frac{\min(30, 70)}{\max(30, 70)}}
+      = \sqrt{0.333 \times 0.429} \approx 0.38$. At the box's center, $(140, 100)$, all four ratios
+      are even (40, 50, 40, 50) and centerness is 1.
+    confusions: "Anchor-free does not mean NMS-free: FCOS still uses NMS, while CenterNet replaces it with peak picking. It does not mean proposal-free either; that is the one-stage vs two-stage question, a separate choice. Every detector still needs a rule for which predictions are matched to which objects."
+    # From source-notes/computer_vision_glossary.md. Correct; expanded above.
+    notesOriginal: |
+      *   **Anchor-Free Detectors:** Models (e.g., CenterNet, FCOS) that predict object centers, bounding offsets, or keypoints directly without heuristic anchor grids.
+    notesCorrection: null
+
+flashcards:
+  # --- Lesson 1 ---------------------------------------------------------------
+  - id: object-detection-t2m
+    kind: term_to_meaning
+    conceptId: object-detection
+    front: "Object detection"
+    back: |
+      Finding every object of interest in an image and giving each one a box (where), a class
+      label (what) and a confidence score. The number of objects is not fixed.
+
+      *Analogy:* a spotter drawing a labeled rectangle around each animal in a photo, instead of
+      writing one word for the whole photo.
+  - id: object-detection-m2t
+    kind: meaning_to_term
+    conceptId: object-detection
+    front: "_____: the vision task that outputs a list of (box, class label, confidence score), one entry per object found, however many there are."
+    back: "Object detection"
+  - id: object-detection-cloze
+    kind: cloze
+    conceptId: object-detection
+    front: "Object detection mixes two kinds of prediction: choosing each object's label is classification, and predicting its four box numbers is _____."
+    back: "regression"
+
+  - id: bounding-box-t2m
+    kind: term_to_meaning
+    conceptId: bounding-box
+    front: "Bounding box"
+    back: |
+      The smallest rectangle, with sides parallel to the image edges, that encloses an object,
+      given by four pixel coordinates.
+
+      *Analogy:* the snuggest upright shipping box around an oddly shaped lamp: it touches every
+      side, but much of it is air.
+  - id: bounding-box-m2t
+    kind: meaning_to_term
+    conceptId: bounding-box
+    front: "_____: the tightest axis-aligned rectangle around an object, written as four numbers in pixel coordinates (y counted downward from the top)."
+    back: "Bounding box"
+
+  - id: bounding-box-formats-t2m
+    kind: term_to_meaning
+    conceptId: bounding-box-formats
+    front: "Bounding box formats"
+    back: |
+      Ways of writing a box's four numbers: corners (x_min, y_min, x_max, y_max), top-left plus
+      size (COCO), or center plus size, often normalized to 0-1 (YOLO).
+
+      *Analogy:* a room described by two corners, or by its middle point plus width and length.
+  - id: bounding-box-formats-m2t
+    kind: meaning_to_term
+    conceptId: bounding-box-formats
+    front: "_____: the conventions (corners, top-left plus size, center plus size; pixels or fractions) for writing the same rectangle's four numbers, which must be converted between datasets."
+    back: "Bounding box formats"
+
+  - id: ground-truth-t2m
+    kind: term_to_meaning
+    conceptId: ground-truth
+    front: "Ground truth"
+    back: |
+      The reference answers a model is trained and scored against; in detection, the boxes and
+      classes human annotators drew. Not guaranteed perfect.
+
+      *Analogy:* the teacher's answer key; if it has a mistake, a right answer is marked wrong.
+  - id: ground-truth-m2t
+    kind: meaning_to_term
+    conceptId: ground-truth
+    front: "_____: the human-drawn boxes and class labels that a detector's predictions are trained on and compared with."
+    back: "Ground truth"
+
+  - id: confidence-score-t2m
+    kind: term_to_meaning
+    conceptId: confidence-score
+    front: "Confidence score"
+    back: |
+      A number from 0 to 1 attached to each predicted box and class: how strongly the detector
+      believes the box holds that class. Used to filter and rank boxes.
+
+      *Analogy:* the loudness of a metal detector's beep: dig only above a cutoff, loudest first.
+  - id: confidence-score-m2t
+    kind: meaning_to_term
+    conceptId: confidence-score
+    front: "_____: the 0-to-1 number a detector gives each predicted box for a class, used to drop weak boxes and to rank the rest."
+    back: "Confidence score"
+
+  # --- Lesson 2 ---------------------------------------------------------------
+  - id: iou-t2m
+    kind: term_to_meaning
+    conceptId: iou
+    front: "Intersection over Union (IoU)"
+    back: |
+      Overlap area divided by the total area covered by two regions; 0 = no overlap, 1 = identical.
+
+      *Analogy:* of all the grass under either of two picnic blankets, the fraction under both.
+  - id: iou-m2t
+    kind: meaning_to_term
+    conceptId: iou
+    front: "_____: the area two boxes share divided by the area they cover together, from 0 (no overlap) to 1 (identical)."
+    back: "Intersection over Union (IoU)"
+  - id: iou-cloze
+    kind: cloze
+    conceptId: iou
+    front: "The union of boxes A and B has area |A| + |B| − _____, so the overlap is not counted twice."
+    back: "|A ∩ B| (the intersection's area)"
+
+  - id: detection-nms-t2m
+    kind: term_to_meaning
+    conceptId: detection-nms
+    front: "Non-maximum suppression (detection)"
+    back: |
+      Keep the highest-scoring box, delete same-class boxes that overlap it above an IoU threshold,
+      repeat. Leaves one box per object.
+
+      *Analogy:* sorting burst photos: keep the best shot, delete near-copies, move to the next moment.
+  - id: detection-nms-m2t
+    kind: meaning_to_term
+    conceptId: detection-nms
+    front: "_____: the detection clean-up step that repeatedly keeps the top-scoring box and deletes same-class boxes overlapping it by more than an IoU threshold."
+    back: "Non-maximum suppression (NMS)"
+  - id: detection-nms-cloze
+    kind: cloze
+    conceptId: detection-nms
+    front: "Setting the NMS IoU threshold too _____ deletes real objects that overlap, such as people in a crowd."
+    back: "low"
+
+  - id: mean-average-precision-t2m
+    kind: term_to_meaning
+    conceptId: mean-average-precision
+    front: "Mean average precision (mAP)"
+    back: |
+      For each class, rank detections by confidence, mark each TP or FP by IoU matching, and take
+      the area under the precision-recall curve (AP); then average over classes.
+
+      *Analogy:* a strict treasure-hunt referee who accepts ranked finds only if real, close enough
+      and unclaimed, then averages over every kind of treasure.
+  - id: mean-average-precision-m2t
+    kind: meaning_to_term
+    conceptId: mean-average-precision
+    front: "_____: the standard detector score: the area under each class's precision-recall curve (detections ranked by confidence, matched by IoU), averaged over classes."
+    back: "Mean average precision (mAP)"
+  - id: mean-average-precision-cloze
+    kind: cloze
+    conceptId: mean-average-precision
+    front: "COCO's mAP averages AP over ten IoU thresholds, from 0.50 to _____ in steps of 0.05."
+    back: "0.95"
+
+  # --- Lesson 3 ---------------------------------------------------------------
+  - id: detection-head-t2m
+    kind: term_to_meaning
+    conceptId: detection-head
+    front: "Detection head"
+    back: |
+      The final layers of a detector: small convolutions that output class scores and four box
+      numbers at every position of the backbone's feature map.
+
+      *Analogy:* a grid of inspectors, one per square, all filling in the same 'what and where' form.
+  - id: detection-head-m2t
+    kind: meaning_to_term
+    conceptId: detection-head
+    front: "_____: the layers on top of a detector's backbone that predict class scores and box offsets at every feature-map position."
+    back: "Detection head"
+
+  - id: localization-loss-t2m
+    kind: term_to_meaning
+    conceptId: localization-loss
+    front: "Localization loss"
+    back: |
+      The part of a detector's loss that measures how far matched predicted boxes are from their
+      ground-truth boxes (L1, smooth L1, or 1 − IoU). Added to the classification loss.
+
+      *Analogy:* the tailor's tape-measure check on each seam, separate from 'is it the right garment?'
+  - id: localization-loss-m2t
+    kind: meaning_to_term
+    conceptId: localization-loss
+    front: "_____: the training-loss term, computed only on predictions matched to real objects, that penalizes how far predicted boxes are from ground-truth boxes."
+    back: "Localization loss"
+
+  - id: anchor-boxes-t2m
+    kind: term_to_meaning
+    conceptId: anchor-boxes
+    front: "Anchor boxes"
+    back: |
+      Fixed template boxes of several sizes and shapes at every feature-map position; the detector
+      predicts 'object or not' and small offsets to fit each one to an object.
+
+      *Analogy:* tall, square and wide cookie cutters at every spot; pick the best fit and trim.
+  - id: anchor-boxes-m2t
+    kind: meaning_to_term
+    conceptId: anchor-boxes
+    front: "_____: predefined template boxes in a few sizes and aspect ratios at every feature-map position, which the detector shifts and stretches to fit objects."
+    back: "Anchor boxes"
+  - id: anchor-boxes-cloze
+    kind: cloze
+    conceptId: anchor-boxes
+    front: "Anchor size offsets are written as t_w = _____(w / w_a), so doubling and halving are symmetric."
+    back: "ln (the natural log)"
+
+  - id: region-proposal-t2m
+    kind: term_to_meaning
+    conceptId: region-proposal
+    front: "Region proposal"
+    back: |
+      A class-agnostic candidate box that probably contains some object, produced by a first stage
+      so a second stage only examines a few hundred regions.
+
+      *Analogy:* a guard's sticky notes on anything odd, for an expert to identify later.
+  - id: region-proposal-m2t
+    kind: meaning_to_term
+    conceptId: region-proposal
+    front: "_____: a candidate box, scored only for 'object vs background', that a first stage hands to a second stage for classification and refinement."
+    back: "Region proposal"
+
+  - id: two-stage-vs-one-stage-t2m
+    kind: term_to_meaning
+    conceptId: two-stage-vs-one-stage
+    front: "Two-stage vs one-stage detectors"
+    back: |
+      Two-stage: propose regions, then classify and refine each (e.g. Faster R-CNN). One-stage:
+      predict classes and boxes at every position in one pass (e.g. YOLO, SSD, RetinaNet).
+
+      *Analogy:* highlight suspicious sentences then reread them, vs proofread everything in one pass.
+  - id: two-stage-vs-one-stage-m2t
+    kind: meaning_to_term
+    conceptId: two-stage-vs-one-stage
+    front: "_____: the split between detectors that first propose candidate regions and then examine each, and detectors that predict final boxes everywhere in a single pass."
+    back: "Two-stage vs one-stage detectors"
+
+  - id: faster-rcnn-t2m
+    kind: term_to_meaning
+    conceptId: faster-rcnn
+    front: "Faster R-CNN"
+    back: |
+      A two-stage detector (2015): a region proposal network on the shared backbone features
+      proposes boxes from anchors; RoI pooling crops each; a second head classifies and refines.
+
+      *Analogy:* a newsroom where a tipster flags leads from shared notes and an editor writes each up.
+  - id: faster-rcnn-m2t
+    kind: meaning_to_term
+    conceptId: faster-rcnn
+    front: "_____: the 2015 two-stage detector that replaced hand-made proposals with a region proposal network sharing the backbone's feature map."
+    back: "Faster R-CNN"
+  - id: faster-rcnn-cloze
+    kind: cloze
+    conceptId: faster-rcnn
+    front: "In Faster R-CNN, _____ turns each proposal's region of the feature map into a fixed 7 × 7 grid, whatever the proposal's size."
+    back: "RoI pooling"
+
+  # --- Lesson 4 ---------------------------------------------------------------
+  - id: yolo-t2m
+    kind: term_to_meaning
+    conceptId: yolo
+    front: "YOLO (You Only Look Once)"
+    back: |
+      A family of one-stage detectors (from 2016) that predicts every box, class and confidence in
+      one pass over the whole image; built for real-time speed.
+
+      *Analogy:* a referee calling the whole field live instead of a video-review panel.
+  - id: yolo-m2t
+    kind: meaning_to_term
+    conceptId: yolo
+    front: "_____: the real-time detector family whose first version split the image into a 7 × 7 grid, each cell predicting 2 boxes and class probabilities in one network pass."
+    back: "YOLO (You Only Look Once)"
+
+  - id: ssd-detector-t2m
+    kind: term_to_meaning
+    conceptId: ssd-detector
+    front: "SSD (Single Shot Detector)"
+    back: |
+      A one-stage detector (2016) that predicts from several feature maps of decreasing size, with
+      default (anchor) boxes at each position: large maps for small objects, small maps for large.
+
+      *Analogy:* nets of several mesh sizes cast in a single throw.
+  - id: ssd-detector-m2t
+    kind: meaning_to_term
+    conceptId: ssd-detector
+    front: "_____: the 2016 single-pass detector that attaches prediction heads to six feature maps of different sizes, 8,732 default boxes in its 300 × 300 version."
+    back: "SSD (Single Shot Detector)"
+
+  - id: feature-pyramid-network-t2m
+    kind: term_to_meaning
+    conceptId: feature-pyramid-network
+    front: "Feature Pyramid Network (FPN)"
+    back: |
+      A neck that enlarges deep feature maps and adds them (after a 1x1 conv) to earlier, finer
+      ones, giving meaningful maps at every scale; the detector predicts at every level.
+
+      *Analogy:* tracing a country map's labels onto the city map and the street map below it.
+  - id: feature-pyramid-network-m2t
+    kind: meaning_to_term
+    conceptId: feature-pyramid-network
+    front: "_____: the top-down structure with lateral connections that adds upsampled deep features to finer backbone features and predicts objects at every resolution level."
+    back: "Feature Pyramid Network (FPN)"
+  - id: feature-pyramid-network-cloze
+    kind: cloze
+    conceptId: feature-pyramid-network
+    front: "FPN merges an upsampled level with the matching backbone level by _____, where U-Net concatenates."
+    back: "element-wise addition"
+
+  - id: focal-loss-t2m
+    kind: term_to_meaning
+    conceptId: focal-loss
+    front: "Focal loss"
+    back: |
+      Cross-entropy multiplied by (1 − p_t)^γ, so confidently correct (easy) examples contribute
+      almost nothing and training focuses on hard ones. Built for one-stage detectors' flood of
+      easy background boxes.
+
+      *Analogy:* a teacher giving time in proportion to how wrong each student was.
+  - id: focal-loss-m2t
+    kind: meaning_to_term
+    conceptId: focal-loss
+    front: "_____: a classification loss that scales each example's cross-entropy down by how confidently right the model already is, to handle extreme foreground-background imbalance."
+    back: "Focal loss"
+  - id: focal-loss-cloze
+    kind: cloze
+    conceptId: focal-loss
+    front: "Focal loss with γ = _____ is exactly (weighted) cross-entropy."
+    back: "0"
+
+  - id: retinanet-t2m
+    kind: term_to_meaning
+    conceptId: retinanet
+    front: "RetinaNet"
+    back: |
+      A one-stage detector (2017): ResNet backbone + FPN, shared class and box heads on every level,
+      9 anchors per position, trained with focal loss. Matched two-stage accuracy.
+
+      *Analogy:* a test car with a standard chassis built to show off one new engine.
+  - id: retinanet-m2t
+    kind: meaning_to_term
+    conceptId: retinanet
+    front: "_____: the 2017 one-stage detector, built on a ResNet with a feature pyramid, that introduced focal loss."
+    back: "RetinaNet"
+
+  - id: anchor-free-detectors-t2m
+    kind: term_to_meaning
+    conceptId: anchor-free-detectors
+    front: "Anchor-free detectors"
+    back: |
+      Detectors that predict boxes straight from feature-map positions, with no template boxes:
+      e.g. object centers plus size (CenterNet) or distances to four sides (FCOS).
+
+      *Analogy:* measuring from a point on a painting to its four edges instead of trying preset frames.
+  - id: anchor-free-detectors-m2t
+    kind: meaning_to_term
+    conceptId: anchor-free-detectors
+    front: "_____: detectors such as CenterNet and FCOS that skip predefined template boxes and predict centers, sizes or side distances directly."
+    back: "Anchor-free detectors"
+
+  # --- Compare cards ----------------------------------------------------------
+  - id: compare-confidence-score-iou
+    kind: compare
+    pairIds: [confidence-score, iou]
+    front: "Confidence score vs IoU: what is the difference?"
+    back: |
+      The **confidence score** is the model's own belief that a box holds a class, available for every
+      prediction. **IoU** measures how well a box overlaps a ground-truth box, so it needs labels. A
+      box can score 0.95 and still have IoU 0.3.
+  - id: compare-mean-average-precision-pr-curve
+    kind: compare
+    pairIds: [mean-average-precision, pr-curve]
+    front: "Precision-recall curve vs mean average precision (mAP): what is the difference?"
+    back: |
+      A **PR curve** plots one classifier's precision against recall as the threshold sweeps.
+      **mAP** builds one such curve per object class, with detections ranked by confidence and
+      counted as hits only by IoU matching, takes each area (AP), and averages over classes (and,
+      for COCO, over IoU thresholds).
+  - id: compare-anchor-boxes-region-proposal
+    kind: compare
+    pairIds: [anchor-boxes, region-proposal]
+    front: "Anchor boxes vs region proposals: what is the difference?"
+    back: |
+      **Anchors** are fixed templates laid out before training, tens of thousands per image.
+      **Proposals** are predicted boxes: a proposal network scores and nudges anchors, then keeps a
+      few hundred likely ones for the second stage.
+  - id: compare-anchor-boxes-anchor-free-detectors
+    kind: compare
+    pairIds: [anchor-boxes, anchor-free-detectors]
+    front: "Anchor-based vs anchor-free detectors: what is the difference?"
+    back: |
+      **Anchor-based** detectors predict offsets from template boxes, which need hand-tuned sizes,
+      ratios and IoU matching rules. **Anchor-free** detectors predict from points directly (centers
+      plus size, or distances to the four sides), with fewer settings; most still use NMS.
+  - id: compare-faster-rcnn-yolo
+    kind: compare
+    pairIds: [faster-rcnn, yolo]
+    front: "Faster R-CNN vs YOLO: what is the difference?"
+    back: |
+      **Faster R-CNN** is two-stage: proposals first, then a second head on each cropped proposal;
+      historically more precise, slower. **YOLO** is one-stage: every box and class from one pass;
+      built for real-time speed.
+  - id: compare-ssd-detector-yolo
+    kind: compare
+    pairIds: [ssd-detector, yolo]
+    front: "SSD vs the original YOLO: what is the difference?"
+    back: |
+      Both are one-stage. Original **YOLO** predicts from one coarse 7 × 7 grid, 2 boxes per cell, no
+      anchors (98 boxes). **SSD** predicts from six feature maps of different sizes with default
+      (anchor) boxes of several shapes (8,732 boxes), which helps with objects of different sizes.
+  - id: compare-ssd-detector-ssd-drive
+    kind: compare
+    pairIds: [ssd-detector, ssd-drive]
+    front: "SSD (Single Shot Detector) vs SSD (Solid State Drive): what is the difference?"
+    back: |
+      **SSD the detector** (Module 17) is a 2016 one-stage object detector that predicts boxes from
+      several feature maps. **SSD the drive** (Module 26) is a storage device made of flash memory.
+      Same letters, unrelated fields: one draws boxes, the other stores files.
+  - id: compare-cross-entropy-focal-loss
+    kind: compare
+    pairIds: [cross-entropy, focal-loss]
+    front: "Cross-entropy vs focal loss: what is the difference?"
+    back: |
+      **Cross-entropy** is −ln p_t: every example counts, and many easy ones can outweigh a few hard
+      ones. **Focal loss** multiplies it by (1 − p_t)^γ, shrinking easy examples (p_t near 1) almost
+      to zero. With γ = 0 they are the same.
+
+questions:
+  # ===========================================================================
+  # Lesson 1
+  # ===========================================================================
+  - id: object-detection-mcq-1
+    type: mcq
+    conceptIds: [object-detection]
+    quickCheck: true
+    prompt: "What does an object detector output for an image?"
+    options:
+      - text: "One class label for the whole image"
+        explanation: "That is image classification. A detector must also say where each object is, and there can be many objects."
+      - text: "A list with one entry per object found, each a box, a class label and a confidence score"
+        explanation: "Correct. Detection answers what, where and how many, so its output is a variable-length list of boxes with labels and scores."
+      - text: "A class label for every pixel in the image"
+        explanation: "That is segmentation (Module 18). A detector gives rectangles, not per-pixel labels."
+      - text: "The pixels where brightness changes sharply"
+        explanation: "That is edge detection (Module 14), a classical processing step that finds intensity changes, not objects."
+    correctIndex: 1
+  - id: object-detection-mcq-2
+    type: mcq
+    conceptIds: [object-detection]
+    prompt: "In Module 4's terms, what kind of prediction problem is object detection?"
+    options:
+      - text: "Pure classification, because every object gets a class label"
+        explanation: "Half right. The label is a classification, but the box's four coordinates are continuous numbers, which is regression."
+      - text: "Pure regression, because boxes are made of numbers"
+        explanation: "The box is regression, but choosing 'car' or 'person' is choosing from a fixed list of categories, which is classification."
+      - text: "Unsupervised learning, because objects are found without labels"
+        explanation: "Standard detectors are trained on human-drawn ground-truth boxes and classes: supervised learning."
+      - text: "Both at once: classification for each object's label, regression for its four box numbers"
+        explanation: "Correct. A detector is trained with a classification loss and a box (localization) loss together."
+    correctIndex: 3
+  - id: object-detection-recall
+    type: recall_term
+    conceptIds: [object-detection]
+    prompt: "Which computer vision task finds each object in an image and returns a rectangle, a class label and a score for every one of them?"
+    acceptedAnswers: ["detection", "object detector"]
+  - id: object-detection-scenario
+    type: scenario
+    conceptIds: [object-detection]
+    prompt: "A shop wants to count how many customers are standing in each aisle from a ceiling camera, and draw where each person is. Which kind of model fits?"
+    options:
+      - text: "An object detector trained on the 'person' class"
+        explanation: "Correct. It returns one box per person, so you can count boxes and see which aisle each box is in."
+      - text: "An image classifier that labels each frame 'crowded' or 'empty'"
+        explanation: "One label per frame cannot count people or say where they stand."
+      - text: "A Canny edge detector"
+        explanation: "Edges are pixel-level brightness changes; they do not tell you which outlines are people or how many there are."
+      - text: "Histogram equalization followed by a threshold"
+        explanation: "These adjust and split brightness values; they have no notion of a person, so they cannot count customers reliably."
+    correctIndex: 0
+  - id: object-detection-explain
+    type: explain
+    conceptIds: [object-detection]
+    prompt: "Explain how object detection differs from image classification, what a detector outputs, and why a varying number of objects makes it harder."
+    modelAnswer: "Classification gives one label for the whole image; detection finds every object and says what and where. Its output is a list with one entry per object: a bounding box (four numbers), a class label and a confidence score. So it is classification (the label) and regression (the box) at once. The hard part is that an image may hold zero or fifty objects while a network outputs a fixed-size array, so detectors predict a large fixed set of candidate boxes all over the image and then discard low-scoring and duplicate ones."
+    rubric:
+      - "Says classification gives one label per image while detection locates and labels every object"
+      - "Names the three parts of each detection: box, class label, confidence score"
+      - "Notes it combines classification (label) with regression (four box numbers)"
+      - "Explains the varying object count vs a fixed-size network output, solved by many candidate boxes plus filtering"
+
+  - id: bounding-box-mcq-1
+    type: mcq
+    conceptIds: [bounding-box]
+    quickCheck: true
+    prompt: "A box is written (40, 60, 200, 180) as (x_min, y_min, x_max, y_max). Which edge of the box is its top?"
+    options:
+      - text: "The edge at y = 180, because larger y is higher up"
+        explanation: "In images y grows downward from the top-left corner, so larger y is lower down; y = 180 is the bottom edge."
+      - text: "The edge at x = 40"
+        explanation: "x values give the left and right edges; x = 40 is the left edge."
+      - text: "The edge at y = 60, because image y is counted downward from the top"
+        explanation: "Correct. The origin is the top-left corner, so the smaller y value is the top edge."
+      - text: "It depends on the class label"
+        explanation: "The box's geometry does not depend on its label; the coordinate convention alone decides which edge is the top."
+    correctIndex: 2
+  - id: bounding-box-recall
+    type: recall_term
+    conceptIds: [bounding-box]
+    prompt: "What is the name for the tightest rectangle, with sides parallel to the image edges, that encloses an object?"
+    acceptedAnswers: ["bounding boxes", "box"]
+
+  - id: bounding-box-formats-mcq-1
+    type: mcq
+    conceptIds: [bounding-box-formats]
+    quickCheck: true
+    prompt: "In a 640 × 480 image, a box has corners (40, 60, 200, 180). What is it in normalized center format (x_center, y_center, width, height)?"
+    options:
+      - text: "(0.1875, 0.25, 0.25, 0.25)"
+        explanation: "Correct. Center (120, 120), size 160 × 120; dividing by 640 or 480 gives 0.1875, 0.25, 0.25, 0.25."
+      - text: "(120, 120, 160, 120)"
+        explanation: "These are the right center and size, but in pixels; the normalized format divides by the image width and height."
+      - text: "(0.0625, 0.125, 0.3125, 0.375)"
+        explanation: "That is the corners divided by the image size, not the center and size."
+      - text: "(40, 60, 160, 120)"
+        explanation: "That is the COCO format (top-left corner plus size), in pixels."
+    correctIndex: 0
+  - id: bounding-box-formats-recall
+    type: recall_term
+    conceptIds: [bounding-box-formats]
+    prompt: "What do we call the competing conventions, such as corners vs center plus size, for writing a box's four numbers?"
+    acceptedAnswers: ["bounding box format", "bbox formats", "box format"]
+
+  - id: ground-truth-mcq-1
+    type: mcq
+    conceptIds: [ground-truth]
+    quickCheck: true
+    prompt: "In a detection dataset, what is the ground truth?"
+    options:
+      - text: "The boxes the detector predicts with the highest scores"
+        explanation: "Those are predictions, the thing being judged, not the reference they are judged against."
+      - text: "A perfect, error-free description of every object"
+        explanation: "Ground truth is drawn by people, so it has loose boxes, missed objects and occasional wrong labels."
+      - text: "The backbone network's pretrained weights"
+        explanation: "Weights are model parameters, not labels."
+      - text: "The boxes and class labels that human annotators drew, used to train and to score detectors"
+        explanation: "Correct. It is the agreed reference, Module 4's labels applied to detection."
+    correctIndex: 3
+  - id: ground-truth-recall
+    type: recall_term
+    conceptIds: [ground-truth]
+    prompt: "What is the term for the human-annotated reference boxes and classes that predictions are compared with?"
+    acceptedAnswers: ["ground-truth", "ground truth boxes", "ground truth labels"]
+
+  - id: confidence-score-mcq-1
+    type: mcq
+    conceptIds: [confidence-score]
+    quickCheck: true
+    prompt: "A detector gives a box objectness 0.9 and, if there is an object, P(car) = 0.8. What is the box's car score, and what does it tell you?"
+    options:
+      - text: "0.8; it means the box overlaps the real car by 80%"
+        explanation: "The score is not an overlap measure, and it should include objectness: 0.9 × 0.8."
+      - text: "0.72; how strongly the model believes this box holds a car"
+        explanation: "Correct. Objectness times class probability gives 0.72, a belief about the class, not a measure of how well the box fits."
+      - text: "1.7; the two probabilities added"
+        explanation: "Probabilities of 'object' and 'car given object' combine by multiplying, and a score cannot exceed 1."
+      - text: "0.72; the box will be right 72% of the time"
+        explanation: "The number is right, but that reading assumes the model is calibrated, which detectors often are not."
+    correctIndex: 1
+  - id: confidence-score-recall
+    type: recall_term
+    conceptIds: [confidence-score]
+    prompt: "What is the 0-to-1 number attached to each predicted box, used to drop weak boxes and rank the rest?"
+    acceptedAnswers: ["confidence", "score", "box score"]
+
+  # ===========================================================================
+  # Lesson 2
+  # ===========================================================================
+  - id: iou-mcq-1
+    type: mcq
+    conceptIds: [iou]
+    quickCheck: true
+    prompt: "What does an IoU of 1 between a predicted box and a ground-truth box mean?"
+    options:
+      - text: "The model is 100% confident"
+        explanation: "Confidence is a separate number from the model. IoU is about geometry: how much the boxes overlap."
+      - text: "The predicted box lies completely inside the ground-truth box"
+        explanation: "A smaller box inside a bigger one has IoU below 1, because the union is the bigger box."
+      - text: "The two boxes are identical"
+        explanation: "Correct. Overlap equals union only when the boxes match exactly."
+      - text: "The boxes touch along one edge"
+        explanation: "Touching boxes share no area, so their IoU is 0."
+    correctIndex: 2
+  - id: iou-mcq-2
+    type: mcq
+    conceptIds: [iou]
+    prompt: "Two 100 × 100 boxes overlap in a 90 × 90 square. What is their IoU?"
+    options:
+      - text: "About 0.68"
+        explanation: "Correct. Overlap 8,100; union 10,000 + 10,000 − 8,100 = 11,900; 8,100 / 11,900 ≈ 0.68."
+      - text: "0.81"
+        explanation: "That is overlap divided by one box's area (8,100 / 10,000). The union is bigger than one box."
+      - text: "0.405"
+        explanation: "That divides by the two areas added (20,000), counting the overlap twice."
+      - text: "0.9"
+        explanation: "That is the overlap's side length ratio, not an area ratio."
+    correctIndex: 0
+  - id: iou-recall
+    type: recall_term
+    conceptIds: [iou]
+    prompt: "What overlap measure divides the area two regions share by the area they cover together?"
+    acceptedAnswers: ["intersection-over-union", "Jaccard"]
+  - id: iou-scenario
+    type: scenario
+    conceptIds: [iou]
+    prompt: "A detector learns to draw a huge box covering most of the image whenever it sees a cat, so the real cat is always inside the box. Under IoU-based scoring, what happens?"
+    options:
+      - text: "It scores perfectly, because the cat is always fully covered"
+        explanation: "Full coverage is not enough: IoU divides by the union, which the huge box inflates."
+      - text: "It scores as well as a tight box, because IoU only checks the overlap area"
+        explanation: "Overlap area alone would reward the huge box; IoU's division by the union is exactly what stops this."
+      - text: "It depends only on the confidence score"
+        explanation: "Confidence decides ranking, but whether a box counts as correct is decided by IoU with the ground truth."
+      - text: "It scores poorly, because the union is far bigger than the overlap, giving a low IoU"
+        explanation: "Correct. For example, a 200 × 200 box around a 100 × 100 cat has IoU 0.25, below the usual 0.5 bar."
+    correctIndex: 3
+  - id: iou-explain
+    type: explain
+    conceptIds: [iou]
+    prompt: "Explain how IoU is computed for two boxes, why it divides by the union rather than using the overlap area alone, and two places it is used in detection."
+    modelAnswer: "IoU is the area of the intersection divided by the area of the union. For two boxes, the overlap width is the leftmost right edge minus the rightmost left edge (0 if negative), likewise the height; the union is the two areas added minus the overlap, so it is not counted twice. Dividing by the union makes IoU size-independent (a 10-pixel error matters more for a tiny box) and punishes oversized boxes, which overlap fully but have a huge union. It is used to decide whether a detection is correct (e.g. IoU ≥ 0.5), to find duplicates in NMS, to match anchors to ground truth, and as a loss (1 − IoU)."
+    rubric:
+      - "States IoU = intersection area / union area, from 0 to 1"
+      - "Computes the union as the two areas added minus the overlap"
+      - "Explains that dividing by the union makes it size-independent and punishes oversized boxes"
+      - "Names two uses, e.g. the correctness threshold for mAP, NMS, anchor matching or IoU loss"
+
+  - id: detection-nms-mcq-1
+    type: mcq
+    conceptIds: [detection-nms]
+    quickCheck: true
+    prompt: "In non-maximum suppression, which boxes get deleted?"
+    options:
+      - text: "Boxes of the same class that overlap a higher-scoring kept box by more than the IoU threshold"
+        explanation: "Correct. The strongest box in a cluster survives and its near-duplicates go."
+      - text: "Every box whose confidence score is below 0.5"
+        explanation: "That is a score cutoff, a separate step. NMS deletes boxes because a stronger box overlaps them."
+      - text: "Boxes that overlap any other box, of any class, at all"
+        explanation: "NMS uses a threshold and works per class: a rider and a horse can overlap heavily and both survive."
+      - text: "Edge pixels that are not the strongest across the edge"
+        explanation: "That is the edge-thinning NMS inside the Canny edge detector (Module 14), a different step with the same name."
+    correctIndex: 0
+  - id: detection-nms-mcq-2
+    type: mcq
+    conceptIds: [detection-nms]
+    prompt: "A traffic camera's detector keeps missing one of two cars parked bumper to bumper, whose boxes overlap with IoU 0.55. Both are detected before clean-up. What is the likely cause?"
+    options:
+      - text: "The confidence cutoff is too low"
+        explanation: "A low cutoff keeps more boxes, not fewer; it would not delete a real car."
+      - text: "The anchor boxes are the wrong shape"
+        explanation: "Both cars were detected before clean-up, so the boxes exist; something after detection removed one."
+      - text: "The NMS IoU threshold is below 0.55, so the weaker car's box is treated as a duplicate and deleted"
+        explanation: "Correct. With a threshold of, say, 0.5, any same-class box overlapping a kept box by 0.55 is deleted, real or not."
+      - text: "NMS is running separately for each class"
+        explanation: "Per-class NMS is standard and does not matter here: both boxes are 'car', so they are compared either way."
+    correctIndex: 2
+  - id: detection-nms-recall
+    type: recall_term
+    conceptIds: [detection-nms]
+    prompt: "Which post-processing step keeps the top-scoring box in each overlapping cluster and deletes the rest?"
+    acceptedAnswers: ["non max suppression", "nonmaximum suppression", "box suppression"]
+  - id: detection-nms-scenario
+    type: scenario
+    conceptIds: [detection-nms]
+    prompt: "Your detector draws five overlapping boxes on one car, with scores from 0.95 down to 0.60. Which step fixes this?"
+    options:
+      - text: "Raise the confidence cutoff to 0.97"
+        explanation: "That deletes all five boxes, including the good one, and would remove most other detections too."
+      - text: "Apply non-maximum suppression: keep the 0.95 box and delete the boxes that overlap it heavily"
+        explanation: "Correct. NMS is designed for exactly this: one box per object, chosen by score, duplicates found by IoU."
+      - text: "Switch to a more balanced loss such as focal loss"
+        explanation: "Focal loss changes how the classifier is trained; it does not stop neighboring positions from all firing on the same car."
+      - text: "Convert the boxes from corner format to center format"
+        explanation: "A format change rewrites the same five boxes with different numbers; there would still be five."
+    correctIndex: 1
+  - id: detection-nms-explain
+    type: explain
+    conceptIds: [detection-nms]
+    prompt: "Explain why detectors need non-maximum suppression, walk through the algorithm, and describe what goes wrong if its threshold is set too high or too low."
+    modelAnswer: "Neighboring positions in a detector all see the same object, so several candidate boxes fire on it; without clean-up one car gets several boxes and the extras count as false positives. NMS, per class: drop boxes below a score cutoff, sort the rest by score, keep the top box, delete remaining boxes whose IoU with it exceeds the threshold, and repeat with the next highest remaining box. If the threshold is too high, near-duplicates survive and precision falls; if it is too low, genuinely different objects that overlap, like people in a crowd, are deleted and recall falls."
+    rubric:
+      - "Explains that many nearby candidates fire on the same object, producing duplicates"
+      - "Describes sorting by score, keeping the top box and deleting boxes with IoU above the threshold, repeated"
+      - "Mentions that it runs per class (overlapping objects of different classes are kept)"
+      - "Too high a threshold leaves duplicates (hurts precision); too low deletes real overlapping objects (hurts recall)"
+
+  - id: mean-average-precision-mcq-1
+    type: mcq
+    conceptIds: [mean-average-precision]
+    quickCheck: true
+    prompt: "How is mean average precision (mAP) for a detector built?"
+    options:
+      - text: "The mean IoU of all predicted boxes with their ground-truth boxes"
+        explanation: "That is closer to mean IoU (Module 18). mAP ranks detections by confidence and measures precision and recall."
+      - text: "The fraction of predicted boxes that are correct, averaged over images"
+        explanation: "That is plain precision at one cutoff. mAP uses the whole precision-recall curve."
+      - text: "The average of the confidence scores of all kept boxes"
+        explanation: "Confidence scores are only used to rank detections; their values are not averaged."
+      - text: "For each class, the area under the precision-recall curve of its ranked detections, then averaged over classes"
+        explanation: "Correct. Each class's area is its average precision (AP), with hits decided by IoU matching; mAP is the mean."
+    correctIndex: 3
+  - id: mean-average-precision-mcq-2
+    type: mcq
+    conceptIds: [mean-average-precision]
+    prompt: "How does a class's average precision (AP) in detection relate to the precision-recall curve from Module 7?"
+    options:
+      - text: "They are unrelated: AP comes from IoU alone"
+        explanation: "IoU only decides which detections are hits; AP is then computed from the resulting precision-recall curve."
+      - text: "AP is the area under that class's PR curve, where detections are ranked by confidence and a hit needs enough IoU with an unmatched ground-truth box"
+        explanation: "Correct. Ranking by confidence plays the role of sweeping the threshold, and IoU matching decides TP vs FP."
+      - text: "AP is the precision at the single point where precision equals recall"
+        explanation: "That is one point on the curve; AP summarizes the area under the whole curve."
+      - text: "AP is the PR curve's area with the axes swapped, so recall is weighted by precision"
+        explanation: "Swapping axes would not change the area; the real difference is how detections are ranked and matched before the curve is drawn."
+    correctIndex: 1
+  - id: mean-average-precision-recall
+    type: recall_term
+    conceptIds: [mean-average-precision]
+    prompt: "Which detection metric averages, over classes, the area under each class's precision-recall curve?"
+    acceptedAnswers: ["mAP", "mean AP"]
+  - id: mean-average-precision-scenario
+    type: scenario
+    conceptIds: [mean-average-precision]
+    prompt: "Paper A reports mAP@0.5 = 60 for its detector; paper B reports COCO mAP (IoU 0.5 to 0.95) = 42 for a different one. What can you conclude about which detector is better?"
+    options:
+      - text: "A is better, because 60 is higher than 42"
+        explanation: "The two numbers use different IoU thresholds; averaging up to 0.95 is much stricter, so B's lower number may hide a better detector."
+      - text: "B is better, because COCO's metric is the newer one"
+        explanation: "Being newer doesn't make a score higher or lower for the same detector; you simply can't compare the two numbers."
+      - text: "Nothing yet: the metrics differ, so you need both detectors scored with the same definition on the same data"
+        explanation: "Correct. mAP@0.5 is usually much higher than mAP@[.5:.95] for the same detector, and the datasets may differ too."
+      - text: "They are equal, because both are mean average precision"
+        explanation: "Same name, different definitions: the IoU threshold changes which detections count as hits."
+    correctIndex: 2
+  - id: mean-average-precision-explain
+    type: explain
+    conceptIds: [mean-average-precision]
+    prompt: "Explain how mAP is computed for a detector, starting from raw detections, and why COCO's version is stricter than mAP@0.5."
+    modelAnswer: "For one class, sort all its detections over the test set by confidence. Going down the list, a detection is a true positive if its IoU with an unclaimed ground-truth box of that class reaches the threshold (it then claims that box); otherwise, including duplicates, it is a false positive. Unclaimed ground truths are false negatives. Precision and recall after each detection trace the class's precision-recall curve, and its area (with interpolated precision) is the class's average precision. mAP is the mean of AP over classes. mAP@0.5 uses one IoU threshold of 0.5; COCO averages over ten thresholds from 0.5 to 0.95, so loosely placed boxes stop counting at the stricter thresholds and the number is lower."
+    rubric:
+      - "Ranks detections of a class by confidence score"
+      - "Marks TP only if IoU with an unclaimed ground-truth box passes the threshold; duplicates are FP"
+      - "Precision and recall along the ranking give a PR curve whose area is that class's AP"
+      - "mAP averages AP over classes"
+      - "COCO averages over IoU thresholds 0.5 to 0.95, which rewards precise boxes, so it is stricter than mAP@0.5"
+
+  # ===========================================================================
+  # Lesson 3
+  # ===========================================================================
+  - id: detection-head-mcq-1
+    type: mcq
+    conceptIds: [detection-head]
+    quickCheck: true
+    prompt: "What does a detection head produce, and where?"
+    options:
+      - text: "One set of class scores for the whole image, after pooling the feature map"
+        explanation: "That is a classification head. A detection head keeps the spatial layout and predicts everywhere."
+      - text: "General-purpose feature maps that many tasks can reuse"
+        explanation: "That is the backbone's job; the head sits on top of it and is specific to detection."
+      - text: "Class scores and four box numbers at every position of the feature map"
+        explanation: "Correct. Small convolutions run across the whole map, so every position predicts boxes near it."
+      - text: "A cleaned-up list with one box per object"
+        explanation: "The head's raw output has many overlapping candidates; NMS produces the cleaned-up list afterward."
+    correctIndex: 2
+  - id: detection-head-recall
+    type: recall_term
+    conceptIds: [detection-head]
+    prompt: "What are the final layers of a detector called, which turn the backbone's feature map into class scores and box offsets at every position?"
+    acceptedAnswers: ["detection heads", "head", "box head"]
+
+  - id: localization-loss-mcq-1
+    type: mcq
+    conceptIds: [localization-loss]
+    quickCheck: true
+    prompt: "Which predictions does a detector's localization loss apply to?"
+    options:
+      - text: "Every candidate box, including those labeled background"
+        explanation: "A background prediction has no true box to compare with, so there is nothing to measure."
+      - text: "Only predictions matched to a ground-truth object"
+        explanation: "Correct. The box error is measured only where there is a real box to aim for; the classification loss covers the rest."
+      - text: "Only the boxes that survive NMS"
+        explanation: "NMS runs at inference time. During training, the loss is computed on all matched candidates."
+      - text: "Only the single highest-scoring box in each image"
+        explanation: "Every matched prediction contributes, not just one per image."
+    correctIndex: 1
+  - id: localization-loss-mcq-2
+    type: mcq
+    conceptIds: [localization-loss]
+    prompt: "Why do detectors often use L1 or smooth L1 for box errors instead of the squared error used in mean squared error (Module 5)?"
+    options:
+      - text: "Squared error cannot be differentiated, so gradient descent can't use it"
+        explanation: "Squared error is smooth and easy to differentiate; that is not the problem."
+      - text: "L1 measures overlap, while squared error measures distance"
+        explanation: "Both measure differences between numbers. Overlap-based losses are a separate family (1 − IoU)."
+      - text: "L1 makes small errors count more than large ones"
+        explanation: "L1 counts every unit of error equally; smooth L1 actually treats small errors more gently (squared near zero)."
+      - text: "Squaring makes a few badly wrong boxes dominate the loss; absolute errors grow only linearly, so training is more robust"
+        explanation: "Correct. An error of 50 costs 2,500 squared but only 50 in L1, so outlier boxes pull training around far less."
+    correctIndex: 3
+  - id: localization-loss-recall
+    type: recall_term
+    conceptIds: [localization-loss]
+    prompt: "What is the loss term called that measures how far matched predicted boxes are from their ground-truth boxes?"
+    acceptedAnswers: ["box loss", "regression loss", "bbox loss"]
+  - id: localization-loss-scenario
+    type: scenario
+    conceptIds: [localization-loss]
+    prompt: "Your detector's boxes are fine on large trucks but badly placed on small traffic signs. Box errors are measured as raw L1 pixel differences. What change best targets the problem?"
+    options:
+      - text: "Use an IoU-based loss (1 − IoU), or offsets scaled by box size, so a few pixels off on a small object counts more"
+        explanation: "Correct. A 10-pixel shift gives IoU about 0.33 on a 20-pixel sign but about 0.90 on a 200-pixel truck; raw L1 counts both as the same error."
+      - text: "Switch the box loss from L1 to squared error"
+        explanation: "Squared error is still measured in raw pixels, so small objects still count the same per pixel; it only makes big errors dominate."
+      - text: "Lower the NMS threshold"
+        explanation: "NMS removes duplicates after prediction; it does not make boxes fit better."
+      - text: "Raise the confidence cutoff"
+        explanation: "That hides more boxes but does not improve where they are placed."
+    correctIndex: 0
+  - id: localization-loss-explain
+    type: explain
+    conceptIds: [localization-loss]
+    prompt: "Explain what a detector's localization loss is, which predictions it covers, and compare squared, L1 and IoU-based versions."
+    modelAnswer: "A detector's loss is a classification loss plus a weighted localization loss. The localization part measures how far predicted boxes are from their ground-truth boxes, and only for predictions matched to a real object, since background predictions have no true box. Squared error (as in MSE) lets a few badly wrong boxes dominate; L1 counts every unit equally and is more robust, and smooth L1 is squared near zero and L1 beyond. All three in raw pixels treat small and large objects alike, so targets are usually offsets scaled by a reference box's size. IoU-based losses (1 − IoU) measure overlap directly and are size-independent, with variants like GIoU for boxes that don't overlap."
+    rubric:
+      - "Says it is added to the classification loss with a weight"
+      - "Says it is computed only for predictions matched to ground-truth objects"
+      - "Explains squared error lets large errors dominate while L1 (or smooth L1) is more robust"
+      - "Explains IoU-based loss (1 − IoU) is size-independent, unlike raw pixel errors"
+
+  - id: anchor-boxes-mcq-1
+    type: mcq
+    conceptIds: [anchor-boxes]
+    quickCheck: true
+    prompt: "What does a detector predict for each anchor box?"
+    options:
+      - text: "Whether it holds an object, and small shifts and stretches that fit it to the object"
+        explanation: "Correct. The anchor is a fixed starting guess; the network predicts class scores and offsets from it."
+      - text: "A completely new box from scratch, ignoring the anchor's shape"
+        explanation: "The point of anchors is to avoid predicting from scratch: offsets relative to a template are easier to learn."
+      - text: "Nothing: anchors are the final output boxes"
+        explanation: "Anchors are fixed templates chosen before training; the outputs are anchors adjusted by predicted offsets."
+      - text: "Which aspect ratio the next anchor should have"
+        explanation: "Anchor shapes are fixed hyperparameters; the network doesn't choose them."
+    correctIndex: 0
+  - id: anchor-boxes-mcq-2
+    type: mcq
+    conceptIds: [anchor-boxes]
+    prompt: "A person (60 × 140) stands right in front of a car (200 × 100), both centered at the same spot. That spot has a tall 64 × 128 anchor and a wide 192 × 96 anchor, and anchors with IoU ≥ 0.5 are positives. What happens in training?"
+    options:
+      - text: "Neither object can be detected, because their centers coincide"
+        explanation: "Sharing a center is exactly what multiple anchor shapes handle: each shape matches a different object."
+      - text: "Both anchors are assigned to the car, the larger object"
+        explanation: "Matching is by IoU, not size: the tall anchor overlaps the car with IoU only about 0.29."
+      - text: "The tall anchor is matched to the person (IoU ≈ 0.86) and the wide one to the car (IoU ≈ 0.92)"
+        explanation: "Correct. Each object gets the anchor whose shape fits it, so both are learned at the same spot."
+      - text: "Both anchors are matched to the person, because the person is in front"
+        explanation: "Being in front doesn't matter; the wide anchor overlaps the person with IoU only about 0.27."
+    correctIndex: 2
+  - id: anchor-boxes-recall
+    type: recall_term
+    conceptIds: [anchor-boxes]
+    prompt: "What are the fixed template boxes of several sizes and shapes, placed at every feature-map position, that a detector adjusts to fit objects?"
+    acceptedAnswers: ["anchors", "default box", "prior box"]
+  - id: anchor-boxes-scenario
+    type: scenario
+    conceptIds: [anchor-boxes]
+    prompt: "You fine-tune an anchor-based detector to find long, thin power lines (about 1:10 width to height or wider) in drone photos. Its anchors use ratios 1:2, 1:1 and 2:1, and almost no anchor reaches IoU 0.5 with any power line. What should you change first?"
+    options:
+      - text: "Lower the NMS threshold"
+        explanation: "NMS runs after prediction; the problem is that training never assigns the power lines to any anchor."
+      - text: "Switch the classification loss to focal loss"
+        explanation: "Focal loss reweights examples that are already assigned; it cannot help objects that match no anchor at all."
+      - text: "Raise the confidence cutoff"
+        explanation: "That hides boxes at test time and does nothing for the training mismatch."
+      - text: "Add anchors with very elongated ratios (e.g. chosen by clustering the training boxes' shapes), or use an anchor-free detector"
+        explanation: "Correct. Anchors must resemble the objects so that matching by IoU works; elongated ratios, or no anchors at all, fix the mismatch."
+    correctIndex: 3
+  - id: anchor-boxes-explain
+    type: explain
+    conceptIds: [anchor-boxes]
+    prompt: "Explain what anchor boxes are, how they are matched to objects in training, what the network predicts for them, and one cost of using them."
+    modelAnswer: "Anchor boxes are fixed template boxes, a few sizes and aspect ratios at every feature-map position, so the network adjusts guesses instead of predicting boxes from scratch. In training, each anchor's IoU with every ground-truth box is computed: above an upper threshold it is positive and must predict that object, below a lower one it is background, in between ignored. For each anchor the head predicts class scores and four offsets: center shifts measured in anchor widths and heights, and log size ratios, which are small numbers that are easy to learn and are inverted at test time. Costs: anchor shapes are hyperparameters that must fit the dataset, almost all anchors are background (class imbalance), and many anchors fire per object, so NMS is needed."
+    rubric:
+      - "Defines anchors as fixed templates of several sizes and aspect ratios at every feature-map position"
+      - "Describes matching by IoU with ground truth into positive, negative (background) and ignored"
+      - "Says the head predicts class scores plus offsets (shifts scaled by anchor size, log size ratios), not raw boxes"
+      - "Names a cost: hand-tuned shapes, extreme background imbalance, or duplicates needing NMS"
+
+  - id: region-proposal-mcq-1
+    type: mcq
+    conceptIds: [region-proposal]
+    quickCheck: true
+    prompt: "What does a region proposal tell the rest of a two-stage detector?"
+    options:
+      - text: "The final class and box for an object"
+        explanation: "That is the second stage's output. A proposal is only a candidate for that stage to examine."
+      - text: "A fixed template shape to try at every position"
+        explanation: "That describes anchor boxes. Proposals are predicted boxes, refined from anchors."
+      - text: "Which pixels belong to the object"
+        explanation: "That is a segmentation mask (Module 18). Proposals are boxes."
+      - text: "That a region probably contains some object, of any class, worth examining more closely"
+        explanation: "Correct. Proposals are class-agnostic candidates; the second stage decides what each one is."
+    correctIndex: 3
+  - id: region-proposal-recall
+    type: recall_term
+    conceptIds: [region-proposal]
+    prompt: "What is the class-agnostic candidate box called that a first stage hands to a second stage for classification?"
+    acceptedAnswers: ["region proposals", "proposal", "proposals", "object proposals"]
+
+  - id: two-stage-vs-one-stage-mcq-1
+    type: mcq
+    conceptIds: [two-stage-vs-one-stage]
+    quickCheck: true
+    prompt: "What is the main structural difference between two-stage and one-stage detectors?"
+    options:
+      - text: "Two-stage detectors use two backbones; one-stage detectors use one"
+        explanation: "Both use a single backbone. The difference is what happens after it."
+      - text: "Two-stage detectors first propose candidate regions and then examine each one; one-stage detectors predict final boxes at every position in one pass"
+        explanation: "Correct. The proposal step is what makes a detector two-stage."
+      - text: "One-stage detectors need no NMS; two-stage detectors do"
+        explanation: "Both families usually use NMS on their outputs."
+      - text: "Two-stage detectors are trained in two separate training phases"
+        explanation: "'Stage' refers to the steps of the detection pipeline, not to training; Faster R-CNN can be trained end to end."
+    correctIndex: 1
+  - id: two-stage-vs-one-stage-mcq-2
+    type: mcq
+    conceptIds: [two-stage-vs-one-stage]
+    prompt: "Why did early one-stage detectors trail two-stage ones in accuracy?"
+    options:
+      - text: "They had to classify tens of thousands of candidates, almost all easy background, which swamped training; two-stage detectors filter most background out first"
+        explanation: "Correct. That extreme class imbalance was the main problem, later fixed by focal loss."
+      - text: "They could not use pretrained backbones"
+        explanation: "One-stage detectors use the same pretrained backbones as two-stage ones."
+      - text: "They only predicted one object per image"
+        explanation: "One-stage detectors predict many boxes per image, at every position."
+      - text: "They had no way to predict box coordinates"
+        explanation: "Their heads predict box offsets just like two-stage heads do."
+    correctIndex: 0
+  - id: two-stage-vs-one-stage-recall
+    type: recall_term
+    conceptIds: [two-stage-vs-one-stage]
+    prompt: "What name is given to the split between detectors that propose regions before classifying them and detectors that predict boxes everywhere in one pass?"
+    acceptedAnswers: ["one-stage vs two-stage", "one stage vs two stage detectors", "two stage vs one stage"]
+  - id: two-stage-vs-one-stage-scenario
+    type: scenario
+    conceptIds: [two-stage-vs-one-stage]
+    prompt: "A drone must detect obstacles in live video on a small onboard computer, at many frames per second. Which detector family is the natural starting point?"
+    options:
+      - text: "A two-stage detector, because it gives each proposal a careful second look"
+        explanation: "The second look costs time on every frame; on small hardware at video rate that is usually the wrong trade."
+      - text: "No detector: run an image classifier on every frame instead"
+        explanation: "A classifier says what is in the frame but not where each obstacle is, which the drone needs to steer."
+      - text: "A one-stage detector, because a single pass is simpler and usually faster"
+        explanation: "Correct. Real-time use on limited hardware is exactly what one-stage designs such as YOLO target."
+      - text: "Selective search followed by a CNN on each region"
+        explanation: "That is R-CNN-style detection, which runs the network on about 2,000 crops per image: far too slow for live video."
+    correctIndex: 2
+  - id: two-stage-vs-one-stage-explain
+    type: explain
+    conceptIds: [two-stage-vs-one-stage]
+    prompt: "Explain how two-stage and one-stage detectors work, their traditional trade-off, and why that trade-off is no longer a firm rule."
+    modelAnswer: "Two-stage detectors such as Faster R-CNN first propose a few hundred likely regions, then crop each one's features and run a second head that classifies it and refines its box. One-stage detectors such as YOLO, SSD and RetinaNet run one detection head over every position and anchor and output final scores and boxes in a single pass, then NMS. Traditionally two-stage was more accurate, because the second stage sees a short, balanced list with most background removed, while one-stage was simpler and faster. One-stage detectors lagged mainly because tens of thousands of easy background candidates swamped training; focal loss and feature pyramids closed the gap, so today both are used and the choice depends on speed budget and hardware."
+    rubric:
+      - "Two-stage: proposals first, then per-proposal classification and box refinement"
+      - "One-stage: a single head predicts classes and boxes at every position in one pass"
+      - "Traditional trade-off: two-stage more accurate, one-stage simpler and faster"
+      - "One-stage's gap came from extreme background imbalance, closed by focal loss (and FPN)"
+
+  - id: faster-rcnn-mcq-1
+    type: mcq
+    conceptIds: [faster-rcnn]
+    quickCheck: true
+    prompt: "What was the key change Faster R-CNN made compared with earlier R-CNN detectors?"
+    options:
+      - text: "It removed the second stage, predicting boxes in one pass"
+        explanation: "Faster R-CNN is still two-stage; one-pass detection is the one-stage family (YOLO, SSD)."
+      - text: "It replaced the CNN backbone with hand-designed features"
+        explanation: "It is the opposite: it made more of the pipeline learned."
+      - text: "It replaced the slow, hand-made region search with a learned region proposal network that shares the backbone's features"
+        explanation: "Correct. Learned proposals on the shared feature map removed the slowest step and made the whole detector one trainable network."
+      - text: "It introduced focal loss to handle background boxes"
+        explanation: "Focal loss came in 2017 with RetinaNet, a one-stage detector."
+    correctIndex: 2
+  - id: faster-rcnn-mcq-2
+    type: mcq
+    conceptIds: [faster-rcnn]
+    prompt: "In Faster R-CNN, proposals come in many sizes, but the second head's fully connected layers need a fixed-size input. What solves this?"
+    options:
+      - text: "Every proposal is resized in the original image and passed through the backbone again"
+        explanation: "That was roughly R-CNN's slow approach. Faster R-CNN reuses the shared feature map."
+      - text: "Proposals smaller than 7 × 7 feature cells are discarded"
+        explanation: "No proposals are dropped for size; pooling handles every size."
+      - text: "The fully connected layers are retrained for each proposal size"
+        explanation: "One shared second head serves all proposals; nothing is retrained per size."
+      - text: "RoI pooling divides each proposal's region of the feature map into a fixed grid (such as 7 × 7) and max-pools each cell"
+        explanation: "Correct. Every proposal, large or small, becomes a block of the same size."
+    correctIndex: 3
+  - id: faster-rcnn-recall
+    type: recall_term
+    conceptIds: [faster-rcnn]
+    prompt: "Which 2015 two-stage detector introduced a region proposal network sharing the backbone's feature map?"
+    acceptedAnswers: ["Faster RCNN", "Faster R CNN"]
+  - id: faster-rcnn-scenario
+    type: scenario
+    conceptIds: [faster-rcnn]
+    prompt: "A lab analyzes high-resolution microscope images offline overnight; speed hardly matters, and the lab wants precise boxes and a well-understood design that can later be extended to predict each cell's exact outline. Which detector is a sensible starting point?"
+    options:
+      - text: "Original YOLO, because it is fastest"
+        explanation: "Speed doesn't matter here, and the original YOLO struggled with many small, crowded objects and precise boxes."
+      - text: "Faster R-CNN (with an FPN backbone), because its second stage refines each box and Mask R-CNN extends it to outlines"
+        explanation: "Correct. Offline work can afford two stages, and Mask R-CNN (Module 18) adds a per-object mask branch to exactly this design."
+      - text: "R-CNN with selective search"
+        explanation: "It works but runs the network on about 2,000 crops per image and was superseded by Faster R-CNN for both speed and accuracy."
+      - text: "No detector: an image classifier per image"
+        explanation: "A classifier gives one label per image; the lab needs a box for every cell."
+    correctIndex: 1
+  - id: faster-rcnn-explain
+    type: explain
+    conceptIds: [faster-rcnn]
+    prompt: "Explain Faster R-CNN's pipeline from image to final boxes, and what problem its region proposal network solved."
+    modelAnswer: "A backbone computes a feature map once. A region proposal network slides over it and, for 9 anchors at each position, predicts an objectness score and box offsets; NMS thins the boxes and a few hundred become proposals. RoI pooling cuts each proposal's region from the shared feature map and pools it to a fixed grid such as 7 × 7, so a second head of fully connected layers can classify it into K classes plus background and refine its box; per-class NMS gives the final detections. Training combines classification and localization losses for both stages. Before it, R-CNN and Fast R-CNN relied on selective search, a slow hand-made proposal method; the RPN made proposals learned, nearly free because they reuse the backbone's features, and the whole detector trainable as one network."
+    rubric:
+      - "Backbone feature map computed once and shared"
+      - "RPN predicts objectness and offsets for anchors, then NMS keeps a few hundred proposals"
+      - "RoI pooling turns each proposal into a fixed-size feature block for the second head"
+      - "Second head classifies (with background) and refines each box, then NMS"
+      - "RPN replaced slow hand-made proposals (selective search), making the detector faster and trainable as one network"
+
+  # ===========================================================================
+  # Lesson 4
+  # ===========================================================================
+  - id: yolo-mcq-1
+    type: mcq
+    conceptIds: [yolo]
+    quickCheck: true
+    prompt: "What does 'You Only Look Once' refer to?"
+    options:
+      - text: "One network pass over the whole image predicts all boxes and classes, with no separate proposal step"
+        explanation: "Correct. YOLO is one-stage: everything comes out of a single forward pass."
+      - text: "Each object is detected by exactly one anchor"
+        explanation: "The name is about the number of passes over the image, not about anchors; the original YOLO used no anchors at all."
+      - text: "The detector is trained on each image only once"
+        explanation: "The name describes inference, not training; YOLO trains for many epochs like any network."
+      - text: "It only looks at the center pixel of each object"
+        explanation: "Each grid cell sees a large region of the image through the network; the center only decides which cell is responsible."
+    correctIndex: 0
+  - id: yolo-mcq-2
+    type: mcq
+    conceptIds: [yolo]
+    prompt: "The original YOLO splits the image into a 7 × 7 grid; each cell predicts 2 boxes and one set of class probabilities. What kind of scene did this design struggle with?"
+    options:
+      - text: "A single large object filling the frame"
+        explanation: "One large object is easy: one cell holds its center and predicts it."
+      - text: "Many small objects close together, such as a flock of birds"
+        explanation: "Correct. With only 2 boxes and one class per cell, several small objects whose centers fall in the same cell can't all be predicted."
+      - text: "Images with no objects at all"
+        explanation: "Empty images just give low confidences everywhere; that was not a weakness."
+      - text: "Images in color rather than grayscale"
+        explanation: "YOLO takes ordinary color images as input; color is not the issue."
+    correctIndex: 1
+  - id: yolo-recall
+    type: recall_term
+    conceptIds: [yolo]
+    prompt: "Which family of real-time, one-stage detectors, started in 2016, is named after the idea of a single pass over the image?"
+    acceptedAnswers: ["You only look once"]
+  - id: yolo-scenario
+    type: scenario
+    conceptIds: [yolo]
+    prompt: "A sports broadcaster wants to box every player live on screen during matches, on a single GPU, at the full broadcast frame rate. Which detector family is the most common choice for this kind of job?"
+    options:
+      - text: "R-CNN, running a CNN on every proposed region"
+        explanation: "Running the network on thousands of crops per frame is far too slow for live video."
+      - text: "A two-stage detector with hundreds of proposals per frame"
+        explanation: "Possible, but the per-proposal second stage costs time on every frame; it is not the usual choice for live use."
+      - text: "Histogram equalization plus thresholding"
+        explanation: "These classical steps can't tell players from the crowd or the pitch markings."
+      - text: "A YOLO-family one-stage detector"
+        explanation: "Correct. Real-time detection on one GPU is exactly what the YOLO family is built and tuned for."
+    correctIndex: 3
+  - id: yolo-explain
+    type: explain
+    conceptIds: [yolo]
+    prompt: "Explain how the original YOLO detected objects, why it was fast, and one weakness that later versions addressed."
+    modelAnswer: "YOLO splits the image into a 7 × 7 grid; the cell containing an object's center is responsible for it. Each cell predicts 2 boxes, each with four coordinates and a confidence, plus one set of class probabilities, so the whole output is one array (7 × 7 × 30 for 20 classes) produced by a single network pass, then cleaned up with NMS. It is fast because there is no proposal stage and no per-region second pass, and seeing the whole image helps it avoid background mistakes. With only 2 boxes and one class per cell it struggled with small objects in groups and with precise boxes; later versions added anchor boxes, batch normalization and predictions at several scales, and many recent ones are anchor-free."
+    rubric:
+      - "Describes the grid, with the cell containing an object's center responsible for it"
+      - "Each cell predicts a few boxes with confidences plus class probabilities, all in one pass"
+      - "Fast because there is no proposal step or per-region second pass"
+      - "Names a weakness (small crowded objects, coarse boxes) and a later fix (anchors, multi-scale predictions)"
+
+  - id: ssd-detector-mcq-1
+    type: mcq
+    conceptIds: [ssd-detector]
+    quickCheck: true
+    prompt: "How does the SSD detector handle objects of very different sizes?"
+    options:
+      - text: "It runs the network on several resized copies of the image"
+        explanation: "That is an image pyramid, which is slow. SSD processes the image once."
+      - text: "It uses a second stage that crops each object at its own size"
+        explanation: "SSD is one-stage; there are no proposals or crops."
+      - text: "It predicts from several feature maps of decreasing size: large maps for small objects, small maps for large ones"
+        explanation: "Correct. Each of its six maps has its own predictor and default boxes."
+      - text: "It stores the image on a fast storage drive"
+        explanation: "That mixes up the detector with SSD the Solid State Drive (Module 26)."
+    correctIndex: 2
+  - id: ssd-detector-recall
+    type: recall_term
+    conceptIds: [ssd-detector]
+    prompt: "Which 2016 one-stage detector predicts from six feature maps of different sizes, with default boxes at every position?"
+    acceptedAnswers: ["Single Shot MultiBox Detector", "Single-shot detector"]
+
+  - id: feature-pyramid-network-mcq-1
+    type: mcq
+    conceptIds: [feature-pyramid-network]
+    quickCheck: true
+    prompt: "What problem does a Feature Pyramid Network solve?"
+    options:
+      - text: "Duplicate boxes on the same object"
+        explanation: "That is NMS's job. FPN changes the features the head sees, not the clean-up."
+      - text: "Early feature maps are sharp but understand little, deep ones understand a lot but are coarse; FPN gives every resolution level deep meaning"
+        explanation: "Correct. By passing deep features back down, small objects can be found on fine maps that now carry meaning."
+      - text: "Too many easy background boxes during training"
+        explanation: "That is the class imbalance focal loss addresses."
+      - text: "The need to convert between box formats"
+        explanation: "Box formats are just conventions for writing coordinates; FPN is about features at different scales."
+    correctIndex: 1
+  - id: feature-pyramid-network-mcq-2
+    type: mcq
+    conceptIds: [feature-pyramid-network]
+    prompt: "FPN and U-Net (a segmentation network in Module 18) both go down and then back up with side connections. How do they differ?"
+    options:
+      - text: "FPN uses no side connections; U-Net does"
+        explanation: "FPN's lateral connections are central to it; the difference is how the features are merged and where predictions are made."
+      - text: "They are the same network applied to different tasks"
+        explanation: "Their shapes are similar, but the merge operation and the outputs differ."
+      - text: "FPN concatenates features and predicts once; U-Net adds them and predicts at every level"
+        explanation: "This swaps the two. U-Net concatenates and predicts once at full resolution."
+      - text: "FPN adds the upsampled and lateral features (after a 1x1 conv) and predicts at every level; U-Net concatenates and makes one final prediction"
+        explanation: "Correct. Addition keeps every level at 256 channels so one head fits all, and predicting at each level handles each object size."
+    correctIndex: 3
+  - id: feature-pyramid-network-recall
+    type: recall_term
+    conceptIds: [feature-pyramid-network]
+    prompt: "What is the detector neck called that builds a top-down pathway with lateral connections, giving semantically strong feature maps at several resolutions?"
+    acceptedAnswers: ["feature pyramid networks", "FPN neck"]
+  - id: feature-pyramid-network-scenario
+    type: scenario
+    conceptIds: [feature-pyramid-network]
+    prompt: "Your detector predicts only from the backbone's last, stride-32 feature map. It finds buses well but misses distant pedestrians only 15 pixels tall. What is the most direct architectural fix?"
+    options:
+      - text: "Add a Feature Pyramid Network, so the head also predicts on high-resolution levels enriched with deep features"
+        explanation: "Correct. A 15-pixel pedestrian is under one cell of a stride-32 map; FPN's fine levels (stride 4 or 8) give it room and meaning."
+      - text: "Lower the NMS threshold"
+        explanation: "NMS removes duplicates; it can't create detections for objects the head never sees clearly."
+      - text: "Use a stronger localization loss"
+        explanation: "The objects are missed entirely, not boxed badly, so the box loss isn't the bottleneck."
+      - text: "Raise the confidence cutoff"
+        explanation: "That removes even more detections, making recall on small pedestrians worse."
+    correctIndex: 0
+  - id: feature-pyramid-network-explain
+    type: explain
+    conceptIds: [feature-pyramid-network]
+    prompt: "Explain how a Feature Pyramid Network is built, why it helps with objects of different sizes, and how it differs from U-Net."
+    modelAnswer: "A CNN backbone produces maps that shrink as they go deeper: early maps are sharp but understand little, deep ones understand much but are coarse. FPN adds a top-down path: starting from the deepest map, it upsamples by 2 and adds the result element-wise to the next earlier backbone map, after a 1x1 convolution gives that map the same channel count (256); a 3x3 convolution smooths each merged map. Every level ends up both high-resolution and meaningful, and the same detection head runs on every level, with small objects handled on fine levels and large ones on coarse levels. U-Net has a similar down-and-up shape but concatenates its side features and makes one full-resolution prediction, while FPN adds them and predicts at every level."
+    rubric:
+      - "Explains the trade-off: early maps are fine but shallow, deep maps are meaningful but coarse"
+      - "Describes the top-down path: upsample 2x and add to a 1x1-conv lateral of the backbone map"
+      - "Says the head predicts at every level, small objects on fine levels and large on coarse"
+      - "Contrasts with U-Net: addition vs concatenation, and predictions at every level vs one final output"
+
+  - id: focal-loss-mcq-1
+    type: mcq
+    conceptIds: [focal-loss]
+    quickCheck: true
+    prompt: "What does focal loss do differently from plain cross-entropy?"
+    options:
+      - text: "It throws away all background examples"
+        explanation: "No example is discarded; easy ones are only turned down. Discarding is closer to SSD's hard negative mining."
+      - text: "It measures how far boxes are from the ground truth"
+        explanation: "That is the localization loss. Focal loss is a classification loss."
+      - text: "It gives more weight to examples the model already gets right"
+        explanation: "It is the opposite: confidently correct examples get almost no weight."
+      - text: "It shrinks the loss of examples the model already gets right confidently, so the hard ones dominate training"
+        explanation: "Correct. Thousands of easy background boxes no longer drown out the few objects."
+    correctIndex: 3
+  - id: focal-loss-mcq-2
+    type: mcq
+    conceptIds: [focal-loss]
+    prompt: "A box the model already classifies correctly with p_t = 0.9 has cross-entropy −ln 0.9 ≈ 0.105. What is its focal loss with γ = 2 (ignoring α)?"
+    options:
+      - text: "About 0.00105, a hundred times smaller"
+        explanation: "Correct. The factor (1 − 0.9)² = 0.01 scales 0.105 down to about 0.00105."
+      - text: "About 0.0105, ten times smaller"
+        explanation: "That uses (1 − p_t) without squaring; with γ = 2 the factor is 0.1² = 0.01."
+      - text: "About 0.085"
+        explanation: "That multiplies by p_t² = 0.81 instead of (1 − p_t)² = 0.01."
+      - text: "About 0.21, twice as large"
+        explanation: "γ is an exponent on the factor (1 − p_t), not a multiplier on the loss."
+    correctIndex: 0
+  - id: focal-loss-recall
+    type: recall_term
+    conceptIds: [focal-loss]
+    prompt: "Which loss adds a (1 − p_t)^γ factor to cross-entropy so that easy, well-classified examples barely count?"
+    acceptedAnswers: ["focal"]
+  - id: focal-loss-scenario
+    type: scenario
+    conceptIds: [focal-loss]
+    prompt: "You train a one-stage detector with plain cross-entropy. The loss falls fast, but the model predicts 'background' almost everywhere and recall on real objects stays poor. Most of the loss comes from about 100,000 background anchors per image. What change targets this?"
+    options:
+      - text: "Lower the learning rate"
+        explanation: "A smaller step size doesn't change which examples dominate the loss; the background would still swamp it."
+      - text: "Lower the NMS threshold"
+        explanation: "NMS runs after prediction and only removes boxes; it can't make the classifier learn the objects."
+      - text: "Switch the classification loss to focal loss, which turns down the easy background anchors"
+        explanation: "Correct. With γ = 2, easy background boxes contribute almost nothing, so the rare objects drive training."
+      - text: "Switch the box loss from smooth L1 to squared error"
+        explanation: "The problem is in classification (background swamping objects), not in how box errors are measured."
+    correctIndex: 2
+  - id: focal-loss-explain
+    type: explain
+    conceptIds: [focal-loss]
+    prompt: "Explain why one-stage detectors needed focal loss, what its formula does, and how it differs from simply weighting the rare class more."
+    modelAnswer: "A one-stage detector classifies on the order of 100,000 anchors per image, almost all easy background. Each easy box has a small cross-entropy, but their sum dominates the loss and gradient, so the few objects barely count. Focal loss is −α_t (1 − p_t)^γ ln p_t, where p_t is the probability of the true answer: when the model is confidently right, p_t is near 1 and the factor (1 − p_t)^γ is near 0, so easy examples almost vanish; hard examples keep nearly their full loss. With γ = 0 it is ordinary cross-entropy; the paper used γ = 2 and α = 0.25. Class weighting (α) only rebalances objects against background as whole classes; it cannot tell easy background from hard background, which is what γ adds. Unlike hard negative mining, nothing is thrown away."
+    rubric:
+      - "Explains the imbalance: huge numbers of easy background anchors swamp the loss of the few objects"
+      - "Gives the modulating factor (1 − p_t)^γ applied to −ln p_t, with p_t the probability of the true answer"
+      - "Shows easy examples (p_t near 1) are scaled to nearly zero while hard ones are barely changed; γ = 0 is cross-entropy"
+      - "Contrasts with class weighting: α weights whole classes, γ weights by difficulty (and nothing is discarded)"
+
+  - id: retinanet-mcq-1
+    type: mcq
+    conceptIds: [retinanet]
+    quickCheck: true
+    prompt: "Which combination makes up RetinaNet?"
+    options:
+      - text: "A region proposal network plus RoI pooling and a second classification head"
+        explanation: "That is Faster R-CNN, a two-stage design. RetinaNet has no proposal stage."
+      - text: "A ResNet backbone with a Feature Pyramid Network, shared class and box heads on every level, anchors, and focal loss"
+        explanation: "Correct. It is a one-stage detector whose main novelty was focal loss."
+      - text: "A 7 × 7 grid with 2 boxes per cell and no anchors"
+        explanation: "That is the original YOLO."
+      - text: "Six feature maps with default boxes and hard negative mining"
+        explanation: "That is SSD. RetinaNet replaced hard negative mining with focal loss."
+    correctIndex: 1
+  - id: retinanet-recall
+    type: recall_term
+    conceptIds: [retinanet]
+    prompt: "Which 2017 one-stage detector, built on a ResNet with a feature pyramid, introduced focal loss?"
+    acceptedAnswers: ["Retina Net"]
+
+  - id: anchor-free-detectors-mcq-1
+    type: mcq
+    conceptIds: [anchor-free-detectors]
+    quickCheck: true
+    prompt: "How does an anchor-free detector such as FCOS predict a box?"
+    options:
+      - text: "Each feature-map position inside an object predicts its distances to the box's left, top, right and bottom sides"
+        explanation: "Correct. Four distances from a point give the box directly, with no template boxes."
+      - text: "It shifts and stretches template boxes of several shapes"
+        explanation: "That is the anchor-based approach the anchor-free family removes."
+      - text: "It first proposes regions, then classifies each"
+        explanation: "That is the two-stage design, a separate choice from whether anchors are used."
+      - text: "It skips boxes and labels every pixel instead"
+        explanation: "That is segmentation (Module 18); anchor-free detectors still output boxes."
+    correctIndex: 0
+  - id: anchor-free-detectors-recall
+    type: recall_term
+    conceptIds: [anchor-free-detectors]
+    prompt: "What family of detectors, including CenterNet and FCOS, predicts boxes directly from points without predefined template boxes?"
+    acceptedAnswers: ["anchor-free detector", "anchor free detectors", "anchor-free"]

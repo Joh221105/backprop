@@ -1,0 +1,1961 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 20: Video and vision-language (Part 4: Computer vision, last module).
+# Video as a stream of frames (frame rate, bit rate, encoding, codecs), smooth
+# playback (tearing, stutter, frame caps), and models that link images with
+# language: CLIP, zero-shot classification, captioning, VQA, VLMs and VLAs.
+#
+# Part 4 cannot build on Part 6, so GPUs and video engines are explained in plain
+# words where used and linked only through `related`. LLMs (Module 21) likewise.
+
+moduleId: cv-video
+
+lessons:
+  - id: cv-video-1
+    moduleId: cv-video
+    title: "Video as a stream of frames"
+    order: 1
+    conceptIds: [frame-rate, bit-rate, video-encoding-decoding, codec]
+  - id: cv-video-2
+    moduleId: cv-video
+    title: "Smooth playback: tearing, stutter and frame caps"
+    order: 2
+    conceptIds: [screen-tearing, frame-stuttering, frame-cap]
+  - id: cv-video-3
+    moduleId: cv-video
+    title: "Linking images and text: CLIP"
+    order: 3
+    conceptIds: [multimodal-model, clip, zero-shot-classification]
+  - id: cv-video-4
+    moduleId: cv-video
+    title: "Models that see, talk and act"
+    order: 4
+    conceptIds: [image-captioning, visual-question-answering, vision-language-model, vision-language-action-model]
+
+concepts:
+  # -------------------------------------------------------------------------
+  # Lesson 1: Video as a stream of frames
+  # -------------------------------------------------------------------------
+  - id: frame-rate
+    term: "Frame rate (FPS)"
+    aliases: ["frames per second", "FPS"]
+    lessonId: cv-video-1
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [image-as-array, resolution, sequence-data]
+    related: [bit-rate, screen-tearing, frame-stuttering, frame-cap, optical-flow, time-series]
+    compareWith: [bit-rate]
+    bridges:
+      - conceptId: image-as-array
+        relation: extends
+        sentence: "A video is a stack of image arrays, one per frame, so it gains a fourth axis: time. Ten seconds at 30 FPS is 300 image arrays in a row."
+      - conceptId: sequence-data
+        relation: special-case-of
+        sentence: "Video is sequence data (Module 11): an ordered list of frames where the order carries the motion."
+    definition: "How many separate still images (frames) a camera captures, a video stores, or a screen shows each second, measured in frames per second (FPS). Shown fast enough, the still frames look like smooth motion."
+    analogy: "A flipbook. Each page is a still drawing, and flipping quickly makes the drawing move. More pages per second of flipping gives smoother motion, but you need more pages to cover the same scene."
+    analogyLimit: "A flipbook's speed depends on your thumb and wobbles. Digital video aims to show frames at exact, evenly spaced moments. And a screen has its own fixed redraw speed, separate from how fast frames arrive (the refresh rate, below)."
+    simpleExplanation: null
+    deepExplanation: |
+      A video is not continuous motion. It is a sequence of still images, called **frames**, shown
+      one after another. If they change fast enough, the eye blends them into movement. The **frame
+      rate** counts frames per second (FPS).
+
+      Common rates: **24 FPS** for cinema, **25 or 30 FPS** for TV and most online video, **60 FPS**
+      for sports and many games, and 120 or more on fast gaming screens. Higher rates make fast
+      motion look smoother and sharper, but every extra frame is more data to store and process.
+
+      The gap between frames is the **frame time**: 1000 ms divided by the FPS. At 60 FPS each frame
+      lasts about 16.7 ms.
+
+      The number shows up in three places:
+
+      1. **Capture:** how many frames a camera records each second.
+      2. **Storage:** how many frames per second a video file holds.
+      3. **Rendering:** how many frames a game draws per second. This one varies from moment to
+         moment, because some scenes take longer to draw.
+
+      A screen has a separate number, its **refresh rate**: how many times per second it redraws
+      the picture, measured in hertz (Hz, "times per second"), such as 60 Hz or 144 Hz. Frame rate is
+      how often a *new* image arrives; refresh rate is how often the screen *redraws*. When the two
+      fall out of step, you get the problems in lesson 2.
+
+      Why it matters for ML: a video loads as a 4-axis array of shape (frames, height, width,
+      channels). Long videos are huge, so models usually look at a sample of frames, such as one
+      frame in every ten.
+    example: |
+      Frame times: 24 FPS → 1000 / 24 ≈ 41.7 ms; 30 FPS → 33.3 ms; 60 FPS → 16.7 ms; 120 FPS → 8.3 ms.
+
+      Ten seconds of 30 FPS video, resized to 224 × 224 color frames, is 10 × 30 = 300 frames: an
+      array of shape (300, 224, 224, 3), holding 300 × 224 × 224 × 3 = 45,158,400 numbers. Keeping
+      only every 10th frame leaves 30 frames and cuts that tenfold.
+    confusions: |
+      **Frame rate vs refresh rate:** frame rate is how often new images arrive; refresh rate is how
+      often the screen redraws, whether or not a new image is ready. A 60 Hz screen can only show
+      60 different images per second, however many the game draws. **Frame rate vs bit rate:** frame
+      rate counts images per second; bit rate (next concept) counts data per second. **Average vs
+      steady:** a high average FPS can still look jerky if frames arrive unevenly (frame stuttering,
+      lesson 2).
+    visual:
+      kind: diagram
+      spec: "A timeline of one second split into evenly spaced ticks, drawn three times: 24, 30 and 60 ticks, each tick holding a small thumbnail of a ball moving across the frame. Below, a 4-axis block labelled (frames, height, width, channels) shows frames stacked along a time axis."
+    # From source-notes/tech_and_ml_notes.md. Incomplete rather than wrong (cameras capture
+    # rather than display; refresh rate is separate), so expanded above without a correction.
+    notesOriginal: |
+      Frame rate (FPS): speed at which your computer or camera displays consecutive images (frames) to create illusion of motion, videos are just slideshow of images
+    notesCorrection: null
+
+  - id: bit-rate
+    term: "Bit rate"
+    aliases: []
+    lessonId: cv-video-1
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [frame-rate, bit-depth, resolution, image-compression]
+    related: [codec, video-encoding-decoding, bandwidth, bits-vs-bytes-units, throughput]
+    compareWith: [frame-rate]
+    bridges:
+      - conceptId: bit-depth
+        relation: extends
+        sentence: "The raw bit rate of video is bit depth multiplied out: bits per value × values per pixel × pixels per frame × frames per second."
+      - conceptId: frame-rate
+        relation: contrasts
+        sentence: "Frame rate says how many images arrive each second; bit rate says how many bits all of them may use together."
+      - conceptId: image-compression
+        relation: extends
+        sentence: "Compression (Module 13) is what brings video from gigabits per second down to a few megabits per second."
+    definition: "How many bits of data a video (or audio) stream uses per second, usually given in megabits per second (Mbps). For compressed video, it caps how much detail each second of footage can keep."
+    analogy: "A shipping allowance: each second of video gets a fixed number of boxes to pack its frames into. A still, simple scene fits easily. A fast scene full of confetti doesn't, so at a low allowance the packer must leave detail behind, and you see blocky smears."
+    analogyLimit: "Real encoders can borrow between seconds: with variable bit rate, calm seconds use fewer bits and busy ones more, as long as the average fits. And how much quality a given bit rate buys depends on the compression method (the codec, later in this lesson)."
+    simpleExplanation: null
+    deepExplanation: |
+      **Units.** A bit is a single 0 or 1 (Module 9). Bit rates use a lowercase **b** for bits:
+      kbps (thousands of bits per second), Mbps (millions) and Gbps (billions). File sizes usually
+      use an uppercase **B** for bytes, and 1 byte = 8 bits. Mixing the two is a classic factor-of-8
+      mistake.
+
+      **Raw bit rate.** Uncompressed video is enormous. Multiply:
+      width × height × channels × bits per value × frames per second. For 1080p (1920 × 1080) 8-bit
+      color at 30 FPS, that is about 1.5 Gbps.
+
+      **Compressed bit rate.** Encoding (next concept) shrinks this by a factor of hundreds. Streamed
+      1080p video is typically on the order of a few Mbps. The bit rate needed for good quality depends on:
+
+      - **Resolution and frame rate:** more pixels per second need more bits.
+      - **Content:** a static talking head compresses far better than fast sports or falling snow.
+      - **The codec:** newer compression methods get more quality per bit.
+
+      **Constant vs variable.** A constant bit rate (CBR) spends the same bits every second, which is
+      predictable for live streaming. A variable bit rate (VBR) spends more on hard scenes and less on
+      easy ones, giving better quality for the same file size.
+
+      **Too low a bit rate** shows up as blocky squares, smeared detail and color banding, worst
+      during fast motion. Two handy rules: file size = bit rate × duration, and a network connection
+      must sustain more than the bit rate to stream without pausing.
+    example: |
+      Raw 1080p, 8-bit RGB, 30 FPS: 1920 × 1080 × 3 × 8 × 30 = 1,492,992,000 bits per second, about
+      **1.49 Gbps**.
+
+      Suppose the streamed version uses 5 Mbps (an illustrative value). That is about
+      1,492,992,000 / 5,000,000 ≈ **300 times smaller**. One minute of it takes
+      5 Mbps × 60 s = 300 megabits = 300 / 8 = **37.5 MB**.
+    confusions: |
+      **Mb vs MB:** megabits vs megabytes, a factor of 8; a 100 Mbps connection moves at most 12.5 MB
+      per second. **Bit rate vs resolution:** a 4K video at a starved bit rate can look worse than
+      1080p at a generous one, because the encoder had to throw detail away. **Only resolution sets
+      the pixel count:** aspect ratio (Module 13) is just the shape. **Bit rate vs frame rate:** data
+      per second vs images per second.
+    visual:
+      kind: interactive
+      spec: "Sliders for resolution, frame rate and bit depth compute the raw bit rate live; a second slider for compressed bit rate shows the compression factor and a sample frame of a fast scene that grows blockier as the bit rate drops."
+    # From source-notes/tech_and_ml_notes.md. Broadly right ("resolution/aspect ratio" is loose:
+    # only resolution sets pixel count), so expanded in the confusions without a correction.
+    notesOriginal: |
+      Bit rate: amount of data processed per second to stream or playback a video or game (measured in Mbps or Kbps)
+      - FPS is in charge of how many frames are being show
+      - Resolution/aspect ratio determines how many pixels will be on screen
+      - Bit rate determines how much detail and data those pixels are allowed to carry
+    notesCorrection: null
+
+  - id: video-encoding-decoding
+    term: "Video encoding and decoding"
+    aliases: ["video encoding", "video decoding"]
+    lessonId: cv-video-1
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [image-compression, lossy-vs-lossless, bit-rate, frame-rate]
+    related: [codec, video-engines, gpu, graphics-card, memory-bandwidth, system-bottleneck]
+    compareWith: [codec]
+    bridges:
+      - conceptId: image-compression
+        relation: extends
+        sentence: "Video encoding is image compression (Module 13) applied to a stream of frames, with one extra trick: reusing what neighbouring frames share."
+      - conceptId: lossy-vs-lossless
+        relation: extends
+        sentence: "Almost all everyday video encoding is lossy, for the same reason JPEG is: the savings are huge and the losses are hard to see."
+    definition: "Encoding compresses raw video frames into a much smaller stream of data; decoding turns that stream back into frames that can be shown or fed to a model. Converting an already-encoded video to another format or bit rate (decode, then re-encode) is called transcoding."
+    analogy: "Flat-pack furniture. The factory (encoder) takes a built cabinet apart and packs it into a thin box that is cheap to store and ship. At home (decoder) you rebuild it from the instructions. Nobody can use the cabinet until it has been rebuilt."
+    analogyLimit: "Flat-pack rebuilds the exact cabinet. Lossy video encoding rebuilds an approximation, with some detail gone for good. And video has to be rebuilt fast: a player must decode 30 or more frames every second to keep up."
+    simpleExplanation: null
+    deepExplanation: |
+      1. **Start with raw frames.** A camera or a game produces full pixel arrays, about 1.5 Gbps for
+         1080p at 30 FPS (previous concept). That is far too much to store or send.
+      2. **Encode.** An encoder compresses the frames into a compact **bitstream**, following the rules
+         of a specific compression method called a **codec** (next concept). You choose a target bit
+         rate or quality. Encoding can be slow: spending more time searching for good ways to compress
+         gives a smaller file at the same quality.
+      3. **Package.** The video bitstream, the audio and the timing information are stored together
+         in a **container** file, such as MP4, MKV or WebM.
+      4. **Decode.** A decoder reverses step 2 and rebuilds pixel arrays. For playback it must run in
+         real time, every frame on schedule.
+      5. **Transcode (optional).** To change the codec, resolution or bit rate, decode and re-encode.
+         With lossy codecs, each round loses a little more quality.
+
+      **Dedicated hardware.** Many graphics cards (GPUs, the chips that also run neural networks fast;
+      Module 26) and phone chips include a small separate circuit just for encoding and decoding
+      video. Playing 4K video or recording your screen then barely touches the main compute cores.
+      Barely, not zero: the video circuit still shares the card's memory and its memory traffic.
+
+      **Why it matters for ML.** Training on video means decoding every frame you use, and decoding
+      can become the slow step that leaves the GPU waiting. Models only ever see decoded frames,
+      including any compression artifacts. Live systems, such as a camera watching a factory line,
+      must decode the stream before any model can look at it.
+    example: |
+      A security camera records 1080p at 30 FPS. Raw, that is about 1.49 Gbps, or roughly
+      1,492,992,000 × 3600 / 8 ≈ 672 GB per hour. Encoded at an illustrative 4 Mbps, an hour takes
+      4,000,000 × 3600 / 8 = 1.8 GB. To run a person detector on the footage later, the system must
+      decode those frames back into 1920 × 1080 × 3 arrays, each 6,220,800 bytes in memory.
+    confusions: |
+      **Encoding is not "changing the format":** it is compressing raw frames; converting one encoded
+      video into another is transcoding. **Codec vs container:** H.264 is a codec (how the pictures are
+      compressed); MP4 is a container (the file that holds the compressed video, audio and timing). An
+      MP4 file can hold different codecs. **Small file, big memory:** a small encoded file still
+      decodes to full-size frames.
+    visual:
+      kind: diagram
+      spec: "A left-to-right pipeline: camera → raw frames (labelled ~1.5 Gbps) → encoder → bitstream (a few Mbps) → MP4 container box holding video, audio and timing tracks → decoder → frames → two exits: screen, and model. A side branch shows transcoding as decoder → encoder."
+    # From source-notes/tech_and_ml_notes.md. Loose rather than wrong: "converting between
+    # formats" is really transcoding, and dedicated hardware makes the impact small, not zero.
+    # Both are expanded above without a correction.
+    notesOriginal: |
+      Video Encoding/Decoding: converting videos between formats
+      - Encode huge raw frames into manageable file
+      - Decode to turn it into displayable frames
+      - Modern GPU have a dedicated hardware for this, so video encoding or playing 4K video doesnt affect compute performance
+    notesCorrection: null
+
+  - id: codec
+    term: "Codec"
+    aliases: ["video codec", "coder-decoder"]
+    lessonId: cv-video-1
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [video-encoding-decoding, lossy-vs-lossless, frame-rate, bit-rate]
+    related: [optical-flow, video-engines, image-compression]
+    compareWith: [video-encoding-decoding]
+    bridges:
+      - conceptId: lossy-vs-lossless
+        relation: extends
+        sentence: "Inside a single frame, a video codec works much like JPEG (Module 13): it cuts the picture into blocks and coarsely rounds away fine detail."
+      - conceptId: video-encoding-decoding
+        relation: contrasts
+        sentence: "Encoding and decoding are the actions; the codec is the specific method and format that says how they are done."
+    definition: "A specific method, and agreed format, for compressing and decompressing video, such as H.264, H.265 (HEVC) or AV1. Its key trick is to store occasional complete keyframes and describe most other frames only by how they differ from nearby ones."
+    analogy: "A diary of a stage play kept by a lazy set designer. Page 1 is a full sketch of the stage. Later pages hold only notes like 'chair moved left, lamp now on'. To picture page 40, start from the last full sketch and apply every note since. Every so often a fresh full sketch appears, so a reader who opens the diary in the middle never has to go back to page 1."
+    analogyLimit: "The designer's notes are exact. A lossy codec's notes are approximations, so small errors can build up until the next keyframe resets them. And the codec does not know what a chair is: it finds 'what moved' by searching for matching blocks of pixels."
+    simpleExplanation: |
+      Neighbouring frames of a video are nearly identical: the background stays put and only a few
+      things move. A codec takes advantage of that. Every so often it stores a complete picture,
+      called a keyframe. For the frames in between it stores only what moved and how the picture
+      changed, which takes far less space. To show a frame, the player starts from the last keyframe
+      and applies the changes since.
+    deepExplanation: |
+      Video has two kinds of repetition, and a codec attacks both.
+
+      **Within a frame (spatial).** As in JPEG, the frame is cut into blocks, each block is
+      converted into a form where fine detail can be rounded away coarsely (**quantization**), and the
+      result is packed tightly. This alone is a still-image compressor.
+
+      **Across frames (temporal).** This is where the big savings are. Frames come in three types:
+
+      - **I-frame (intra-coded, a keyframe):** compressed on its own, like a still image. Biggest.
+      - **P-frame (predicted):** built from an earlier frame. For each block the encoder stores a
+        **motion vector**, a small arrow $(\Delta x, \Delta y)$ meaning "copy the block from this far
+        away in the reference frame", plus a **residual**: the leftover difference between that
+        prediction and the real block, compressed lossily. A still background needs almost nothing.
+      - **B-frame (bidirectional):** predicted from both an earlier and a later frame. Smallest, but
+        the encoder must store frames out of display order so the later one is available first.
+
+      The run from one keyframe to the next is a **group of pictures (GOP)**; the keyframe interval is
+      often a second or two. Shorter GOPs make files bigger but allow faster **seeking** (you can only
+      start decoding at a keyframe) and faster recovery from data lost in transmission, whose errors
+      otherwise carry forward until the next keyframe.
+
+      **The codec family tree.** H.264, also called AVC (2003), is supported almost everywhere.
+      H.265, also called HEVC (2013), compresses better but needs more computation and has
+      messier patent licensing. VP9 (Google) and **AV1** (2018, from the Alliance for Open Media, royalty-free)
+      are open alternatives. Each newer codec gets more quality per bit and costs more computation,
+      especially to encode.
+
+      **Standard vs encoder.** A codec standard fixes the bitstream format and exactly how to decode
+      it. It does not fix how to encode: encoders compete on how well they choose blocks and motion
+      vectors, so two H.264 encoders at the same bit rate can give different quality.
+    example: |
+      Made-up sizes for a 10-second 1080p video at 30 FPS = 300 frames, with a keyframe every 2
+      seconds (every 60 frames):
+
+      - Keyframes: 300 / 60 = 5, at about 150 KB each → 750 KB.
+      - Predicted frames: 295, at about 15 KB each → 4,425 KB.
+      - Total ≈ **5,175 KB**. Storing all 300 as keyframes would take 300 × 150 = 45,000 KB, about
+        **8.7 times more**.
+
+      Seeking to 7.5 s means frame 7.5 × 30 = 225. The last keyframe before it is at 6 s (frame 180),
+      so the player decodes frames 180 to 225, that is **46 frames**, to show one. A training data
+      loader that grabs random frames pays this cost every time.
+    confusions: |
+      **Codec vs container:** MP4, MKV and WebM are containers, not codecs. **Codec vs encoder
+      software:** x264 is one encoder program that produces H.264; the codec is the format.
+      **Motion vectors vs optical flow:** a codec's motion vectors are chosen to save bits, block by
+      block, and need not match the true motion; optical flow (Module 18) tries to estimate the real
+      motion of every pixel. **Keyframe vs I-frame:** in everyday use the same thing.
+    visual:
+      kind: diagram
+      spec: "A strip of frames labelled I B B P B B P ... I, with I-frames drawn tall and P/B frames short to show their relative sizes. Arrows show P-frames referencing the previous I or P frame and B-frames referencing both neighbours. Inset: one 16 × 16 block in a P-frame with a motion-vector arrow pointing to its matching block in the reference frame, plus a faint residual patch."
+    notesOriginal: null
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 2: Smooth playback: tearing, stutter and frame caps
+  # -------------------------------------------------------------------------
+  - id: screen-tearing
+    term: "Screen tearing"
+    aliases: []
+    lessonId: cv-video-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [frame-rate]
+    related: [frame-cap, frame-stuttering, gpu, graphics-card]
+    compareWith: [frame-stuttering, frame-cap]
+    bridges:
+      - conceptId: frame-rate
+        relation: extends
+        sentence: "Tearing comes from the two rates on the frame-rate page falling out of step: when new frames arrive (frame rate) and when the screen redraws (refresh rate)."
+    definition: "A visible horizontal break across the screen where the part above shows one frame and the part below shows the next. It happens when a new frame is swapped in while the monitor is partway through drawing the old one."
+    analogy: "A clerk copies a price list onto a big board, line by line from the top. Halfway down, a coworker swaps the list for the updated version. The clerk keeps copying, so the top of the board shows old prices and the bottom shows new ones, with a jump where they meet."
+    analogyLimit: "The monitor's 'clerk' copies the whole picture dozens of times a second on a strict schedule, so the jump appears as a sharp horizontal line that moves around from one redraw to the next."
+    simpleExplanation: null
+    deepExplanation: |
+      A monitor does not show a new picture all at once. On every refresh it draws the image row by
+      row, top to bottom. A 60 Hz monitor does a full pass about every 16.7 ms.
+
+      Meanwhile the graphics card (the chip that draws a game's images; Module 26) draws the next
+      frame in a separate patch of memory, then **swaps** it in as the image the monitor reads from.
+      If the swap lands while the monitor is midway through a pass, the rows already drawn come from
+      the old frame and the rest from the new one. Where they meet, anything moving sideways appears
+      sliced and shifted: a **tear**.
+
+      This can happen at **any frame rate** if the swaps are not timed to the monitor. Above the
+      refresh rate there may be several tears per refresh; below it, tears still appear wherever a
+      swap lands.
+
+      **Fixes:**
+
+      - **Vsync (vertical sync):** the graphics card waits for the short gap between passes before
+        swapping. No tearing, but it adds delay between your input and the screen, and a frame that
+        misses its slot waits a whole extra refresh, which causes stutter (next concept).
+      - **Adaptive sync** (variable refresh rate; brand names G-Sync and FreeSync): the monitor waits
+        for the graphics card instead, starting a refresh as soon as a frame is ready, within the
+        range of rates it supports.
+
+      Video players time frames to the display, so tearing is mostly a problem of games and other
+      live rendering.
+    example: |
+      A 60 Hz monitor takes about 16.7 ms per top-to-bottom pass. The graphics card swaps in a new
+      frame 8 ms into a pass. Ignoring the short gap between passes, the tear sits about
+      1080 × 8 / 16.7 ≈ 517 rows down a 1080-row screen: roughly the upper half shows the old frame
+      and the lower half the new one. A car driving sideways looks cut in two, the halves offset.
+    confusions: |
+      **Tearing vs stuttering:** tearing is a spatial glitch inside one refresh (two frames on screen
+      at once, split by a line); stuttering is a timing glitch across refreshes (frames shown for
+      uneven lengths of time). **Not only above the refresh rate:** unsynchronized swaps tear at any
+      frame rate. **A frame cap alone does not fix it;** synchronization does.
+    visual:
+      kind: diagram
+      spec: "A monitor drawing rows top to bottom with a scan line marker. Above the scan line, frame N shows a car at one position; below it, frame N+1 shows the car shifted right, so the car is visibly sliced at the line. A timeline beneath marks the refresh passes and an arrow where the swap happened mid-pass; a second timeline shows vsync moving the swap into the gap between passes."
+    # From source-notes/tech_and_ml_notes.md (a sub-bullet of the "Frame cap" entry).
+    # Incomplete rather than wrong: FPS above the refresh rate (without sync) does cause tearing;
+    # the note just names one case. "Any frame rate" is taught above and in the confusions, and
+    # the misleading "a cap prevents tearing" claim is corrected on frame-cap.
+    notesOriginal: |
+      - Screen tearing: if graphics card's FPS is greater than monitor's FPS, two frames will be displayed at the same time which a line in screen
+    notesCorrection: null
+
+  - id: frame-stuttering
+    term: "Frame stuttering"
+    aliases: []
+    lessonId: cv-video-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [frame-rate, screen-tearing]
+    related: [frame-cap, screen-tearing]
+    compareWith: [screen-tearing]
+    bridges:
+      - conceptId: frame-rate
+        relation: extends
+        sentence: "Stuttering is about the spacing of frames, not their number: frame rate is an average, and an average can hide uneven gaps."
+    definition: "Motion that looks jerky because frames arrive at uneven intervals, so some stay on screen much longer than others. A game or video can stutter even when its average frame rate looks high."
+    analogy: "A drummer keeping time. 120 beats in a minute sounds smooth when the beats are evenly spaced. If the drummer rushes some beats and pauses on others, it sounds wrong, even though the minute still holds 120 beats."
+    analogyLimit: "A drummer's timing is heard; frame timing is seen. The eye is especially sensitive during smooth movement such as a camera pan, where a single gap of a few dozen milliseconds is noticeable."
+    simpleExplanation: null
+    deepExplanation: |
+      What matters for smoothness is the **frame time** of each frame, not just the average frame
+      rate. Even spacing is called good **frame pacing**. If most frames take 10 ms but one takes
+      60 ms, the motion freezes for an instant and then jumps ahead.
+
+      Because averages hide this, people measure it with **frame-time graphs** (a spike is a stutter)
+      or with "1% low" frame rates: the frame rate of the slowest 1% of frames.
+
+      Common causes:
+
+      - **Work that suddenly takes longer:** loading new data mid-game, or preparing new drawing
+        programs the first time an effect appears.
+      - **One part waiting for another:** a slow main processor holding up the graphics card.
+      - **Vsync missing a slot:** a frame that is not ready in time is held for a whole extra refresh,
+        so a 60 Hz screen suddenly shows one image for 33 ms.
+      - **Mismatched rates:** 24 FPS film on a 60 Hz screen cannot divide evenly (60 / 24 = 2.5), so
+        frames alternate between 3 refreshes (50 ms) and 2 refreshes (33 ms). This uneven rhythm in
+        video is called **judder**.
+
+      Fixes include capping the frame rate at a level the system can hold steadily (next concept),
+      adaptive sync, and loading data ahead of time.
+    example: |
+      Game A shows 10 frames: nine take 10 ms and one takes 60 ms. Total time 9 × 10 + 60 = 150 ms,
+      so the average is 10 / 0.150 ≈ **66.7 FPS**. But during that 60 ms frame the picture froze for as
+      long as a 1000 / 60 ≈ 16.7 FPS game would.
+
+      Game B shows 10 frames of 15 ms each: also 150 ms, also 66.7 FPS on average, and perfectly smooth.
+      Same average, very different feel.
+    confusions: |
+      **Stuttering vs tearing:** stuttering is uneven timing between frames; tearing is two frames
+      mixed inside one refresh. **Stuttering vs low frame rate:** a steady 30 FPS looks less smooth
+      than 60 but not jerky; stutter is the unevenness. **Average FPS does not reveal stutter.**
+    visual:
+      kind: diagram
+      spec: "Two frame-time bar charts with the same average: one with even 15 ms bars (smooth), one with nine 10 ms bars and one tall 60 ms spike (stutter). Below, a ball moving across the screen drawn at each frame's time, evenly spaced in the first and with a visible jump in the second."
+    # From source-notes/tech_and_ml_notes.md (a sub-bullet of the "Frame cap" entry).
+    # Vague rather than wrong ("frames swings wildly" = frame times vary wildly); expanded above.
+    notesOriginal: |
+      - Frame stuttering: frames swings wildly
+    notesCorrection: null
+
+  - id: frame-cap
+    term: "Frame cap"
+    aliases: ["frame rate limit", "FPS cap", "frame limiter"]
+    lessonId: cv-video-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [frame-rate, screen-tearing, frame-stuttering]
+    related: [gpu, graphics-card]
+    compareWith: [screen-tearing]
+    bridges:
+      - conceptId: frame-stuttering
+        relation: fixes-flaw-in
+        sentence: "Capping below the rate the system can steadily reach makes every frame take about the same time, which reduces stutter."
+      - conceptId: screen-tearing
+        relation: contrasts
+        sentence: "A cap only limits how many frames are drawn; tearing is about when they are swapped in, so a cap alone does not stop it."
+    definition: "A setting that limits the highest frame rate a game or app will draw, for example to 60 FPS. It saves power and heat and can make frame pacing more even, but by itself it does not prevent screen tearing."
+    analogy: "A speed limiter on a delivery van. It stops the driver going faster than a set speed, which saves fuel and makes arrival times more predictable. But it does nothing to make deliveries arrive at the moment the customer opens the door."
+    analogyLimit: "A frame cap does not slow the drawing itself: the graphics card draws each frame as fast as ever, then waits before starting the next. And frames can still take uneven times below the cap if the system cannot keep up."
+    simpleExplanation: null
+    deepExplanation: |
+      Without a cap, a graphics card draws frames as fast as it can. On a 60 Hz monitor, a game
+      running at 300 FPS draws five frames for every refresh, and most of them are never fully seen.
+      That is wasted work: more power, more heat, more fan noise.
+
+      A **frame cap** makes the game wait after each frame so it never exceeds a set rate. Uses:
+
+      1. **Save power and heat.** Especially on laptops and handheld devices.
+      2. **Even out frame pacing.** If a game swings between 90 and 160 FPS, a cap at 85 makes nearly
+         every frame take the same time, which reduces stutter.
+      3. **Stay inside the adaptive sync range.** Adaptive sync only works up to the monitor's
+         maximum refresh rate, so players often cap a few FPS below it, for example 141 on a 144 Hz
+         monitor.
+
+      What a cap does **not** do: stop tearing. Tearing depends on *when* frames are swapped in, not
+      how many there are, so even a game capped at 59 FPS on a 60 Hz monitor tears without
+      synchronization. Vsync does two jobs at once: it caps the rate at the refresh rate *and* times
+      each swap to the gap between refreshes.
+
+      Caps can be set inside a game, in the graphics driver settings, or by turning on vsync.
+    example: |
+      A 144 Hz monitor and a game that can reach 200 to 250 FPS. Capped at 141 FPS, each frame takes
+      about 1000 / 141 ≈ 7.1 ms, steadily, and the graphics card idles for the rest of each slot instead
+      of drawing frames the monitor cannot show. Adaptive sync stays active because 141 is inside its
+      range. Without adaptive sync or vsync, the capped game would still tear.
+    confusions: |
+      **Frame cap vs vsync:** a cap limits the rate; vsync limits the rate *and* lines swaps up with
+      refreshes, which is what stops tearing. **Frame cap vs refresh rate:** the cap is a software
+      limit on drawing; the refresh rate is a fixed property of the monitor.
+    # From source-notes/tech_and_ml_notes.md: the whole "Frame cap" entry with its sub-bullets.
+    # Wrong on one point: a cap alone does not prevent screen tearing.
+    notesOriginal: |
+      Frame cap: adding a limit to FPS to prevent:
+      - Screen tearing: if graphics card's FPS is greater than monitor's FPS, two frames will be displayed at the same time which a line in screen
+      - Overheating and power waste
+      - Frame stuttering: frames swings wildly
+    notesCorrection: "A frame cap alone does not prevent screen tearing. Tearing happens whenever a new frame is swapped in while the monitor is midway through a refresh, and that can happen at any frame rate, including below the refresh rate. Vsync or adaptive sync (G-Sync, FreeSync) prevents it. The other two points hold: a cap cuts power use and heat, and capping at a rate the system can hold steadily can reduce stutter."
+
+  # -------------------------------------------------------------------------
+  # Lesson 3: Linking images and text: CLIP
+  # -------------------------------------------------------------------------
+  - id: multimodal-model
+    term: "Multimodal model"
+    aliases: ["multimodal AI"]
+    lessonId: cv-video-3
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [embedding, encoder, token]
+    related: [clip, vision-language-model, vision-language-action-model, text-to-image, sensor-fusion]
+    compareWith: []
+    bridges:
+      - conceptId: embedding
+        relation: extends
+        sentence: "A multimodal model turns each kind of input (pixels, words, sound) into embeddings, so one network can work with all of them in the same currency: vectors."
+    definition: "A model that takes in, or produces, more than one kind of data, such as images and text, or video and audio. Each kind of data is called a modality, and each usually gets its own encoder that turns it into vectors."
+    analogy: "A conference interpreter who follows both the speaker's words and the slides on the screen, and combines the two to answer a question about the talk."
+    analogyLimit: "The interpreter has one mind that naturally links words and pictures. A multimodal model is usually assembled from separate parts, one encoder per modality, that are trained to produce vectors which line up. The link exists only as far as training made it."
+    simpleExplanation: null
+    deepExplanation: |
+      A **modality** is a kind of data: images, text, audio, video, depth maps, robot sensor
+      readings. Most models so far in this course handle one. A **multimodal model** handles two or
+      more, because many real tasks mix them: answering a question about a photo, finding images
+      from a typed description, or following a spoken instruction while watching through a camera.
+
+      The common recipe has two steps:
+
+      1. **One encoder per modality.** An image encoder turns pixels into vectors; a text encoder turns
+         tokens (Module 11) into vectors.
+      2. **Combine the vectors.** Either place both kinds in **one shared embedding space**, where a
+         photo and a sentence about it land close together (CLIP, next concept), or feed both kinds
+         as one **sequence of tokens** into a transformer that reasons over them together
+         (vision-language models, lesson 4).
+
+      This module's remaining concepts are all multimodal: CLIP, zero-shot classification, captioning,
+      visual question answering, VLMs and VLAs. Text-to-image generators (Module 24) are multimodal too.
+    example: |
+      A photo of a beach and the sentence "waves at sunset" are two modalities. A multimodal model
+      might turn the photo into a 512-number vector with its image encoder and the sentence into a
+      512-number vector with its text encoder, then compare the two vectors to judge how well they
+      match (illustrative sizes).
+    confusions: |
+      **Multimodal vs multi-task:** multi-task means one model doing several jobs, possibly all on one
+      kind of data; multimodal means several kinds of data. **A labelled-image classifier is usually
+      not called multimodal:** its class names are just output categories, not a text input.
+      **Multimodal vs sensor fusion (Module 19):** the same spirit, but sensor fusion usually means
+      combining measurements such as LiDAR and camera for one estimate.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: clip
+    term: "CLIP"
+    aliases: ["Contrastive Language-Image Pre-training"]
+    lessonId: cv-video-3
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [contrastive-learning, contrastive-loss, embedding-space, cosine-similarity, multimodal-model, transformer, vision-transformer]
+    related: [zero-shot-classification, image-captioning, vision-language-model, text-to-image, latent-diffusion, dense-search, bi-encoder, dataset-bias-fairness]
+    compareWith: [vision-language-model]
+    bridges:
+      - conceptId: contrastive-learning
+        relation: special-case-of
+        sentence: "CLIP is contrastive learning (Module 10) on naturally paired data: each image's own caption is its positive, and the other captions in the batch are its negatives."
+      - conceptId: embedding-space
+        relation: extends
+        sentence: "CLIP builds one embedding space shared by two kinds of data, so an image and a sentence can be compared directly."
+      - conceptId: cosine-similarity
+        relation: extends
+        sentence: "How well an image and a text match is simply the cosine similarity (Module 1) of their two vectors."
+    definition: "A model from OpenAI (2021) with two encoders, one for images and one for text, trained so that a picture and a caption describing it land close together in one shared embedding space. It scores how well images and texts match; it cannot write text."
+    analogy: "A matchmaker for photos and captions. Given a pile of photos and a pile of captions, it is excellent at saying which caption belongs with which photo, and how well. But hand it a photo alone and ask for a description, and the best it can do is pick from a list of captions you give it."
+    analogyLimit: "A matchmaker looks at both together. CLIP never does: each side is turned into a vector on its own, and matching is just comparing the vectors. That makes it fast for search, but it misses details that need both at once, such as which object is to the left of which."
+    simpleExplanation: |
+      CLIP has two encoders: one turns an image into a vector, the other turns a piece of text into
+      a vector of the same length. It was trained on hundreds of millions of images paired with their
+      captions from the web, using contrastive learning: each image's vector is pulled toward its own
+      caption's vector and pushed away from the other captions. Afterwards, an image and a sentence
+      that describe the same thing land close together. That lets CLIP rank captions, find images
+      from a typed search, and sort images into classes it was never trained on, but it cannot write
+      new text.
+    deepExplanation: |
+      **Two towers.** An **image encoder** (a ResNet or a Vision Transformer, Module 16) and a **text
+      encoder** (a transformer, Module 11). Each ends with a small linear layer mapping its output to
+      the same length, for example 512 numbers, scaled to length 1 so that a dot product equals the
+      cosine similarity.
+
+      **Data.** About 400 million image-text pairs collected from the internet: photos and the text
+      that appeared with them. No one labelled classes; the pairing is the supervision.
+
+      **One training step.** Take a batch of $N$ pairs (the paper used very large batches, 32,768).
+      Encode all images into vectors $I_1, \dots, I_N$ and all texts into $T_1, \dots, T_N$. Compute
+      the $N \times N$ grid of similarities $s_{ij} = I_i \cdot T_j$, the cosine similarity of image $i$
+      and text $j$. Multiply every entry by a learned scale (the inverse of a temperature, as in
+      Module 11), then apply the contrastive loss of Module 10 in both directions: each image must pick
+      its own text out of the $N$ (a softmax over its row), and each text must pick its own image (a
+      softmax over its column). The $N$ diagonal entries are the positives; the other $N^2 - N$ are
+      negatives.
+
+      **What you can do with it.**
+
+      - **Zero-shot classification** (next concept): compare an image with prompts like "a photo of a
+        dog".
+      - **Search:** find images from a text query, or texts from an image, by nearest vectors.
+      - **"Captioning" by ranking:** score a list of candidate captions and pick the best. It cannot
+        produce a caption that is not on the list.
+      - **As a part of bigger systems:** some image generators use CLIP's text encoder to turn the
+        prompt into vectors (Stable Diffusion's first versions did), and many vision-language models
+        use CLIP's image encoder as their eyes (lesson 4).
+
+      **Limits.** CLIP compresses a whole image into one vector, so it is known to struggle with
+      counting, with spatial relations ("cup left of the plate") and with reading small text. It also
+      inherits the biases of web captions (Module 25).
+    example: |
+      Image search with toy 3-number vectors (real CLIP vectors have hundreds of numbers; these are
+      made up and already have length 1). The query "a red bicycle" encodes to $t = (0.6, 0.8, 0)$.
+
+      | Image | Vector | Cosine with $t$ |
+      | --- | --- | --- |
+      | A: bike leaning on a wall | (0.8, 0.6, 0) | 0.6×0.8 + 0.8×0.6 + 0 = **0.96** |
+      | B: a red car | (1, 0, 0) | 0.6 |
+      | C: a park bench | (0, 0.6, 0.8) | 0.48 |
+      | D: bowl of soup | (0, 0, 1) | 0 |
+
+      The search returns A first, then B, C, D. The same arithmetic, run with one image and many
+      candidate texts, is how CLIP "captions": it can only choose the best caption from those you supply.
+    confusions: |
+      **CLIP does not generate text.** It scores image-text pairs; a vision-language model (lesson 4)
+      writes text. **CLIP is not an image generator:** generators may *use* its text encoder, but CLIP
+      itself produces vectors, not pictures. **Not supervised classification:** no class labels were
+      used; the captions came with the images.
+    visual:
+      kind: diagram
+      spec: "Left: a column of N images feeding an image encoder; top: a row of N captions feeding a text encoder. Between them an N × N grid of similarity scores with the diagonal highlighted as 'matching pairs (pulled together)' and off-diagonal cells shaded as 'non-matching (pushed apart)'. Right: a 2D sketch of the shared space with image dots and caption dots, matching pairs sitting close."
+    # From source-notes/tech_and_ml_notes.md. Corrected per the PRD (CLIP cannot output text).
+    notesOriginal: |
+      CLIP: OpenAI model that translates text into vectors that image generators can understand, also can do reverse image search (enter image, output text)
+      - trained using contrastive learning
+      - dual encoders (text and image encoder)
+        - image encoder is primarily for contrastive learning but also for reverse image search
+    notesCorrection: "CLIP embeds images and text into one shared space and scores how well they match. It cannot write text: it \"captions\" only by ranking candidate captions that someone supplies, and image-to-text search with it means finding the closest existing texts. Some image generators use its text encoder to turn prompts into vectors, but that is one use of CLIP, not what CLIP is. The last two lines are right: it is trained with contrastive learning and has an image encoder and a text encoder."
+
+  - id: zero-shot-classification
+    term: "Zero-shot classification"
+    aliases: ["zero-shot image classification"]
+    lessonId: cv-video-3
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [clip, cosine-similarity, softmax, image-classification, temperature-sampling]
+    related: [zero-few-shot-prompting, in-context-learning, transfer-learning, foundation-model]
+    compareWith: [image-classification]
+    bridges:
+      - conceptId: clip
+        relation: extends
+        sentence: "Zero-shot classification is CLIP used as a classifier: compare one image's vector with the text vectors of every class prompt and pick the closest."
+      - conceptId: image-classification
+        relation: contrasts
+        sentence: "A normal image classifier (Module 16) has a fixed output layer learned from labelled examples of each class; zero-shot classification needs no examples, only the class names written as text."
+      - conceptId: softmax
+        relation: extends
+        sentence: "The similarity scores become class probabilities through softmax (Module 8), after multiplying by a scale that acts like a low temperature (Module 11)."
+    definition: "Classifying inputs into categories the model never saw labelled examples of, using only a description of each category. With CLIP, you write each class as a text prompt such as 'a photo of a dog' and pick the prompt whose vector is most similar to the image's."
+    analogy: "Identifying animals at a zoo using only a field guide. Nobody ever showed you a labelled okapi, but the guide says 'striped legs, brown body, giraffe-like head', and you can match the animal in front of you to the right description."
+    analogyLimit: "You understand the guide's words from a lifetime of experience. CLIP's grasp of a class name comes only from captions it saw in training, so classes that are rarely described on the web, or named in unusual jargon, work poorly."
+    simpleExplanation: null
+    deepExplanation: |
+      1. **Write a prompt per class**, usually from a template: "a photo of a {class}." For classes
+         cat, dog and fox, that gives three sentences.
+      2. **Encode the prompts** with CLIP's text encoder. This is done once; the vectors can be reused
+         for every image.
+      3. **Encode the image** with CLIP's image encoder.
+      4. **Score each class:** the cosine similarity between the image vector and each prompt vector.
+      5. **Pick the class:** the highest score wins. For probabilities, multiply the scores by CLIP's
+         learned scale (100 in the released models) and apply softmax.
+
+      **Why it exists.** A normal classifier needs labelled examples of every class and retraining
+      whenever a class is added. Here, adding a class means adding a sentence. "Zero-shot" means zero
+      labelled examples *of the target classes*; the model was still trained, just on image-caption
+      pairs.
+
+      **Practical points.** Wording matters: "a photo of a {class}" often beats the bare class name,
+      and averaging the vectors from several templates ("a blurry photo of a...", "a drawing of a...")
+      usually helps. The model can only choose among the classes you list. On a narrow task with
+      plenty of labelled data, a classifier trained or fine-tuned on that data usually does better;
+      zero-shot shines when labels are scarce or classes change often.
+    example: |
+      An image's cosine similarities with three prompts (made-up numbers):
+      "a photo of a cat" 0.30, "a photo of a dog" 0.22, "a photo of a fox" 0.18.
+
+      Softmax on the raw scores gives about 0.356, 0.329 and 0.316: nearly a three-way tie, because the
+      scores are close together on an absolute scale. Multiplying by 100 first gives 30, 22 and 18, and
+      softmax then gives about **0.9997** for cat, 0.0003 for dog and 0.000006 for fox. The ranking is
+      the same either way; the scale makes the model decisive, exactly like a low temperature.
+    confusions: |
+      **Zero-shot does not mean untrained:** CLIP learned from 400 million pairs; it just never saw
+      labelled examples of *your* classes. **Vs zero-shot prompting (Module 21):** asking a language
+      model to do a task with no worked examples in the prompt; the same "no examples" idea in a
+      different setting. **Vs a normal classifier's output layer:** that layer's classes are fixed at
+      training time; here they are whatever text you write today.
+    visual:
+      kind: diagram
+      spec: "One image feeding an image encoder to a vector; three prompts ('a photo of a cat/dog/fox') feeding a text encoder to three vectors. Arrows from the image vector to each prompt vector labelled with cosine scores 0.30, 0.22, 0.18, then a softmax box producing 0.9997, 0.0003, 0.000006 with 'cat' highlighted."
+    notesOriginal: null
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 4: Models that see, talk and act
+  # -------------------------------------------------------------------------
+  - id: image-captioning
+    term: "Image captioning"
+    aliases: ["caption generation"]
+    lessonId: cv-video-4
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [encoder, decoder, encoder-vs-decoder-models, clip]
+    related: [bleu, rnn, attention, vision-language-model, hallucination, text-to-image]
+    compareWith: [visual-question-answering]
+    bridges:
+      - conceptId: decoder
+        relation: extends
+        sentence: "A captioner is the encoder-decoder pattern from Module 10 with an image going in and a sentence coming out."
+      - conceptId: clip
+        relation: contrasts
+        sentence: "CLIP can only rank captions you supply; a captioning model writes a new one, word by word."
+    definition: "The task of generating a sentence that describes an image, such as 'a brown dog catching a frisbee on a beach'. The model writes the caption itself, one token at a time."
+    analogy: "Describing a photo over the phone to a friend who cannot see it. You look at the picture, then talk, choosing each next word based on the picture and on what you have already said."
+    analogyLimit: "You can glance back at any detail. Many caption models summarise the image once and can miss small things, and they sometimes describe objects that are not there at all."
+    simpleExplanation: null
+    deepExplanation: |
+      **The setup.** An encoder turns the image into vectors. A decoder then writes the caption one
+      token at a time, each step looking at the image vectors and at the words written so far, just
+      as a decoder-only transformer (Module 11) writes text, except that it is conditioned on a
+      picture.
+
+      **A short history.** Around 2015, captioners paired a CNN image encoder with a recurrent network
+      (Module 11) that generated the words. Attention (Module 11) was soon added so each word could
+      focus on a different part of the image. Today vision-language models (later in this lesson)
+      caption as one task among many.
+
+      **Training and scoring.** Models learn from images with human-written captions. They are scored
+      by comparing the output with several reference captions, using metrics such as BLEU (Module 7)
+      or CIDEr. These metrics are imperfect, because one picture has many good descriptions.
+
+      **Uses.** Alt text for screen readers, making photo collections searchable, and writing
+      captions for the huge image sets used to train text-to-image generators (Module 24).
+
+      **Typical errors.** Describing objects that are not in the image (often things that usually
+      appear in similar scenes) and missing small details.
+    example: |
+      For a photo of a dog on a beach, the decoder might produce, token by token:
+      "a" → "brown" → "dog" → "running" → "on" → "the" → "beach" → (end). At each step it picks a likely
+      next token given the image and the words so far. Ask CLIP the same question and it can only
+      tell you which of the captions you supplied, say "a dog on a beach" vs "a cat on a sofa", fits better.
+    confusions: |
+      **Captioning vs CLIP:** CLIP ranks given captions; a captioner writes new ones. **Captioning vs
+      image classification:** a classifier picks one label from a fixed list; a caption is a free
+      sentence that can describe several objects and what they are doing. **Captioning vs VQA:** a
+      caption describes the whole image unprompted; VQA answers a specific question.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: visual-question-answering
+    term: "Visual question answering (VQA)"
+    aliases: ["VQA"]
+    lessonId: cv-video-4
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [image-captioning, multimodal-model, classification-vs-regression]
+    related: [vision-language-model, object-detection, dataset-bias-fairness]
+    compareWith: [image-captioning]
+    bridges:
+      - conceptId: image-captioning
+        relation: extends
+        sentence: "Captioning describes the whole image; VQA adds a question that says which part of the image matters."
+    definition: "The task of answering a natural-language question about an image, such as 'How many people are wearing hats?' or 'What colour is the car?'. The model must combine what it sees with what the question asks."
+    analogy: "An open-book exam where the book is a photo. Each question sends you back to look at a particular part of the picture: count the hats, find the car, read the sign."
+    analogyLimit: "A student reads the question and then looks. Models can take shortcuts from language patterns alone, for example answering 'blue' to 'What colour is the sky?' without really checking the image."
+    simpleExplanation: null
+    deepExplanation: |
+      The input is an image plus a question; the output is an answer. Questions can demand very
+      different skills: recognising objects, **counting**, judging **positions** ("what is left of the
+      lamp?"), **reading text** in the scene, or using outside knowledge ("which sport is this?").
+
+      **Two framings.** Many early systems, built around the 2015 VQA dataset, treated it as
+      **classification**: pick the answer from a fixed list of the most common short answers.
+      Modern vision-language models (later in this lesson) instead **generate** free-form answers.
+
+      **Scoring.** Benchmark questions come with answers from several people, and a model's answer is
+      compared with them, since short answers can be phrased differently ("2" vs "two").
+
+      **The shortcut problem.** Early models scored well partly by learning language patterns: most
+      "Is there a...?" questions in the data were answered "yes", and most sky questions "blue". Later
+      datasets were rebalanced, pairing similar images that have different answers to the same
+      question, so a model has to actually look.
+
+      Related tasks include document question answering (questions about scanned pages or charts).
+    example: |
+      Photo: three people at a bus stop, two wearing hats. Questions and expected answers:
+      "How many people are wearing hats?" → "2". "Is it raining?" → "no" (no umbrellas, dry street).
+      "What number is the bus?" → read from the sign, say "42". Each question needs a different skill:
+      counting, judging the scene, reading text.
+    confusions: |
+      **VQA vs captioning:** VQA answers a specific question; captioning describes the image without
+      one. **VQA vs a VLM:** VQA is a task; a vision-language model is one kind of model that can do it
+      (along with captioning and more).
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: vision-language-model
+    term: "Vision-language model (VLM)"
+    aliases: ["VLM"]
+    lessonId: cv-video-4
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [vision-transformer, token, transformer, encoder-vs-decoder-models, context-window, frozen-layers, clip, image-captioning, visual-question-answering, multimodal-model]
+    related: [llm, next-token-prediction, instruction-tuning, hallucination, fine-tuning, vision-language-action-model]
+    compareWith: [clip, vision-language-action-model]
+    bridges:
+      - conceptId: vision-transformer
+        relation: extends
+        sentence: "A ViT (Module 16) already cuts an image into patches and turns each into a vector; a VLM feeds those patch vectors to a language model as if they were extra words."
+      - conceptId: clip
+        relation: contrasts
+        sentence: "CLIP only scores how well a given text matches an image; a VLM writes new text about the image. Many VLMs reuse CLIP's image encoder as their eyes."
+      - conceptId: encoder-vs-decoder-models
+        relation: extends
+        sentence: "The language half is a decoder-only transformer (Module 11) that writes one token at a time; the image tokens simply sit in front of the text tokens in its input."
+    definition: "A model that takes images (often video too) together with text and writes text in response: it can describe a picture, answer questions about it or read a document. It is usually built by joining a vision encoder to a large language model."
+    analogy: "A well-read writer who has been given a pair of eyes. An assistant first turns the picture into notes written in the writer's own shorthand; the writer reads those notes together with your question and writes an answer."
+    analogyLimit: "The 'notes' are not words but vectors placed where word vectors would go. The writer can also confidently describe things the notes never contained, and the notes lose fine detail, such as small print, when the image was shrunk first."
+    simpleExplanation: |
+      A vision-language model joins two parts. The first, a vision encoder, turns an image into a set
+      of vectors, one per small patch. A small connector reshapes those vectors so they look like word
+      vectors to the second part: a large language model, a very big transformer trained on huge
+      amounts of text to predict the next token, which is what lets it write. The language model reads
+      the image vectors and your question as one sequence and writes its answer token by token. So
+      captioning, answering questions and reading documents all become the same job: writing text
+      about what it sees.
+    deepExplanation: |
+      **A common recipe** (LLaVA and its successor LLaVA-1.5, both 2023, are well-known examples):
+
+      1. **Vision encoder.** Often CLIP's Vision Transformer. The image is resized, for example to
+         336 × 336 pixels, and cut into 14 × 14 patches: $336 / 14 = 24$ per side, so $24 \times 24 = 576$
+         patch vectors.
+      2. **Projector (connector).** A small MLP (Module 8) maps each patch vector to the length the
+         language model uses for its token embeddings. The result: 576 **visual tokens**.
+      3. **Language model.** The visual tokens are placed in the input sequence followed by the text
+         tokens of the question. A decoder-only transformer with causal masking (Module 11) then
+         predicts the answer one token at a time, attending to image and text alike.
+
+      **Training in two stages.** First, with the vision encoder and language model frozen (Module 9),
+      only the projector is trained on image-caption pairs, so visual tokens land where the language
+      model can make sense of them. Second, the model is fine-tuned on image-question-answer
+      conversations so it learns to follow instructions about images; in LLaVA the language model is
+      unfrozen for this stage while the vision encoder stays frozen.
+
+      **Other designs.** Instead of putting image tokens in the input, some models insert extra
+      cross-attention layers into the language model so text can look up image features at every layer
+      (DeepMind's Flamingo, 2022). Others train vision and language together from the start.
+
+      **Costs and edge cases.**
+
+      - **Context window.** Visual tokens use up the context window (Module 11). High-resolution
+        inputs are often cut into tiles, each adding hundreds of tokens; video adds tokens for every
+        sampled frame.
+      - **Resolution.** Shrinking an image to a few hundred pixels per side can make small text unreadable.
+      - **Hallucination.** Like the language models they are built on, VLMs can state things that are
+        not in the image with full confidence.
+
+      Commercial assistants that accept images are vision-language models in this broad sense, though
+      their exact designs are usually not published.
+    example: |
+      With the encoder LLaVA-1.5 uses, one 336 × 336 image becomes $24 \times 24 = 576$ visual tokens.
+      A model that also cuts a large image into 4 tiles plus one shrunk overview needs
+      $5 \times 576 = 2{,}880$ tokens for one picture. Eight sampled video frames at 576 tokens each
+      need $8 \times 576 = 4{,}608$ tokens, before a single word of the question. This is why
+      context-window size matters so much for images and video.
+    confusions: |
+      **VLM vs CLIP:** CLIP outputs a match score between an image and a given text; a VLM generates
+      new text. **VLM vs captioner:** a captioner does one job; a VLM handles captions, questions,
+      documents and conversation with one model. **Visual tokens are not words:** they are vectors that
+      occupy word positions, never chosen from the token vocabulary.
+    visual:
+      kind: diagram
+      spec: "An image cut into a 24 × 24 grid of patches flows into a 'vision encoder (ViT)' box, then a small 'projector (MLP)' box, producing a row of 576 visual-token squares. These sit in one sequence followed by text-token squares for the question 'What is the dog holding?'. The sequence enters a 'language model (decoder-only transformer)' box, which outputs answer tokens 'a', 'red', 'frisbee' one at a time."
+    # From source-notes/tech_and_ml_notes.md (first block) and source-notes/extra_terms.tsv
+    # (second block). Both accurate; the first is incomplete (VLMs also answer questions).
+    notesOriginal: |
+      VLM: models that takes visual information and describes it with natural languages
+
+      Vision Language Models (VLMs): model processing image and text, usually a vision encoder (ViT) turning images -> embeddings for a LLM
+    notesCorrection: null
+
+  - id: vision-language-action-model
+    term: "Vision-language-action model (VLA)"
+    aliases: ["VLA"]
+    lessonId: cv-video-4
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [vision-language-model, six-dof-pose, fine-tuning, supervised-learning, reinforcement-learning-preview]
+    related: [policy, action, sim-to-real-gap, isaac-lab, synthetic-data, world-model, diffusion-model, imu]
+    compareWith: [vision-language-model]
+    bridges:
+      - conceptId: vision-language-model
+        relation: extends
+        sentence: "A VLA is a VLM whose output is robot actions instead of, or as well as, text."
+      - conceptId: six-dof-pose
+        relation: extends
+        sentence: "Each action is usually a small change in the robot hand's 6-DoF pose (Module 19), plus a command to open or close the gripper."
+      - conceptId: fine-tuning
+        relation: extends
+        sentence: "A VLA is typically made by fine-tuning (Module 9) a pretrained VLM on recordings of robots doing tasks, so it keeps what it learned about objects and words."
+    definition: "A model that takes camera images and a natural-language instruction, such as 'put the apple in the bowl', and outputs actions for a robot to carry out. It is usually built by teaching a vision-language model to output motor commands instead of only words."
+    analogy: "A new kitchen assistant who already knows what apples and bowls are from years of reading and looking at pictures, and is now taught how to move their hands by watching demonstrations. To follow an instruction they glance, make a small move, glance again, and repeat."
+    analogyLimit: "A human assistant understands physics and their own body. A VLA has only seen recordings of particular robots; with a different arm, camera position or lighting it can fail, and it has no built-in sense of safety."
+    simpleExplanation: |
+      A VLA takes what a robot's camera sees plus a typed or spoken instruction, and decides how the
+      robot should move. It starts from a vision-language model, which already links pictures and
+      words from huge amounts of internet data. It is then trained on many recordings of robots doing
+      tasks, so it learns to output movements, such as small shifts of the robot's hand and whether to
+      close the gripper. It runs in a loop: look, choose a small move, move, look again. The hope is
+      that knowledge from the internet helps the robot handle objects and instructions it never practised with.
+    deepExplanation: |
+      **Inputs and outputs.** Inputs: one or more camera images, the instruction, and often the robot's
+      current joint readings. A common output is 7 numbers per step: the change in the hand's position
+      $(\Delta x, \Delta y, \Delta z)$, the change in its rotation (3 angles), which together are a change
+      in its 6-DoF pose, and the gripper command.
+
+      **Two ways to output numbers.**
+
+      1. **Action tokens.** Split each number's range into 256 equal bins and give each bin its own
+         token. The model then "writes" an action as 7 tokens, exactly as it writes words. RT-2 (Google
+         DeepMind, 2023) and OpenVLA (2024) work this way.
+      2. **A continuous action head.** A separate small network outputs real numbers directly, often
+         a short chunk of several future actions at once. Some, such as π0 (Physical Intelligence, 2024),
+         generate actions with a method related to diffusion models (Module 24).
+
+      **Training: learning from demonstrations.** People steer robots remotely through many tasks, and
+      every step is recorded as (camera images, instruction) → action. The model learns to copy those
+      actions, which is supervised learning (Module 4) on recorded behaviour; robotics calls it
+      **imitation learning**. Large shared datasets pool recordings from many labs and robot types
+      (Open X-Embodiment, 2023, is one). Mixing ordinary image-text data into training helps the
+      model keep its web knowledge.
+
+      **Relation to reinforcement learning.** In RL terms (Module 4 preview, Module 23), a VLA is a
+      **policy**: a rule mapping what the robot sees to what it does. Most VLAs are trained by imitation
+      rather than by trial and error, though RL can be used to refine them.
+
+      **Edge cases.** Big models are slow, so they may output actions only a few times per second, or
+      a chunk at a time, while a simpler controller makes the motion smooth. Transfer to a new robot
+      body is hard, and so is the jump from simulation to the real world (the sim-to-real gap, Module
+      19). Safety needs separate safeguards.
+    example: |
+      Action tokens for one number. Suppose the hand's sideways step $\Delta x$ is allowed to range from
+      −0.1 m to +0.1 m and is split into 256 bins. Each bin is $0.2 / 256 = 0.00078125$ m wide, about
+      0.78 mm.
+
+      - A demonstrated step of +0.03 m falls in bin $\lfloor (0.03 + 0.1) / 0.00078125 \rfloor = \lfloor 166.4 \rfloor = 166$.
+      - When the model outputs token 166, the robot uses that bin's centre:
+        $-0.1 + (166 + 0.5) \times 0.00078125 \approx 0.0301$ m.
+
+      The rounding error is under half a bin, about 0.4 mm. All 7 numbers are tokenized the same way,
+      so one action is 7 tokens.
+    confusions: |
+      **VLA vs VLM:** a VLM outputs text; a VLA outputs robot actions (some do both). **VLA vs a
+      classical robot controller:** a hand-written controller follows programmed rules for one task; a
+      VLA is learned from data and takes open-ended instructions. **Imitation is not reinforcement
+      learning:** copying demonstrations needs no reward signal.
+    visual:
+      kind: diagram
+      spec: "A loop: camera image + instruction 'put the apple in the bowl' → VLM-based model → 7 action tokens (Δx, Δy, Δz, three rotations, gripper) → robot arm moves a small step → new camera image feeds back into the model. Inset: a number line from −0.1 to +0.1 m split into 256 bins with bin 166 highlighted."
+    # From source-notes/tech_and_ml_notes.md. Accurate.
+    notesOriginal: |
+      VLA: models that takes visual information along with natural language instructions and do an action
+    notesCorrection: null
+
+flashcards:
+  # --- Lesson 1 ---------------------------------------------------------------
+  - id: frame-rate-t2m
+    kind: term_to_meaning
+    conceptId: frame-rate
+    front: "Frame rate (FPS)"
+    back: |
+      How many still images (frames) per second a camera captures, a video stores or a screen shows.
+      Frame time = 1000 ms / FPS (60 FPS ≈ 16.7 ms).
+
+      *Analogy:* a flipbook; more pages per second, smoother motion.
+  - id: frame-rate-m2t
+    kind: meaning_to_term
+    conceptId: frame-rate
+    front: "_____: the number of separate still images captured, stored or shown each second, such as 24 for cinema or 60 for many games."
+    back: "Frame rate (FPS)"
+  - id: frame-rate-cloze
+    kind: cloze
+    conceptId: frame-rate
+    front: "Frame rate is how often a new image arrives; _____ is how often the screen redraws, measured in Hz."
+    back: "refresh rate"
+  - id: compare-bit-rate-frame-rate
+    kind: compare
+    pairIds: [bit-rate, frame-rate]
+    front: "Bit rate vs frame rate: what is the difference?"
+    back: |
+      **Frame rate** counts images per second (e.g. 30 FPS). **Bit rate** counts data per second
+      (e.g. 5 Mbps). Raising the frame rate needs more bits for the same quality; lowering the bit
+      rate at the same frame rate makes each frame blurrier and blockier.
+
+  - id: bit-rate-t2m
+    kind: term_to_meaning
+    conceptId: bit-rate
+    front: "Bit rate"
+    back: |
+      How many bits per second a video or audio stream uses, usually in Mbps. For compressed video it
+      caps how much detail each second can keep. Raw 1080p30 ≈ 1.5 Gbps; streamed, a few Mbps.
+
+      *Analogy:* a shipping allowance of boxes per second.
+  - id: bit-rate-m2t
+    kind: meaning_to_term
+    conceptId: bit-rate
+    front: "_____: the amount of data a video stream uses per second, usually measured in megabits per second."
+    back: "Bit rate"
+  - id: bit-rate-cloze
+    kind: cloze
+    conceptId: bit-rate
+    front: "A video at 8 Mbps for 60 seconds takes 8 × 60 / 8 = _____ MB."
+    back: "60 MB (480 megabits ÷ 8 bits per byte)."
+
+  - id: video-encoding-decoding-t2m
+    kind: term_to_meaning
+    conceptId: video-encoding-decoding
+    front: "Video encoding and decoding"
+    back: |
+      Encoding compresses raw frames into a small bitstream; decoding rebuilds frames from it for
+      display or a model. Decode then re-encode = transcoding.
+
+      *Analogy:* flat-pack furniture, packed at the factory and rebuilt at home.
+  - id: video-encoding-decoding-m2t
+    kind: meaning_to_term
+    conceptId: video-encoding-decoding
+    front: "_____: compressing raw video frames into a compact stream for storage or sending, and turning that stream back into frames for playback."
+    back: "Video encoding and decoding"
+  - id: compare-codec-video-encoding-decoding
+    kind: compare
+    pairIds: [codec, video-encoding-decoding]
+    front: "Codec vs video encoding and decoding: what is the difference?"
+    back: |
+      **Encoding and decoding** are the actions: compressing frames and rebuilding them. A **codec**
+      (H.264, H.265, AV1) is the specific method and format that defines how those actions work.
+      Neither is a container: MP4 just holds the encoded streams.
+
+  - id: codec-t2m
+    kind: term_to_meaning
+    conceptId: codec
+    front: "Codec (video)"
+    back: |
+      A specific video compression method and format, such as H.264, H.265 (HEVC) or AV1. It stores
+      occasional full keyframes and describes the other frames by motion vectors plus small
+      differences from nearby frames.
+
+      *Analogy:* a stage diary with an occasional full sketch and notes on what changed.
+  - id: codec-m2t
+    kind: meaning_to_term
+    conceptId: codec
+    front: "_____: a defined format and method for compressing and decompressing video, such as H.264 or AV1, built on keyframes and predicted frames."
+    back: "Codec"
+  - id: codec-cloze
+    kind: cloze
+    conceptId: codec
+    front: "A player can only start decoding at a _____, so seeking jumps back to the nearest one and decodes forward from there."
+    back: "keyframe (I-frame)"
+
+  # --- Lesson 2 ---------------------------------------------------------------
+  - id: screen-tearing-t2m
+    kind: term_to_meaning
+    conceptId: screen-tearing
+    front: "Screen tearing"
+    back: |
+      A horizontal break where the screen shows part of one frame above and part of the next below,
+      because a new frame was swapped in mid-refresh. Happens at any frame rate without sync; fixed by
+      vsync or adaptive sync.
+
+      *Analogy:* a price list swapped while a clerk is halfway through copying it onto a board.
+  - id: screen-tearing-m2t
+    kind: meaning_to_term
+    conceptId: screen-tearing
+    front: "_____: a visible horizontal line where the top of the screen shows one frame and the bottom the next, because the frame changed partway through a refresh."
+    back: "Screen tearing"
+  - id: compare-frame-stuttering-screen-tearing
+    kind: compare
+    pairIds: [frame-stuttering, screen-tearing]
+    front: "Screen tearing vs frame stuttering: what is the difference?"
+    back: |
+      **Tearing** is a spatial glitch inside one refresh: parts of two frames on screen at once,
+      split by a line. Fixed by vsync or adaptive sync. **Stuttering** is a timing glitch across
+      refreshes: frames held for uneven lengths of time, so motion jerks. Fixed by even frame pacing.
+  - id: compare-frame-cap-screen-tearing
+    kind: compare
+    pairIds: [frame-cap, screen-tearing]
+    front: "Frame cap vs screen tearing: does a cap fix tearing?"
+    back: |
+      No. A **frame cap** limits *how many* frames are drawn per second (saving power, evening out
+      pacing). **Tearing** depends on *when* a frame is swapped in relative to the monitor's redraw, so
+      it needs synchronization: vsync or adaptive sync.
+
+  - id: frame-stuttering-t2m
+    kind: term_to_meaning
+    conceptId: frame-stuttering
+    front: "Frame stuttering"
+    back: |
+      Jerky motion caused by uneven frame times: some frames stay on screen much longer than others.
+      A high average FPS can hide it; frame-time graphs reveal it.
+
+      *Analogy:* a drummer with 120 beats a minute, unevenly spaced.
+  - id: frame-stuttering-m2t
+    kind: meaning_to_term
+    conceptId: frame-stuttering
+    front: "_____: jerky motion caused by frames arriving at uneven intervals, even when the average frame rate is high."
+    back: "Frame stuttering"
+
+  - id: frame-cap-t2m
+    kind: term_to_meaning
+    conceptId: frame-cap
+    front: "Frame cap"
+    back: |
+      A limit on the highest frame rate a game or app will draw. Saves power and heat and can even out
+      frame pacing; does not by itself stop screen tearing.
+
+      *Analogy:* a speed limiter on a delivery van.
+  - id: frame-cap-m2t
+    kind: meaning_to_term
+    conceptId: frame-cap
+    front: "_____: a setting that stops a game from drawing more than a set number of frames per second, for example 60."
+    back: "Frame cap"
+
+  # --- Lesson 3 ---------------------------------------------------------------
+  - id: multimodal-model-t2m
+    kind: term_to_meaning
+    conceptId: multimodal-model
+    front: "Multimodal model"
+    back: |
+      A model that takes in or produces more than one kind of data (modality), such as images and
+      text. Usually one encoder per modality, combined in a shared space or one token sequence.
+
+      *Analogy:* an interpreter following both the speaker and the slides.
+  - id: multimodal-model-m2t
+    kind: meaning_to_term
+    conceptId: multimodal-model
+    front: "_____: a model that works with two or more kinds of data at once, such as pictures and text, or video and sound."
+    back: "Multimodal model"
+
+  - id: clip-t2m
+    kind: term_to_meaning
+    conceptId: clip
+    front: "CLIP"
+    back: |
+      OpenAI's 2021 model with an image encoder and a text encoder, trained contrastively on about 400
+      million image-text pairs so matching images and texts land close in one shared space. Scores
+      matches; cannot write text.
+
+      *Analogy:* a matchmaker for photos and captions that can only pick from captions you supply.
+  - id: clip-m2t
+    kind: meaning_to_term
+    conceptId: clip
+    front: "_____: a 2021 OpenAI model whose two encoders put images and text in one shared embedding space, trained by contrasting matching and non-matching image-caption pairs."
+    back: "CLIP"
+  - id: clip-cloze
+    kind: cloze
+    conceptId: clip
+    front: "CLIP can \"caption\" an image only by _____ candidate captions that someone supplies; it cannot write new text."
+    back: "ranking (scoring)"
+  - id: compare-clip-vision-language-model
+    kind: compare
+    pairIds: [clip, vision-language-model]
+    front: "CLIP vs a vision-language model (VLM): what is the difference?"
+    back: |
+      **CLIP** turns an image and a text into vectors separately and outputs how well they match; it
+      cannot write. A **VLM** feeds image tokens and text into a language model and writes new text:
+      captions, answers, document readings. Many VLMs use CLIP's image encoder as their eyes.
+
+  - id: zero-shot-classification-t2m
+    kind: term_to_meaning
+    conceptId: zero-shot-classification
+    front: "Zero-shot classification"
+    back: |
+      Classifying into categories with no labelled examples of them, using only text descriptions.
+      With CLIP: encode a prompt per class ("a photo of a dog"), pick the prompt most similar to the image.
+
+      *Analogy:* identifying an animal from a field guide's description alone.
+  - id: zero-shot-classification-m2t
+    kind: meaning_to_term
+    conceptId: zero-shot-classification
+    front: "_____: sorting images into classes the model never saw labelled examples of, by comparing each image's vector with text vectors of prompts like 'a photo of a {class}'."
+    back: "Zero-shot classification"
+  - id: compare-image-classification-zero-shot-classification
+    kind: compare
+    pairIds: [image-classification, zero-shot-classification]
+    front: "Image classification vs zero-shot classification: what is the difference?"
+    back: |
+      A normal **image classifier** learns a fixed output layer from labelled examples of each class;
+      adding a class means new data and retraining. **Zero-shot classification** (with CLIP) needs no
+      examples: the classes are text prompts, and adding one means writing a sentence. Trained
+      classifiers usually win when plenty of labelled data exists.
+
+  # --- Lesson 4 ---------------------------------------------------------------
+  - id: image-captioning-t2m
+    kind: term_to_meaning
+    conceptId: image-captioning
+    front: "Image captioning"
+    back: |
+      Generating a sentence that describes an image, one token at a time: an image encoder plus a
+      text decoder (today often a VLM).
+
+      *Analogy:* describing a photo over the phone, word by word.
+  - id: image-captioning-m2t
+    kind: meaning_to_term
+    conceptId: image-captioning
+    front: "_____: the task of writing a descriptive sentence for a picture, such as 'a brown dog catching a frisbee on a beach'."
+    back: "Image captioning"
+  - id: compare-image-captioning-visual-question-answering
+    kind: compare
+    pairIds: [image-captioning, visual-question-answering]
+    front: "Image captioning vs visual question answering: what is the difference?"
+    back: |
+      **Captioning** describes the whole image with no question asked. **VQA** answers one specific
+      question about the image ("How many hats?"), which forces the model to look at the part that
+      matters. A VLM can do both.
+
+  - id: visual-question-answering-t2m
+    kind: term_to_meaning
+    conceptId: visual-question-answering
+    front: "Visual question answering (VQA)"
+    back: |
+      Answering a natural-language question about an image ("What colour is the car?"). Needs
+      recognition, counting, positions or reading text. Early systems picked from fixed answers;
+      VLMs generate them.
+
+      *Analogy:* an open-book exam where the book is a photo.
+  - id: visual-question-answering-m2t
+    kind: meaning_to_term
+    conceptId: visual-question-answering
+    front: "_____: the task of answering a typed question, such as 'How many people are wearing hats?', about a given picture."
+    back: "Visual question answering (VQA)"
+
+  - id: vision-language-model-t2m
+    kind: term_to_meaning
+    conceptId: vision-language-model
+    front: "Vision-language model (VLM)"
+    back: |
+      A model that takes images plus text and writes text: captions, answers, document readings.
+      Usually a vision encoder (often CLIP's ViT) → projector → visual tokens fed into a large
+      language model.
+
+      *Analogy:* a well-read writer given eyes, reading notes about the picture.
+  - id: vision-language-model-m2t
+    kind: meaning_to_term
+    conceptId: vision-language-model
+    front: "_____: a model that turns an image into visual tokens with a vision encoder and feeds them, together with your question, into a large language model that writes the answer."
+    back: "Vision-language model (VLM)"
+  - id: vision-language-model-cloze
+    kind: cloze
+    conceptId: vision-language-model
+    front: "A 336 × 336 image cut into 14 × 14 patches gives _____ visual tokens."
+    back: "576 (24 × 24)"
+  - id: compare-vision-language-action-model-vision-language-model
+    kind: compare
+    pairIds: [vision-language-action-model, vision-language-model]
+    front: "VLA vs VLM: what is the difference?"
+    back: |
+      A **VLM** looks at images and text and writes text. A **VLA** looks at camera images and an
+      instruction and outputs robot actions (for example 7 numbers: hand movement, rotation, gripper),
+      usually made by fine-tuning a VLM on robot demonstrations.
+
+  - id: vision-language-action-model-t2m
+    kind: term_to_meaning
+    conceptId: vision-language-action-model
+    front: "Vision-language-action model (VLA)"
+    back: |
+      A model that takes camera images and a language instruction and outputs robot actions, usually
+      a VLM fine-tuned on robot demonstrations. Actions are often discretized into tokens (256 bins
+      per number).
+
+      *Analogy:* a well-read kitchen assistant learning hand movements from demonstrations.
+  - id: vision-language-action-model-m2t
+    kind: meaning_to_term
+    conceptId: vision-language-action-model
+    front: "_____: a model that sees through a robot's camera, reads an instruction such as 'put the apple in the bowl', and outputs the robot's next movements."
+    back: "Vision-language-action model (VLA)"
+
+questions:
+  # ===========================================================================
+  # Lesson 1: Video as a stream of frames
+  # ===========================================================================
+  - id: frame-rate-mcq-1
+    type: mcq
+    conceptIds: [frame-rate]
+    quickCheck: true
+    prompt: "A video plays at 25 FPS. What does that number tell you?"
+    options:
+      - text: "25 megabits of data are used every second"
+        explanation: "That would be a bit rate. FPS counts images, not data."
+      - text: "25 separate still images are shown each second"
+        explanation: "Correct. FPS is frames per second: 25 stills per second, each lasting 1000 / 25 = 40 ms."
+      - text: "The screen redraws 25 times per second"
+        explanation: "That is the screen's refresh rate, a property of the monitor, measured in Hz. A 60 Hz screen can play a 25 FPS video."
+      - text: "Each frame has 25 rows of pixels"
+        explanation: "Rows of pixels belong to resolution. Frame rate is about time, not image size."
+    correctIndex: 1
+  - id: frame-rate-mcq-2
+    type: mcq
+    conceptIds: [frame-rate]
+    prompt: "A 4-second video at 30 FPS is loaded as an array of 112 × 112 color frames. What is its shape (frames, height, width, channels)?"
+    options:
+      - text: "(30, 112, 112, 3)"
+        explanation: "30 is the frames per second, not the number of frames. Four seconds gives 4 × 30 frames."
+      - text: "(4, 112, 112, 3)"
+        explanation: "4 is the number of seconds. The first axis counts frames: 4 × 30."
+      - text: "(120, 112, 112, 3)"
+        explanation: "Correct. 4 s × 30 FPS = 120 frames, each a 112 × 112 image with 3 color channels."
+      - text: "(120, 112, 112)"
+        explanation: "This drops the color axis. Color frames keep 3 values per pixel, so the array has four axes."
+    correctIndex: 2
+  - id: frame-rate-recall
+    type: recall_term
+    conceptIds: [frame-rate]
+    prompt: "What is the name for the number of separate still images per second that a camera records, a video stores or a screen shows?"
+    acceptedAnswers: ["frame rate", "framerate", "frames per second"]
+  - id: frame-rate-scenario
+    type: scenario
+    conceptIds: [frame-rate]
+    prompt: "You are training an action-recognition model on hours of 60 FPS video, and loading every frame is too slow and uses too much memory. Neighbouring frames look almost identical. What is the most sensible first step?"
+    options:
+      - text: "Lower the monitor's refresh rate during training"
+        explanation: "The monitor plays no role in training. Refresh rate only affects what a screen displays."
+      - text: "Convert the frames to grayscale and keep all of them"
+        explanation: "That cuts the data per frame by 3 but throws away color, and still processes every near-duplicate frame."
+      - text: "Use a lower-resolution codec"
+        explanation: "Codecs control how video is compressed on disk; the frames still decode to full arrays, so the model's workload is unchanged."
+      - text: "Sample frames, for example 1 in every 10, to lower the effective frame rate"
+        explanation: "Correct. Nearby frames at 60 FPS are near duplicates, so sampling cuts work tenfold while keeping most of the motion information."
+    correctIndex: 3
+  - id: frame-rate-explain
+    type: explain
+    conceptIds: [frame-rate]
+    prompt: "Explain what frame rate is, how it differs from a screen's refresh rate, and how it affects the size of video data for a model."
+    modelAnswer: "Frame rate is how many still images (frames) a video captures, stores or shows per second; fast enough, they look like motion. Each frame lasts 1000 ms divided by the FPS, so about 16.7 ms at 60 FPS. A screen's refresh rate is a separate, fixed number: how many times per second the monitor redraws, in Hz, whether or not a new frame is ready. For a model, a video is a 4-axis array (frames, height, width, channels), so the number of frames, and with it the data, grows in direct proportion to frame rate and length; that is why models often sample a subset of frames."
+    rubric:
+      - "Defines frame rate as still images per second that together look like motion"
+      - "Distinguishes refresh rate as how often the screen redraws (Hz), separate from how often new frames arrive"
+      - "Gives or uses frame time = 1000 ms / FPS (e.g. about 16.7 ms at 60 FPS)"
+      - "Says video for a model is a 4-axis array whose frame count scales with frame rate × duration, so frames are often sampled"
+
+  - id: bit-rate-mcq-1
+    type: mcq
+    conceptIds: [bit-rate]
+    quickCheck: true
+    prompt: "Two copies of the same 1080p, 30 FPS video are encoded at 2 Mbps and 12 Mbps. What would you expect?"
+    options:
+      - text: "The 12 Mbps copy keeps more detail, especially in fast scenes, and its file is about 6 times larger"
+        explanation: "Correct. Bit rate is data per second: six times the bits gives the encoder more room for detail, and file size = bit rate × duration."
+      - text: "The 12 Mbps copy plays at a higher frame rate"
+        explanation: "Both are 30 FPS. Bit rate sets how much data the frames may use, not how many frames there are."
+      - text: "The 12 Mbps copy has a higher resolution"
+        explanation: "Both are 1080p. The extra bits describe the same pixels in more detail rather than adding pixels."
+      - text: "They look the same; bit rate only affects download speed"
+        explanation: "With compressed video, a lower bit rate forces the encoder to throw away more detail, so the 2 Mbps copy looks blockier."
+    correctIndex: 0
+  - id: bit-rate-mcq-2
+    type: mcq
+    conceptIds: [bit-rate]
+    prompt: "Using bit depth from Module 13: what is the raw (uncompressed) bit rate of 640 × 480 video, 8 bits per channel, 3 channels, 10 FPS?"
+    options:
+      - text: "9,216,000 bits per second"
+        explanation: "This is 640 × 480 × 3 × 10, which forgets the 8 bits per value."
+      - text: "73,728,000 bits per second"
+        explanation: "Correct. 640 × 480 × 3 × 8 × 10 = 73,728,000 bits per second, about 74 Mbps."
+      - text: "7,372,800 bits per second"
+        explanation: "This is ten times too small: it uses 1 frame per second instead of 10."
+      - text: "24,576,000 bits per second"
+        explanation: "This leaves out the 3 color channels: 640 × 480 × 8 × 10."
+    correctIndex: 1
+  - id: bit-rate-recall
+    type: recall_term
+    conceptIds: [bit-rate]
+    prompt: "What do we call the number of bits a video or audio stream uses per second, usually given in Mbps?"
+    acceptedAnswers: ["bitrate", "bit-rate"]
+  - id: bit-rate-scenario
+    type: scenario
+    conceptIds: [bit-rate]
+    prompt: "A live stream of a football match looks sharp when the camera is still but turns into blocky smears whenever play speeds up. Resolution and frame rate are unchanged. What is the most likely cause?"
+    options:
+      - text: "The frame rate drops during fast play"
+        explanation: "The problem described is blockiness, not jerky motion, and the frame rate is unchanged."
+      - text: "Screen tearing on the viewer's monitor"
+        explanation: "Tearing shows as a horizontal break between two frames, not as blocky smears in fast scenes."
+      - text: "The bit rate is too low for scenes with lots of motion"
+        explanation: "Correct. Fast motion changes much of each frame, which needs more bits; at a fixed low bit rate the encoder must discard detail."
+      - text: "The aspect ratio changes during fast play"
+        explanation: "Aspect ratio is the frame's shape, which doesn't change mid-stream, and it would not cause blockiness."
+    correctIndex: 2
+  - id: bit-rate-explain
+    type: explain
+    conceptIds: [bit-rate]
+    prompt: "Explain what bit rate is, how to compute the raw bit rate of video, and why the compressed bit rate needed depends on the content."
+    modelAnswer: "Bit rate is how many bits of data a video stream uses per second, usually in megabits per second. Raw video's bit rate is width × height × channels × bits per value × frames per second, which is about 1.5 Gbps for 8-bit 1080p at 30 FPS. Compression cuts this by hundreds of times, but how many bits a scene needs depends on how much changes: a still scene compresses well, while fast motion, confetti or water needs many more bits. At a fixed low bit rate the encoder must throw away detail in hard scenes, which shows up as blockiness. File size is bit rate × duration, and bits (b) are not bytes (B): 8 bits make a byte."
+    rubric:
+      - "Defines bit rate as bits of data per second (e.g. Mbps)"
+      - "Gives raw bit rate as width × height × channels × bits per value × frames per second"
+      - "Explains that fast motion or fine detail needs more bits, so a low bit rate causes blockiness in those scenes"
+      - "Notes that file size = bit rate × duration, or the bits vs bytes (factor of 8) distinction"
+
+  - id: video-encoding-decoding-mcq-1
+    type: mcq
+    conceptIds: [video-encoding-decoding]
+    quickCheck: true
+    prompt: "What happens when a video is encoded, and what happens when it is decoded?"
+    options:
+      - text: "Encoding adds subtitles and audio; decoding removes them"
+        explanation: "Combining video, audio and subtitles into one file is packaging into a container, not encoding."
+      - text: "Encoding lowers the frame rate; decoding raises it back"
+        explanation: "Encoding compresses the frames' content; it normally keeps every frame, and decoding gives the same number back."
+      - text: "Encoding converts color to grayscale; decoding restores the color"
+        explanation: "Encoding keeps the color. It compresses the data, using clever ways to describe what each frame contains."
+      - text: "Encoding compresses raw frames into a small stream; decoding rebuilds frames from that stream"
+        explanation: "Correct. Encoding shrinks the huge raw frames for storage or sending; decoding turns the stream back into displayable frames."
+    correctIndex: 3
+  - id: video-encoding-decoding-mcq-2
+    type: mcq
+    conceptIds: [video-encoding-decoding]
+    prompt: "How does video encoding relate to the image compression you met in Module 13?"
+    options:
+      - text: "It is unrelated: video uses only the frame rate to shrink files"
+        explanation: "Lowering the frame rate is not how encoders work. They compress each frame's content, much as image compression does, and keep every frame."
+      - text: "It is image compression applied to each frame, plus reusing what neighbouring frames share"
+        explanation: "Correct. Inside a frame it works much like JPEG; the big extra saving comes from describing frames by how they differ from nearby ones."
+      - text: "It is always lossless, unlike JPEG"
+        explanation: "Everyday video encoding is almost always lossy, for the same reason JPEG is: the savings are enormous."
+      - text: "It stores each frame as a separate PNG file"
+        explanation: "That would be lossless and would ignore the repetition between frames, giving files far bigger than real video."
+    correctIndex: 1
+  - id: video-encoding-decoding-recall
+    type: recall_term
+    conceptIds: [video-encoding-decoding]
+    prompt: "What is the name for the two-way process of compressing raw video frames into a compact stream and turning that stream back into frames?"
+    acceptedAnswers: ["encoding and decoding", "video encoding", "encoding decoding", "video encoding/decoding"]
+  - id: video-encoding-decoding-scenario
+    type: scenario
+    conceptIds: [video-encoding-decoding]
+    prompt: "Your video model trains slowly. Monitoring shows the GPU is idle half the time while the CPU is maxed out preparing frames from MP4 files. Which change targets the actual bottleneck?"
+    options:
+      - text: "Buy a GPU with more compute cores"
+        explanation: "The GPU is already waiting half the time; more GPU compute would just wait more."
+      - text: "Increase the model's size so the GPU has more to do"
+        explanation: "That uses the idle time but makes training slower overall; the frames still arrive at the same pace."
+      - text: "Speed up decoding: use the GPU's dedicated video decoder, or decode the frames you need once and cache them"
+        explanation: "Correct. Turning compressed video back into frames is the slow step here, so making decoding faster or doing it only once removes the wait."
+      - text: "Re-encode the MP4 files at a higher bit rate"
+        explanation: "A higher bit rate means more data to decode per frame, which tends to make the CPU work harder, not less."
+    correctIndex: 2
+  - id: video-encoding-decoding-explain
+    type: explain
+    conceptIds: [video-encoding-decoding]
+    prompt: "Explain what video encoding and decoding are, how they differ from transcoding and from a container, and why decoding matters for ML pipelines."
+    modelAnswer: "Encoding compresses raw video frames, which are far too large to store or send, into a compact bitstream following a codec's rules; it is almost always lossy. Decoding rebuilds frames from that stream for playback or for a model, and for playback it must keep up in real time. Transcoding means decoding an existing video and re-encoding it with a different codec, resolution or bit rate, losing a little more quality each time. A container such as MP4 is just the file that holds the encoded video, audio and timing. In ML, every training frame must be decoded first, so decoding can become the bottleneck that leaves the GPU waiting; dedicated video hardware or caching decoded frames helps."
+    rubric:
+      - "Says encoding compresses raw frames into a small stream and decoding rebuilds frames from it"
+      - "Distinguishes transcoding (decode then re-encode) from encoding raw frames"
+      - "Distinguishes the container (e.g. MP4 holding video, audio, timing) from the encoded stream or codec"
+      - "Explains that decoding costs computation and can bottleneck ML training or inference"
+
+  - id: codec-mcq-1
+    type: mcq
+    conceptIds: [codec]
+    quickCheck: true
+    prompt: "Why can a video codec make files far smaller than compressing every frame separately as a still image?"
+    options:
+      - text: "It lowers the resolution of every frame"
+        explanation: "Codecs keep the resolution you ask for. Their saving comes from not repeating what stays the same between frames."
+      - text: "It stores occasional full keyframes and describes the frames in between by what changed"
+        explanation: "Correct. Neighbouring frames are nearly identical, so most frames are stored as motion plus small differences from nearby frames."
+      - text: "It drops most frames and repeats the remaining ones"
+        explanation: "Codecs keep every frame; the in-between frames are stored compactly, not thrown away."
+      - text: "It switches to lossless compression for each frame"
+        explanation: "Lossless compression would make files bigger, not smaller. Video codecs are almost always lossy."
+    correctIndex: 1
+  - id: codec-mcq-2
+    type: mcq
+    conceptIds: [codec]
+    prompt: "In a P-frame, a block of pixels is stored as a motion vector plus a residual. What does each part do?"
+    options:
+      - text: "The motion vector says where in a reference frame to copy the block from; the residual fixes the difference between that copy and the real block"
+        explanation: "Correct. Copy a matching block from an earlier frame, shifted by the vector, then add the small, compressed correction."
+      - text: "The motion vector stores the true direction each object is moving; the residual stores its speed"
+        explanation: "Motion vectors are chosen to save bits, block by block, and need not match true object motion. The residual is a pixel correction, not a speed."
+      - text: "The motion vector points to the next keyframe; the residual counts frames until then"
+        explanation: "Neither part is about keyframe positions. The vector points to a matching block in a reference frame; the residual is the leftover pixel difference."
+      - text: "The motion vector is a full copy of the block; the residual is a lower-quality backup"
+        explanation: "The whole point is to avoid storing the block again. The vector is just two numbers, the shift."
+    correctIndex: 0
+  - id: codec-recall
+    type: recall_term
+    conceptIds: [codec]
+    prompt: "What is the name for a specific video compression method and format, such as H.264, H.265 or AV1?"
+    acceptedAnswers: ["codecs", "video codec"]
+  - id: codec-scenario
+    type: scenario
+    conceptIds: [codec]
+    prompt: "Users complain that jumping to a random point in your app's videos takes a long time before the picture appears. The videos have a keyframe only every 10 seconds. What change helps most?"
+    options:
+      - text: "Raise the frame rate"
+        explanation: "More frames per second means more frames to decode between keyframes, making seeking slower."
+      - text: "Encode with a shorter keyframe interval, such as every 1 to 2 seconds"
+        explanation: "Correct. Decoding can only start at a keyframe, so seeking decodes forward from the last one; keyframes closer together mean fewer frames to decode, at the cost of somewhat bigger files."
+      - text: "Switch the container from MP4 to MKV"
+        explanation: "The container only holds the streams; the keyframe spacing inside the encoded video is what limits seeking."
+      - text: "Lower the bit rate"
+        explanation: "A lower bit rate changes quality and file size, not how many frames lie between keyframes."
+    correctIndex: 1
+  - id: codec-explain
+    type: explain
+    conceptIds: [codec]
+    prompt: "Explain how a video codec uses keyframes and predicted frames, and the trade-off in choosing how often keyframes appear."
+    modelAnswer: "A codec compresses within each frame much like JPEG, and across frames by exploiting that neighbouring frames are nearly identical. A keyframe (I-frame) is stored on its own, like a still image. Predicted frames are built from other frames: a P-frame copies blocks from an earlier frame, shifted by motion vectors, plus a compressed residual correcting the difference; B-frames use both an earlier and a later frame. Frequent keyframes make files bigger but make seeking faster, since decoding can only start at a keyframe, and they stop errors from lost data spreading for long. Rare keyframes give smaller files but slower seeking and longer error propagation."
+    rubric:
+      - "Says keyframes (I-frames) are stored on their own, like still images"
+      - "Explains predicted frames as motion vectors (where to copy blocks from) plus a residual difference"
+      - "Mentions B-frames use both earlier and later frames, or that within-frame compression resembles JPEG"
+      - "Explains the keyframe-interval trade-off: bigger files vs faster seeking and error recovery"
+
+  # ===========================================================================
+  # Lesson 2: Smooth playback: tearing, stutter and frame caps
+  # ===========================================================================
+  - id: screen-tearing-mcq-1
+    type: mcq
+    conceptIds: [screen-tearing]
+    quickCheck: true
+    prompt: "In a fast game you see a horizontal line across the screen, with the picture above it shifted relative to the picture below. What is going on?"
+    options:
+      - text: "Frames are arriving at uneven intervals"
+        explanation: "Uneven timing causes stuttering, which looks like jerky motion, not a horizontal split within one picture."
+      - text: "The video's bit rate is too low"
+        explanation: "A low bit rate causes blocky smears, not a clean horizontal break between two pictures."
+      - text: "A new frame was swapped in while the monitor was partway through drawing the old one"
+        explanation: "Correct. The rows drawn before the swap show the old frame and the rest show the new one: screen tearing."
+      - text: "The monitor's resolution is lower than the game's"
+        explanation: "A resolution mismatch makes the image scaled or blurry, not split along a moving line."
+    correctIndex: 2
+  - id: screen-tearing-mcq-2
+    type: mcq
+    conceptIds: [screen-tearing]
+    prompt: "A game runs at 50 FPS on a 60 Hz monitor with no synchronization. Can it tear, and why?"
+    options:
+      - text: "Yes: tearing happens whenever a swap lands mid-refresh, which can happen at any frame rate without sync"
+        explanation: "Correct. Tearing depends on when frames are swapped relative to the monitor's top-to-bottom redraw, not on which rate is higher."
+      - text: "No: tearing only happens when the frame rate is above the refresh rate"
+        explanation: "This is the common belief. Below the refresh rate there are fewer swaps, but any swap that lands mid-pass still tears."
+      - text: "No: the monitor simply shows each frame for 1.2 refreshes"
+        explanation: "A monitor can't show a fraction of a refresh. Without sync, a frame swapped in mid-pass appears only on the lower part of the screen for that pass."
+      - text: "Yes, but only if the bit rate is also too low"
+        explanation: "Bit rate concerns compressed video data and has nothing to do with when a game swaps frames."
+    correctIndex: 0
+  - id: screen-tearing-recall
+    type: recall_term
+    conceptIds: [screen-tearing]
+    prompt: "What is the name for the visible horizontal break that appears when a new frame is swapped in partway through the monitor's refresh?"
+    acceptedAnswers: ["tearing", "screen tear"]
+
+  - id: frame-stuttering-mcq-1
+    type: mcq
+    conceptIds: [frame-stuttering]
+    quickCheck: true
+    prompt: "A game's counter reads an average of 70 FPS, yet panning the camera looks jerky. What best explains this?"
+    options:
+      - text: "70 FPS is too low for smooth motion on any screen"
+        explanation: "A steady 70 FPS looks smooth. The jerkiness points to unevenness, which the average hides."
+      - text: "Some frames take much longer than others, so frames arrive unevenly even though the average is high"
+        explanation: "Correct. That is frame stuttering: a few long frames freeze the motion briefly, while the average still looks fine."
+      - text: "Two frames are being shown at once, split by a line"
+        explanation: "That is screen tearing, a split inside one refresh, not jerky timing."
+      - text: "The bit rate is too high for the monitor"
+        explanation: "Bit rate concerns compressed video data; a game draws its frames directly, and a high bit rate wouldn't make motion jerky."
+    correctIndex: 1
+  - id: frame-stuttering-recall
+    type: recall_term
+    conceptIds: [frame-stuttering]
+    prompt: "What is the name for jerky motion caused by frames arriving at uneven intervals, even when the average frame rate is high?"
+    acceptedAnswers: ["stuttering", "stutter", "frame stutter"]
+
+  - id: frame-cap-mcq-1
+    type: mcq
+    conceptIds: [frame-cap]
+    quickCheck: true
+    prompt: "A laptop game runs at 240 FPS on a 60 Hz screen and the fans are loud. You set a limit of 60 FPS. What does this change, and what doesn't it?"
+    options:
+      - text: "It saves power and heat, but without vsync or adaptive sync the game can still tear"
+        explanation: "Correct. A cap stops the wasted extra frames; tearing depends on when frames are swapped, which only synchronization controls."
+      - text: "It saves power and guarantees no tearing"
+        explanation: "The power saving is real, but a cap does not time the swaps to the monitor's redraw, so tearing can still occur."
+      - text: "It makes the game look less smooth, because 60 is far below 240"
+        explanation: "A 60 Hz screen can only show 60 images per second anyway, so the extra 180 frames were never fully seen."
+      - text: "It changes the monitor's refresh rate to match"
+        explanation: "A frame cap is a software limit on drawing; the monitor's refresh rate stays at 60 Hz."
+    correctIndex: 0
+  - id: frame-cap-mcq-2
+    type: mcq
+    conceptIds: [frame-cap, frame-stuttering]
+    prompt: "A game swings between 90 and 160 FPS and feels uneven. Why can capping it at 85 FPS make it feel smoother, even though the average drops?"
+    options:
+      - text: "A cap raises the monitor's refresh rate"
+        explanation: "The cap only limits drawing; the monitor's refresh rate is fixed."
+      - text: "A cap removes tearing, which is what made it feel uneven"
+        explanation: "A cap alone doesn't remove tearing; the feeling of unevenness here comes from varying frame times."
+      - text: "Lower frame rates always look smoother"
+        explanation: "Not in general: a steady 120 FPS looks smoother than a steady 60. What matters here is steadiness."
+      - text: "Every frame now takes about the same time, so frame pacing is even and stutter drops"
+        explanation: "Correct. 85 is below what the system can always reach, so each frame takes about 11.8 ms and the timing stops swinging."
+    correctIndex: 3
+  - id: frame-cap-recall
+    type: recall_term
+    conceptIds: [frame-cap]
+    prompt: "What is the name for a setting that limits how many frames per second a game is allowed to draw?"
+    acceptedAnswers: ["frame rate cap", "fps limit", "frame limit", "frame rate limiter"]
+
+  # ===========================================================================
+  # Lesson 3: Linking images and text: CLIP
+  # ===========================================================================
+  - id: multimodal-model-mcq-1
+    type: mcq
+    conceptIds: [multimodal-model]
+    quickCheck: true
+    prompt: "Which of these is a multimodal model?"
+    options:
+      - text: "A spam filter that reads the text of emails"
+        explanation: "Only one kind of data (text), so it is not multimodal."
+      - text: "A model that classifies photos into 1,000 labelled categories"
+        explanation: "It takes only images; its class names are output categories, not a second kind of input data."
+      - text: "A model that finds photos matching a typed description"
+        explanation: "Correct. It works with two kinds of data, text and images, and must relate them."
+      - text: "A model that does object detection and segmentation on the same photo"
+        explanation: "That is multi-task (two jobs) on one kind of data, images, not multimodal."
+    correctIndex: 2
+  - id: multimodal-model-recall
+    type: recall_term
+    conceptIds: [multimodal-model]
+    prompt: "What do we call a model that takes in or produces more than one kind of data, such as images and text?"
+    acceptedAnswers: ["multimodal", "multi-modal model", "multimodal models"]
+
+  - id: clip-mcq-1
+    type: mcq
+    conceptIds: [clip]
+    quickCheck: true
+    prompt: "You give CLIP a photo and ask it to describe what it sees. What can it actually do?"
+    options:
+      - text: "Write a new sentence describing the photo"
+        explanation: "CLIP has no part that generates text. It turns images and texts into vectors and compares them."
+      - text: "Generate a new image matching the photo's caption"
+        explanation: "CLIP produces vectors, not images. Some image generators use CLIP's text encoder, but CLIP itself cannot draw."
+      - text: "Nothing: CLIP only works on text"
+        explanation: "CLIP has an image encoder as well as a text encoder; that pairing is its whole point."
+      - text: "Score a list of candidate captions you supply and pick the best match"
+        explanation: "Correct. CLIP embeds the photo and each caption in one shared space and ranks the captions by similarity; it cannot produce one that is not on the list."
+    correctIndex: 3
+  - id: clip-mcq-2
+    type: mcq
+    conceptIds: [clip]
+    prompt: "CLIP is trained with contrastive learning from Module 10. In a batch of N image-caption pairs, what are the positives and negatives for one image?"
+    options:
+      - text: "Positive: the caption it was posted with. Negatives: the other N − 1 captions in the batch"
+        explanation: "Correct. The pairing from the web is the only supervision; every other caption in the batch serves as a negative."
+      - text: "Positive: a human-written class label. Negatives: all other class labels"
+        explanation: "CLIP uses no class labels; the captions that came with the images are the supervision."
+      - text: "Positive: an augmented copy of the same image. Negatives: other images"
+        explanation: "That is the image-only (SimCLR-style) form of contrastive learning. CLIP pairs each image with text."
+      - text: "Positive: the most similar image in the batch. Negatives: the least similar ones"
+        explanation: "Positives are fixed by the data (the image's own caption), not chosen by similarity."
+    correctIndex: 0
+  - id: clip-recall
+    type: recall_term
+    conceptIds: [clip]
+    prompt: "What is the name of OpenAI's 2021 model that puts images and text into one shared embedding space, trained contrastively on about 400 million image-text pairs?"
+    acceptedAnswers: ["contrastive language image pretraining"]
+  - id: clip-scenario
+    type: scenario
+    conceptIds: [clip]
+    prompt: "You have 2 million unlabelled product photos and want shoppers to type queries like 'red running shoes with white soles' and get matching photos. Which approach fits best?"
+    options:
+      - text: "Train an image classifier with a class for every possible query"
+        explanation: "Queries are open-ended, so no fixed list of classes can cover them, and you have no labels anyway."
+      - text: "Embed every photo with CLIP's image encoder, embed each query with its text encoder, and return the photos with the highest cosine similarity"
+        explanation: "Correct. CLIP's shared space makes text-to-image search a nearest-vector lookup, with no labels and no retraining."
+      - text: "Run a captioning model on each photo and match the query words exactly"
+        explanation: "Possible, but exact word matching misses paraphrases and captions miss details; comparing vectors in a shared space handles meaning directly."
+      - text: "Use a frame cap so photos load faster"
+        explanation: "A frame cap limits how many frames a game draws; it has nothing to do with search."
+    correctIndex: 1
+  - id: clip-explain
+    type: explain
+    conceptIds: [clip]
+    prompt: "Explain how CLIP is built and trained, and what it can and cannot do."
+    modelAnswer: "CLIP has two encoders, an image encoder (a ResNet or ViT) and a text encoder (a transformer), whose outputs are mapped to vectors of the same length in one shared embedding space. It was trained by OpenAI on about 400 million image-text pairs from the web with contrastive learning: in each batch, every image's similarity to its own caption is pushed up and its similarity to the other captions pushed down, and vice versa. Afterwards, images and texts that describe the same thing have high cosine similarity. It can rank captions, search images by text and do zero-shot classification, and its encoders are reused in image generators and VLMs. It cannot generate text: it only scores matches, and it struggles with counting and spatial relations."
+    rubric:
+      - "Describes two encoders (image and text) mapping into one shared embedding space"
+      - "Explains contrastive training on web image-caption pairs: own caption pulled close, other captions in the batch pushed away"
+      - "Says matching is scored with cosine similarity between the two vectors"
+      - "States that CLIP cannot write text and only ranks given candidates, or names uses such as search and zero-shot classification"
+
+  - id: zero-shot-classification-mcq-1
+    type: mcq
+    conceptIds: [zero-shot-classification]
+    quickCheck: true
+    prompt: "With CLIP, how do you classify a photo into 'cat', 'dog' or 'fox' without any labelled training examples of those classes?"
+    options:
+      - text: "Train a small output layer on a few labelled photos of each class"
+        explanation: "That uses labelled examples, so it is few-shot or supervised training, not zero-shot."
+      - text: "Ask CLIP to write the class name for the photo"
+        explanation: "CLIP cannot write text; it can only compare an image with texts you give it."
+      - text: "Encode prompts like 'a photo of a cat' for each class, and pick the one whose vector is most similar to the photo's vector"
+        explanation: "Correct. The classes become text prompts; the closest prompt in CLIP's shared space wins."
+      - text: "Cluster the photos with k-means and call the clusters cat, dog and fox"
+        explanation: "Clustering groups photos but doesn't know which cluster is which class; naming them needs extra information."
+    correctIndex: 2
+  - id: zero-shot-classification-mcq-2
+    type: mcq
+    conceptIds: [zero-shot-classification]
+    prompt: "An image's cosine similarities with three class prompts are 0.30, 0.22 and 0.18. Softmax on these raw scores gives roughly 0.36, 0.33, 0.32. Why does CLIP multiply the scores by about 100 before the softmax?"
+    options:
+      - text: "To change which class ranks first"
+        explanation: "Multiplying all scores by the same positive number keeps their order; the top class stays the same."
+      - text: "To turn cosine similarities into distances"
+        explanation: "Scaling does not turn similarities into distances; higher still means more similar."
+      - text: "To make the scores sum to 1"
+        explanation: "Softmax already makes the outputs sum to 1, with or without scaling."
+      - text: "To spread the scores apart so softmax gives confident probabilities, like a low temperature"
+        explanation: "Correct. 30, 22 and 18 differ by many units, so softmax gives about 0.9997 to the top class; this scale is the inverse of a temperature."
+    correctIndex: 3
+  - id: zero-shot-classification-recall
+    type: recall_term
+    conceptIds: [zero-shot-classification]
+    prompt: "What is the name for classifying images into categories the model never saw labelled examples of, by comparing them with text descriptions of each category?"
+    acceptedAnswers: ["zero shot classification", "zero-shot", "zero shot"]
+  - id: zero-shot-classification-scenario
+    type: scenario
+    conceptIds: [zero-shot-classification]
+    prompt: "A wildlife charity wants to sort camera-trap photos into 40 species. It has no labelled photos yet, and new species may be added next month. What is a sensible first approach?"
+    options:
+      - text: "Train a CNN classifier from scratch on the unlabelled photos"
+        explanation: "A classifier needs labelled examples of each species, which the charity doesn't have."
+      - text: "Use CLIP zero-shot classification with a prompt per species, and add prompts as species are added"
+        explanation: "Correct. No labels are needed, and adding a species means adding a sentence; once labelled photos pile up, a trained classifier may do better."
+      - text: "Use an object detector trained to find cars and people"
+        explanation: "It finds the wrong classes, and detection doesn't identify species."
+      - text: "Compress the photos with a newer codec first"
+        explanation: "Compression shrinks files; it does nothing to identify species."
+    correctIndex: 1
+  - id: zero-shot-classification-explain
+    type: explain
+    conceptIds: [zero-shot-classification]
+    prompt: "Explain how zero-shot classification with CLIP works, what 'zero-shot' does and does not mean, and when a normal trained classifier is better."
+    modelAnswer: "Each class is written as a text prompt, such as 'a photo of a dog', and encoded once with CLIP's text encoder. The image is encoded with the image encoder, and its cosine similarity to each prompt vector is computed; the most similar prompt is the predicted class. For probabilities, the scores are multiplied by a learned scale (like a low temperature) and passed through softmax. 'Zero-shot' means no labelled examples of these particular classes were used; the model was still trained, on hundreds of millions of image-caption pairs. Adding a class is just adding a prompt. When plenty of labelled data exists for a fixed, narrow task, a classifier trained or fine-tuned on it usually performs better."
+    rubric:
+      - "Says each class becomes a text prompt encoded by the text encoder"
+      - "Says the image vector is compared with each prompt vector by cosine similarity and the closest wins (softmax for probabilities)"
+      - "Clarifies that zero-shot means no labelled examples of the target classes, not an untrained model"
+      - "Notes that with plenty of labelled data for a fixed task, a trained or fine-tuned classifier usually does better"
+
+  # ===========================================================================
+  # Lesson 4: Models that see, talk and act
+  # ===========================================================================
+  - id: image-captioning-mcq-1
+    type: mcq
+    conceptIds: [image-captioning]
+    quickCheck: true
+    prompt: "What does an image captioning model produce?"
+    options:
+      - text: "One label from a fixed list of classes"
+        explanation: "That is image classification. A caption is a free sentence."
+      - text: "A new sentence describing the image, written one token at a time"
+        explanation: "Correct. A decoder writes the caption token by token, looking at the image and the words written so far."
+      - text: "A score for each caption in a list you supply"
+        explanation: "That is what CLIP does. A captioning model writes its own sentence."
+      - text: "Boxes around each object in the image"
+        explanation: "That is object detection. Captioning outputs text."
+    correctIndex: 1
+  - id: image-captioning-mcq-2
+    type: mcq
+    conceptIds: [image-captioning]
+    prompt: "How does a captioning model build on the encoder and decoder from Module 10?"
+    options:
+      - text: "An encoder turns the image into vectors; a decoder generates the sentence from them, token by token"
+        explanation: "Correct. Image in, sentence out: the encoder-decoder pattern with different kinds of data on each side."
+      - text: "It uses only a decoder, which reconstructs the original image"
+        explanation: "Reconstructing the input is what an autoencoder does. A captioner's decoder writes text."
+      - text: "It uses two encoders and compares their vectors"
+        explanation: "That is CLIP's design, which can score captions but not write them."
+      - text: "It uses an encoder only, which outputs the caption in one step"
+        explanation: "Captions are generated step by step by a decoder; an encoder alone produces vectors, not sentences."
+    correctIndex: 0
+  - id: image-captioning-recall
+    type: recall_term
+    conceptIds: [image-captioning]
+    prompt: "What is the name of the task of automatically writing a descriptive sentence for a picture?"
+    acceptedAnswers: ["captioning", "image caption generation"]
+
+  - id: visual-question-answering-mcq-1
+    type: mcq
+    conceptIds: [visual-question-answering]
+    quickCheck: true
+    prompt: "Which input-output pair is an example of visual question answering?"
+    options:
+      - text: "Input: a photo. Output: 'a man riding a horse on a beach'"
+        explanation: "No question was asked; describing the whole image is captioning."
+      - text: "Input: a photo. Output: boxes around each person"
+        explanation: "That is object detection, with no question and no text answer."
+      - text: "Input: a sentence. Output: a matching photo from a database"
+        explanation: "That is text-to-image search, as with CLIP."
+      - text: "Input: a photo and 'How many horses are there?'. Output: '2'"
+        explanation: "Correct. VQA takes an image plus a question and answers it."
+    correctIndex: 3
+  - id: visual-question-answering-recall
+    type: recall_term
+    conceptIds: [visual-question-answering]
+    prompt: "What is the name of the task where a model receives a picture plus a typed question about it and must answer the question?"
+    acceptedAnswers: ["visual question answering", "visual QA"]
+
+  - id: vision-language-model-mcq-1
+    type: mcq
+    conceptIds: [vision-language-model]
+    quickCheck: true
+    prompt: "Roughly how does a typical vision-language model answer a question about a photo?"
+    options:
+      - text: "It compares the photo's vector with vectors of possible answers and picks the closest"
+        explanation: "That is how CLIP would rank given answers. A VLM writes its answer."
+      - text: "It detects objects, then looks up the answer in a fixed table"
+        explanation: "No fixed table is involved. The language model writes the answer from the image and question together."
+      - text: "A vision encoder turns the image into vectors, which go into a language model alongside the question, and the language model writes the answer"
+        explanation: "Correct. Image vectors act like extra tokens in the language model's input, and it generates the answer token by token."
+      - text: "It turns the photo into a written caption first, then answers from the caption alone"
+        explanation: "Some simple pipelines do this, but a typical VLM feeds image vectors directly into the language model, so details missing from a caption are not lost."
+    correctIndex: 2
+  - id: vision-language-model-mcq-2
+    type: mcq
+    conceptIds: [vision-language-model]
+    prompt: "A VLM's vision encoder is a Vision Transformer (Module 16) with 14 × 14 pixel patches, and images are resized to 448 × 448. How many visual tokens does one image produce, if each patch becomes one token?"
+    options:
+      - text: "32"
+        explanation: "That is the number of patches along one side (448 / 14 = 32). The image is a grid of 32 × 32 patches."
+      - text: "1,024"
+        explanation: "Correct. 448 / 14 = 32 patches per side, so 32 × 32 = 1,024 patch vectors, each becoming a visual token."
+      - text: "576"
+        explanation: "576 is 24 × 24, the count for 336 × 336 images. At 448 × 448 there are 32 patches per side."
+      - text: "200,704"
+        explanation: "That is 448 × 448, the number of pixels. Tokens come from patches, not single pixels."
+    correctIndex: 1
+  - id: vision-language-model-recall
+    type: recall_term
+    conceptIds: [vision-language-model]
+    prompt: "What is the name for a model that joins a vision encoder to a large language model, so it can read images together with text and write text about them?"
+    acceptedAnswers: ["vision language model", "vision-language model", "large vision-language model"]
+  - id: vision-language-model-scenario
+    type: scenario
+    conceptIds: [vision-language-model]
+    prompt: "An insurance team wants a tool that looks at photos of damaged cars and answers free-form questions such as 'Which panels are dented?' and 'Is the windscreen cracked?'. Which kind of model fits?"
+    options:
+      - text: "CLIP on its own"
+        explanation: "CLIP can only score texts you supply against the image; it can't write a free-form answer."
+      - text: "A vision-language model"
+        explanation: "Correct. A VLM takes the image and the question together and generates a free-form text answer."
+      - text: "A standard image classifier"
+        explanation: "A classifier outputs one label from a fixed list; it can't answer varied questions in words."
+      - text: "A video codec"
+        explanation: "A codec compresses video; it doesn't interpret images or answer questions."
+    correctIndex: 1
+  - id: vision-language-model-explain
+    type: explain
+    conceptIds: [vision-language-model]
+    prompt: "Explain how a typical vision-language model turns an image and a question into a written answer, how it is trained, and one important limitation."
+    modelAnswer: "A vision encoder, often CLIP's Vision Transformer, cuts the image into patches and turns each into a vector, for example 576 vectors for a 336 × 336 image with 14 × 14 patches. A small projector maps these vectors to the language model's token-embedding size, making visual tokens. They are placed in front of the question's text tokens, and a decoder-only language model writes the answer one token at a time. Training usually first teaches only the projector on image-caption pairs, with the encoder and language model frozen, then fine-tunes on image-question-answer conversations. Limitations: visual tokens take up a lot of the context window, small details can be lost when images are shrunk, and the model can hallucinate things not in the image."
+    rubric:
+      - "Says a vision encoder (often a ViT, e.g. CLIP's) turns image patches into vectors"
+      - "Explains a projector or connector maps them into visual tokens that sit alongside text tokens in the language model's input"
+      - "Says a decoder-only language model generates the answer token by token"
+      - "Describes two-stage training (projector alignment on captions, then instruction tuning on image Q&A) or names a limitation such as context use, lost detail or hallucination"
+
+  - id: vision-language-action-model-mcq-1
+    type: mcq
+    conceptIds: [vision-language-action-model]
+    quickCheck: true
+    prompt: "What does a vision-language-action model output?"
+    options:
+      - text: "A description of the robot's surroundings, in words"
+        explanation: "Describing a scene in words is what a vision-language model does. A VLA outputs movements."
+      - text: "A 3D map of the room"
+        explanation: "Building maps is the job of methods such as SLAM (Module 19), not of a VLA."
+      - text: "Actions for a robot, such as how to move its hand and whether to close its gripper"
+        explanation: "Correct. Given camera images and an instruction, a VLA outputs robot actions, step after step."
+      - text: "A score for how well an instruction matches an image"
+        explanation: "Scoring matches is what CLIP does; a VLA must decide what to do."
+    correctIndex: 2
+  - id: vision-language-action-model-mcq-2
+    type: mcq
+    conceptIds: [vision-language-action-model]
+    prompt: "A VLA outputs robot actions as tokens. Each action number's range of −0.2 to +0.2 m is split into 256 equal bins. About how wide is each bin?"
+    options:
+      - text: "About 1.6 mm"
+        explanation: "Correct. The range is 0.4 m, and 0.4 / 256 ≈ 0.0016 m, about 1.6 mm."
+      - text: "About 0.8 mm"
+        explanation: "That would be the bin width for a 0.2 m range. Here the range is −0.2 to +0.2, which is 0.4 m."
+      - text: "About 4 mm"
+        explanation: "That would be 0.4 m split into 100 bins. With 256 bins each one is narrower."
+      - text: "About 0.4 m"
+        explanation: "That is the whole range, not one bin."
+    correctIndex: 0
+  - id: vision-language-action-model-recall
+    type: recall_term
+    conceptIds: [vision-language-action-model]
+    prompt: "What is the name for a model that takes a robot's camera images and a natural-language instruction, and outputs the robot's actions?"
+    acceptedAnswers: ["vision language action model", "vision-language-action model"]
+  - id: vision-language-action-model-scenario
+    type: scenario
+    conceptIds: [vision-language-action-model]
+    prompt: "A warehouse wants one robot arm that can follow typed requests like 'put the blue box on the top shelf' for many objects, including some it never practised with. Which approach best fits that goal?"
+    options:
+      - text: "Hand-program a separate motion routine for every object and shelf"
+        explanation: "Works for a fixed list, but it can't follow new instructions or handle objects nobody programmed."
+      - text: "A vision-language model that describes the scene in text"
+        explanation: "Describing the scene is useful, but a VLM alone outputs words, not arm movements."
+      - text: "Zero-shot classification of each object with CLIP"
+        explanation: "Recognising objects is only part of the job; it doesn't produce any movements."
+      - text: "A vision-language-action model fine-tuned on demonstrations from this robot"
+        explanation: "Correct. A VLA links images and instructions to actions, and its VLM starting point carries knowledge of many objects and words beyond the demonstrations."
+    correctIndex: 3
+  - id: vision-language-action-model-explain
+    type: explain
+    conceptIds: [vision-language-action-model]
+    prompt: "Explain what a VLA is, how it is usually built and trained, and how it can output actions."
+    modelAnswer: "A VLA takes camera images and a natural-language instruction and outputs robot actions, typically a small change in the hand's 6-DoF pose plus a gripper command, step after step in a look-act loop. It is usually built by fine-tuning a pretrained vision-language model, so it keeps the knowledge of objects and words it learned from web data. Training is mostly imitation learning: humans steer robots remotely, and the model learns to copy the recorded actions from the images and instruction, which is supervised learning, not RL. Actions can be output as tokens, by splitting each number's range into bins (for example 256) so the model writes actions like words, or by a separate continuous action head that outputs real numbers, sometimes chunks of several future actions."
+    rubric:
+      - "Says a VLA maps camera images plus a language instruction to robot actions (e.g. pose change and gripper)"
+      - "Explains it is usually a pretrained VLM fine-tuned so it keeps web knowledge of objects and language"
+      - "Describes training by imitation of recorded demonstrations (supervised), not mainly trial-and-error RL"
+      - "Describes action output as binned tokens or a continuous action head"

@@ -203,6 +203,22 @@ describe("term links", () => {
     expect(segments.map((s) => s.text).join("")).toBe("A dot product of a vector with a vector; vectors are lists.");
   });
 
+  it("matches acronym-style names only with exact capitalization", () => {
+    const acronyms = {
+      conceptOrder: ["clip", "lora", "lora-radio"],
+      concepts: {
+        clip: { term: "CLIP", aliases: [] },
+        lora: { term: "LoRA (low-rank adaptation)", aliases: ["LoRA"] },
+        "lora-radio": { term: "LoRa (long range radio)", aliases: ["LoRa"] },
+      },
+    } as unknown as ContentBundle;
+    const m = buildTermMatcher(acronyms);
+    const linked = (text: string) => splitByTerms(text, m, new Set()).filter((s) => s.conceptId).map((s) => s.conceptId);
+    expect(linked("We clip the gradient.")).toEqual([]);
+    expect(linked("CLIP scores image-text pairs.")).toEqual(["clip"]);
+    expect(linked("Fine-tune with LoRA over a LoRa link.")).toEqual(["lora", "lora-radio"]);
+  });
+
   it("matches aliases, skips the page's own concept, and ignores very short aliases", () => {
     const linked = splitByTerms("Two matrices and an inner product (dp).", matcher, new Set(), new Set(["matrix"]));
     expect(linked.filter((s) => s.conceptId).map((s) => s.conceptId)).toEqual(["dot-product"]);

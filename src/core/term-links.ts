@@ -3,16 +3,27 @@
  * text links to its own concept page.
  *
  * buildTermMatcher() compiles all written concepts' terms and aliases into
- * one regular expression (longest first, whole words, case-insensitive).
- * splitByTerms() cuts a text into plain and linked segments. The markdown
- * renderer applies it to text nodes only, never inside code, math or links.
+ * regular expressions (longest first, whole words). splitByTerms() cuts a
+ * text into plain and linked segments. The markdown renderer applies it to
+ * text nodes only, never inside code, math or links.
+ *
+ * Case: most names match case-insensitively ("Dot product" links "dot
+ * product"). Single-word names written with two or more capitals, such as
+ * acronyms ("CLIP", "IoU", "LoRA", "ResNet"), match only with the exact
+ * capitalization, so the verb "clip" never links to CLIP, and "LoRA" and
+ * "LoRa" each link to their own page.
  */
 import type { ContentBundle } from "./content/bundle.ts";
 
 export interface TermMatcher {
-  regex: RegExp | null;
-  /** lowercased term or alias -> concept id */
+  /** Names that match regardless of case. Null if there are none. */
+  insensitive: RegExp | null;
+  /** Acronym-style names that match only with exact capitalization. */
+  sensitive: RegExp | null;
+  /** lowercased name -> concept id (case-insensitive names) */
   conceptOf: Map<string, string>;
+  /** exact name -> concept id (case-sensitive names) */
+  exactConceptOf: Map<string, string>;
 }
 
 export type Segment = { text: string; conceptId?: string };
@@ -20,27 +31,47 @@ export type Segment = { text: string; conceptId?: string };
 /** Very short aliases (e.g. "dims") are skipped unless they are a concept's main term. */
 const MIN_ALIAS_LENGTH = 3;
 
+/** One word with two or more capital letters: an acronym or a stylized name. */
+export function isCaseSensitiveName(name: string): boolean {
+  return !/\s/.test(name) && (name.match(/\p{Lu}/gu)?.length ?? 0) >= 2;
+}
+
 export function buildTermMatcher(bundle: Pick<ContentBundle, "concepts" | "conceptOrder">): TermMatcher {
   const conceptOf = new Map<string, string>();
+  const exactConceptOf = new Map<string, string>();
+  /** Record a name; a name claimed by two different concepts is ambiguous and dropped. */
+  const claim = (map: Map<string, string>, key: string, id: string) => {
+    if (map.has(key) && map.get(key) !== id) map.set(key, "");
+    else map.set(key, id);
+  };
+
   for (const id of bundle.conceptOrder) {
     const concept = bundle.concepts[id];
     if (!concept) continue;
     const names = [concept.term, ...concept.aliases.filter((a) => a.length >= MIN_ALIAS_LENGTH)];
     for (const name of names) {
-      const key = name.toLowerCase();
-      // Colliding terms (same word, several meanings) are ambiguous: don't auto-link them.
-      if (conceptOf.has(key) && conceptOf.get(key) !== id) conceptOf.set(key, "");
-      else conceptOf.set(key, id);
+      if (isCaseSensitiveName(name)) claim(exactConceptOf, name, id);
+      else claim(conceptOf, name.toLowerCase(), id);
     }
   }
-  for (const [key, id] of conceptOf) if (!id) conceptOf.delete(key);
+  for (const map of [conceptOf, exactConceptOf]) {
+    for (const [key, id] of map) if (!id) map.delete(key);
+  }
 
-  const names = [...conceptOf.keys()].sort((a, b) => b.length - a.length);
-  if (names.length === 0) return { regex: null, conceptOf };
-  const escaped = names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return {
+    insensitive: compile([...conceptOf.keys()], "giu"),
+    sensitive: compile([...exactConceptOf.keys()], "gu"),
+    conceptOf,
+    exactConceptOf,
+  };
+}
+
+/** One alternation regex, longest names first, whole words only. */
+function compile(names: string[], flags: string): RegExp | null {
+  if (names.length === 0) return null;
+  const escaped = names.sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   // Whole words only: no letter or digit directly before or after the match.
-  const regex = new RegExp(`(?<![\\p{L}\\p{N}])(?:${escaped.join("|")})(?![\\p{L}\\p{N}])`, "giu");
-  return { regex, conceptOf };
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${escaped.join("|")})(?![\\p{L}\\p{N}])`, flags);
 }
 
 /**
@@ -54,18 +85,34 @@ export function splitByTerms(
   alreadyLinked: Set<string>,
   skip: ReadonlySet<string> = new Set(),
 ): Segment[] {
-  if (!matcher.regex) return [{ text }];
+  // Gather candidate matches from both regexes, then take them left to right,
+  // preferring the longer match when two start at the same place.
+  const candidates: Array<{ start: number; end: number; conceptId: string }> = [];
+  if (matcher.insensitive) {
+    for (const m of text.matchAll(matcher.insensitive)) {
+      const id = matcher.conceptOf.get(m[0].toLowerCase());
+      if (id) candidates.push({ start: m.index, end: m.index + m[0].length, conceptId: id });
+    }
+  }
+  if (matcher.sensitive) {
+    for (const m of text.matchAll(matcher.sensitive)) {
+      const id = matcher.exactConceptOf.get(m[0]);
+      if (id) candidates.push({ start: m.index, end: m.index + m[0].length, conceptId: id });
+    }
+  }
+  if (candidates.length === 0) return [{ text }];
+  candidates.sort((a, b) => a.start - b.start || b.end - a.end);
+
   const segments: Segment[] = [];
   let last = 0;
-  for (const match of text.matchAll(matcher.regex)) {
-    const conceptId = matcher.conceptOf.get(match[0].toLowerCase());
-    if (!conceptId || skip.has(conceptId) || alreadyLinked.has(conceptId)) continue;
-    const start = match.index;
-    if (start > last) segments.push({ text: text.slice(last, start) });
-    segments.push({ text: match[0], conceptId });
-    alreadyLinked.add(conceptId);
-    last = start + match[0].length;
+  for (const c of candidates) {
+    if (c.start < last) continue; // overlaps a match already taken
+    if (skip.has(c.conceptId) || alreadyLinked.has(c.conceptId)) continue;
+    if (c.start > last) segments.push({ text: text.slice(last, c.start) });
+    segments.push({ text: text.slice(c.start, c.end), conceptId: c.conceptId });
+    alreadyLinked.add(c.conceptId);
+    last = c.end;
   }
   if (last < text.length) segments.push({ text: text.slice(last) });
-  return segments;
+  return segments.length ? segments : [{ text }];
 }

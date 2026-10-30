@@ -20,8 +20,9 @@ Backprop is a local, offline study app for AI/ML/CV concepts. **docs/PRD.md is t
   - Automated WCAG AA contrast test. `npm run e2e` now also covers Phase 3 features.
 - **Phase 4 batch 1 (Part 1: Math toolkit): done, spot-checked.** Modules 1-3 (40 concepts).
 - **Phase 4 batch 2 (Part 2: ML foundations): done, spot-checked.** Modules 4-7 (82 concepts).
-- **Phase 4 batch 3 (Part 3: Deep learning): done, awaiting the learner's spot-check.** Modules 8-12 (100 concepts).
-- **Next: Phase 4 batch 4 (Part 4: Computer vision, Modules 14-20; Module 13 is done), after the spot-check.** Writer brief template: one agent per module, then fact-check agents. One Part per batch, in curriculum order (Part 6 any time before Part 7). After each batch: validator green, an independent fact-check pass, a short batch report, then the learner spot-checks about 10% before the next batch.
+- **Phase 4 batch 3 (Part 3: Deep learning): done, spot-checked.** Modules 8-12 (100 concepts).
+- **Phase 4 batch 4 (Part 4: Computer vision): done, awaiting the learner's spot-check.** Modules 13-20 (157 concepts).
+- **Next: Phase 4 batch 5 (Part 5: Language, agents and generative AI, Modules 21-25), after the spot-check.** Then Part 6 (computing, any time before Part 7) and Part 7. Writer brief template: one agent per module, then fact-check agents. One Part per batch, in curriculum order (Part 6 any time before Part 7). After each batch: validator green, an independent fact-check pass, a short batch report, then the learner spot-checks about 10% before the next batch.
 - The full curriculum map (659 planned ids) and all 20 term-collision groups are in `content/`.
 - `source-notes/` holds the learner's original notes, unedited: `tech_and_ml_notes.md`, `computer_vision_glossary.md`, `extra_terms.tsv`. Never modify them. Copy entries verbatim into `notesOriginal` (TSV entries as `Term: note`), and apply the PRD's Accuracy corrections through `notesCorrection`.
 

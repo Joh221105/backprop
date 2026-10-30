@@ -1,0 +1,2490 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 18: Segmentation and dense prediction (Part 4: Computer vision).
+# Masks and the three kinds of segmentation, how masks are scored, the
+# encoder-decoder networks that produce them (U-Net, LinkNet, PSPNet),
+# instance and promptable segmentation, and other per-pixel tasks:
+# pose, depth and optical flow.
+
+moduleId: cv-segmentation
+
+lessons:
+  - id: cv-segmentation-1
+    moduleId: cv-segmentation
+    title: "Labeling and scoring every pixel"
+    order: 1
+    conceptIds: [mask, semantic-segmentation, instance-segmentation, panoptic-segmentation, mean-iou, dice-coefficient]
+  - id: cv-segmentation-2
+    moduleId: cv-segmentation
+    title: "Encoder-decoder networks: U-Net and LinkNet"
+    order: 2
+    conceptIds: [one-by-one-convolution, encoder-decoder-skip-connections, unet, linknet]
+  - id: cv-segmentation-3
+    moduleId: cv-segmentation
+    title: "Scene context, instance masks and promptable models"
+    order: 3
+    conceptIds: [pyramid-pooling-module, pspnet, mask-rcnn, promptable-segmentation]
+  - id: cv-segmentation-4
+    moduleId: cv-segmentation
+    title: "Dense prediction beyond masks: pose, depth and motion"
+    order: 4
+    conceptIds: [keypoint-pose, pose-estimation, depth-estimation, optical-flow]
+
+concepts:
+  # -------------------------------------------------------------------------
+  # Lesson 1: Labeling and scoring every pixel
+  # -------------------------------------------------------------------------
+  - id: mask
+    term: "Segmentation mask"
+    aliases: ["pixel mask"]
+    lessonId: cv-segmentation-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [pixel, image-as-array]
+    related: [semantic-segmentation, instance-segmentation, binary-thresholding, ground-truth]
+    compareWith: [kernel-image-mask]
+    bridges:
+      - conceptId: image-as-array
+        relation: special-case-of
+        sentence: "A mask is an image-shaped array with the photo's height and width, but each entry says 'belongs' or 'doesn't' instead of holding a color."
+    definition: "A grid with the same height and width as an image that marks which pixels belong to something: 1 for in, 0 for out. Segmentation models output masks, one per class or per object."
+    analogy: "A stencil cut to the exact outline of an object. Lay it over the photo and only that object's pixels show through; everything else is covered."
+    analogyLimit: "A stencil is all-or-nothing, but models usually output a soft mask first, a probability for each pixel, which is then cut at a threshold (often 0.5) into ones and zeros. And one image can need many masks, or one label map that packs every class into a single grid."
+    simpleExplanation: null
+    deepExplanation: |
+      Object detection (Module 17) answers "where is it?" with a box. A box is a rough answer: a
+      person's box also contains background between their arms and legs. A **mask** is the exact
+      answer: it marks precisely which pixels belong to the object.
+
+      Masks come in a few forms:
+
+      - **Binary mask:** a height × width grid of 0s and 1s. 1 means the pixel belongs to the object
+        or class, 0 means it doesn't. One mask per object or per class.
+      - **Soft mask:** the same grid, but holding probabilities between 0 and 1, which is what a
+        network actually outputs. A threshold (often 0.5) turns it into a binary mask.
+      - **Label map:** one grid for all classes at once, where each pixel holds a class number
+        (0 = background, 1 = road, 2 = car, ...). Splitting it by class gives one binary mask each.
+
+      Because a mask lines up pixel for pixel with the image, it is easy to use. Multiply the image
+      by the mask and only the object remains (a "cut-out"). Count the 1s and you have the object's
+      area in pixels. Compare a predicted mask with a hand-drawn true mask and you can score how
+      well they overlap (later in this lesson).
+
+      Datasets often store masks compactly, as polygon outlines or run-length codes ("12 zeros, then
+      5 ones, ..."), because most of a mask is long runs of the same value.
+    example: |
+      A 4 × 6 photo of a ball, and its binary mask:
+
+      ```
+      0 0 0 0 0 0
+      0 0 1 1 0 0
+      0 1 1 1 1 0
+      0 0 1 1 0 0
+      ```
+
+      The ball covers 2 + 4 + 2 = 8 of the 24 pixels, a third of the image. Multiplying every pixel of
+      the photo by its mask value keeps those 8 pixels and turns the other 16 black.
+    confusions: |
+      Not the "mask" of classical image processing (Module 14), which is another name for a filter
+      kernel: a small grid of weights slid over the image. A segmentation mask is image-sized and
+      marks membership. Not a bounding box either: a box is four numbers and includes background; a
+      mask follows the outline.
+
+  - id: semantic-segmentation
+    term: "Semantic segmentation"
+    aliases: []
+    lessonId: cv-segmentation-1
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [mask, image-classification, cross-entropy, softmax]
+    related: [unet, pspnet, mean-iou, object-detection, panoptic-segmentation]
+    compareWith: [instance-segmentation]
+    bridges:
+      - conceptId: image-classification
+        relation: extends
+        sentence: "Image classification gives one label to the whole image; semantic segmentation asks the same question at every single pixel."
+      - conceptId: mask
+        relation: extends
+        sentence: "Its output is one label map for the image, which splits into one mask per class."
+    definition: "Labeling every pixel of an image with a class, such as road, car or sky. It says what each pixel shows, but not which object it belongs to: two touching cars become one 'car' region."
+    analogy: "Coloring a map by land type: every patch is colored forest, water or town. Where two forests touch, the map shows one green area, because it records the type of land, not where one forest ends and the next begins."
+    analogyLimit: "A map maker knows where the borders are; the model decides every pixel from the image alone, and its edges are often a few pixels off. Map regions are also tidy blobs, while a model labels each pixel separately, so stray specks of the wrong class can appear."
+    simpleExplanation: null
+    deepExplanation: |
+      **Why it exists.** A classifier can say "this scan contains a tumor". A doctor planning surgery
+      needs to know *which pixels* are tumor. Semantic segmentation gives that answer for every pixel.
+
+      **What the model outputs.** For an image of height $H$ and width $W$ and a list of $C$ classes,
+      the network outputs $C$ scores at every pixel: an $H \times W \times C$ block. A softmax at each
+      pixel turns its scores into probabilities, and the most likely class becomes that pixel's
+      label. The result is an $H \times W$ **label map**.
+
+      **How it learns.** Training images come with hand-drawn label maps. The loss is the
+      cross-entropy (Module 5) at each pixel, averaged over all pixels. Every pixel is its own small
+      classification problem.
+
+      **The design problem.** Classification networks shrink the image as they go, often to 1/32 of
+      its height and width, because a single label doesn't need the location. Segmentation needs the
+      location back. This module's networks solve that in different ways: U-Net rebuilds the full
+      size with help from earlier layers, and PSPNet adds a view of the whole scene. The first
+      network trained end to end for this task, the fully convolutional network (FCN), appeared in
+      2015.
+
+      **What it does not do.** Every pixel of every car gets the same label, "car". The model can't
+      tell you how many cars there are. That is instance segmentation, next.
+    example: |
+      A street photo of 512 × 512 pixels with 4 classes: road, car, person, sky. The network outputs
+      512 × 512 × 4 scores: four for each of the 262,144 pixels.
+
+      At one pixel the scores might be road 2.1, car 0.3, person −1.0, sky −2.0 (illustrative). The
+      softmax gives road the highest probability, so that pixel is labeled road. Doing this at every
+      pixel produces the label map. Two parked cars that touch come out as a single connected "car"
+      region.
+    confusions: |
+      Image classification gives one label per image; object detection gives a box and label per
+      object; semantic segmentation gives a label per pixel but no object identities. Separating the
+      individual objects is instance segmentation, and combining both views is panoptic segmentation.
+    notesOriginal: |
+      Segmentation: which pixels belong to each object
+      - Semantic Segmentation: labels each pixel by class, doesnt distinguish between instances of same class
+
+      | **Semantic Segmentation** | Classifies every individual pixel into a semantic category without distinguishing separate instances. | Pixel-wise label mask ($H \times W$) |
+    notesCorrection: null
+
+  - id: instance-segmentation
+    term: "Instance segmentation"
+    aliases: []
+    lessonId: cv-segmentation-1
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [semantic-segmentation, mask, object-detection, bounding-box]
+    related: [mask-rcnn, panoptic-segmentation, promptable-segmentation, mean-average-precision]
+    compareWith: [semantic-segmentation, object-detection]
+    bridges:
+      - conceptId: semantic-segmentation
+        relation: extends
+        sentence: "Semantic segmentation says which pixels are 'car'; instance segmentation also says which car each pixel belongs to."
+      - conceptId: object-detection
+        relation: extends
+        sentence: "Object detection finds each object and draws a box; instance segmentation replaces each box with the object's exact pixel outline."
+    definition: "Finding each individual object in an image and giving it its own pixel mask and class. Two touching cars become two separate masks, car 1 and car 2."
+    analogy: "Cutting each person out of a group photo with scissors: you end up with one separate cut-out per person, even though everyone is 'a person' and they stand shoulder to shoulder."
+    analogyLimit: "Scissors give each bit of paper to one cut-out, but predicted instance masks can overlap. And the leftover background (sky, road, walls) gets no cut-out at all, unlike in panoptic segmentation (next)."
+    simpleExplanation: null
+    deepExplanation: |
+      **Why it exists.** Many jobs need separate objects, not just a class per pixel: counting cells
+      under a microscope, tracking each pedestrian, or telling a robot which one apple to pick.
+      Semantic segmentation merges touching objects of the same class, so it can't do these.
+
+      **What it outputs.** A list with one entry per object found: a class, a confidence score and a
+      binary mask. Pixels that belong to no object (sky, road) are simply left out.
+
+      **How it usually works.** The most common recipe is *detect, then segment*:
+
+      1. Run an object detector to find each object's box and class.
+      2. Inside each box, predict which pixels belong to the object, producing a small mask.
+      3. Place each mask back into the image at its box's position.
+
+      Mask R-CNN (later in this module) is the classic example. Because each object is handled
+      separately, two masks can overlap, for example where one person stands in front of another.
+
+      **How it is scored.** Like detection, with mean average precision (Module 17), except that a
+      prediction counts as a match when its *mask* overlaps the true mask enough (mask IoU), rather
+      than its box.
+    example: |
+      A street photo with 3 cars and 2 people.
+
+      - Semantic segmentation: one "car" region (two of the cars touch, so they merge), one "person"
+        region, plus road, sky and so on.
+      - Instance segmentation: 5 masks, each with a class and a score, such as car 0.97, car 0.95,
+        car 0.88, person 0.93, person 0.81 (illustrative scores). No masks for road or sky. You can
+        now count the cars: 3.
+    confusions: |
+      Separating pixels by class is semantic segmentation. Instance segmentation separates the
+      individual objects, so same-class objects get different masks. It also ignores uncountable
+      background such as sky and road, which panoptic segmentation covers.
+    notesOriginal: |
+      Segmentation: which pixels belong to each object
+      - Instance Segmentation: separates objects by class
+
+      | **Instance Segmentation** | Detects objects and delineates an individual pixel mask for each distinct instance. | Instance-specific masks + Class labels |
+    notesCorrection: "Separating pixels by class is what semantic segmentation already does. Instance segmentation separates each individual object: every car gets its own mask, even though all the cars share the class 'car'. (The glossary line in your notes has it right.)"
+
+  - id: panoptic-segmentation
+    term: "Panoptic segmentation"
+    aliases: []
+    lessonId: cv-segmentation-1
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [semantic-segmentation, instance-segmentation]
+    related: [mask, mean-iou]
+    compareWith: [instance-segmentation]
+    bridges:
+      - conceptId: semantic-segmentation
+        relation: extends
+        sentence: "Like semantic segmentation, it gives every pixel a class, background included."
+      - conceptId: instance-segmentation
+        relation: extends
+        sentence: "Like instance segmentation, it gives each countable object its own identity, so the two views are merged into one map."
+    definition: "Giving every pixel both a class and, for countable objects, an instance id, so a single map covers the whole scene. Background 'stuff' such as sky and road gets a class only; 'things' such as cars and people each get their own id."
+    analogy: "A city map where land types (park, water, road) are simply colored in, but every building also gets its own street number. Every spot on the map is accounted for, and no spot belongs to two things."
+    analogyLimit: "A city map is drawn once with care; a panoptic model must decide from pixels what is a thing and what is stuff, and must settle conflicts where its guesses overlap. Many systems do that by merging separate semantic and instance outputs with simple rules."
+    simpleExplanation: null
+    deepExplanation: |
+      **The gap it fills.** Semantic segmentation labels every pixel but can't separate objects.
+      Instance segmentation separates objects but ignores the background, and its masks can overlap.
+      A self-driving car needs both: where the drivable road is, *and* where each pedestrian is.
+
+      **Stuff and things.** Panoptic segmentation splits classes into two kinds:
+
+      - **Things:** countable objects with a clear shape, such as cars, people and dogs. Each one
+        gets an instance id.
+      - **Stuff:** uncountable regions with no fixed shape, such as sky, road, grass and water. They
+        get a class only.
+
+      **The output.** Every pixel gets exactly one answer: a class, plus an id if the class is a
+      thing. No pixel is left unlabeled and no pixel belongs to two objects. "Panoptic" means "seeing
+      everything".
+
+      **How it is done.** Early systems ran a semantic model and an instance model, then merged them:
+      the more confident object wins where masks overlap, and instance masks overwrite the stuff
+      labels beneath them. Later models predict the unified map directly. The task was named in a
+      2018 paper (published at CVPR 2019), together with a metric, panoptic quality (PQ), that scores how well each predicted segment
+      matches a true one.
+    example: |
+      Five pixels from a street scene, labeled three ways (stuff: sky, road; things: car, person):
+
+      | pixel | semantic | instance | panoptic |
+      | --- | --- | --- | --- |
+      | A | sky | (none) | sky |
+      | B | road | (none) | road |
+      | C | car | car #1 | car, id 1 |
+      | D | car | car #2 | car, id 2 |
+      | E | person | person #1 | person, id 1 |
+
+      Only the panoptic column gives every pixel a label *and* tells car 1 from car 2.
+    confusions: |
+      Not instance segmentation: instance ignores stuff and allows overlapping masks; panoptic labels
+      every pixel exactly once. Not just running two models side by side either: their outputs must
+      be reconciled so that each pixel has one answer.
+    notesOriginal: |
+      | **Panoptic Segmentation** | Combines semantic segmentation ("stuff" like sky, road) and instance segmentation ("things" like cars, people). | Unified per-pixel semantic and instance ID map |
+    notesCorrection: null
+
+  - id: mean-iou
+    term: "Mean IoU (mIoU)"
+    aliases: ["mIoU", "mean intersection over union"]
+    lessonId: cv-segmentation-1
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [iou, semantic-segmentation, accuracy, true-false-positives-negatives]
+    related: [class-imbalance, dice-coefficient, panoptic-segmentation]
+    compareWith: [mean-average-precision]
+    bridges:
+      - conceptId: iou
+        relation: extends
+        sentence: "Mean IoU takes the IoU from Module 17, computes it on sets of pixels for one class at a time, then averages over the classes."
+      - conceptId: accuracy
+        relation: fixes-flaw-in
+        sentence: "Pixel accuracy suffers from the accuracy paradox of Module 7: a huge background class can hide total failure on a small class. Mean IoU gives every class an equal vote."
+    definition: "The standard score for semantic segmentation: compute the IoU between predicted and true pixels for each class, then average over the classes. It runs from 0 to 1, and small classes count as much as large ones."
+    analogy: "A report card that averages a student's grade per subject, not per question answered. Acing 95 math questions can't hide a zero on the 5-question history quiz: history still counts as one full subject."
+    analogyLimit: "A subject grade only counts right answers. Per-class IoU also punishes false alarms, pixels wrongly given that class, so a model can't score well on 'person' by calling everything a person."
+    simpleExplanation: null
+    deepExplanation: |
+      **IoU for one class.** Treat the pixels predicted as class $c$ as one set and the pixels truly
+      of class $c$ as another. Their IoU is the overlap divided by the combined area. Counting pixels
+      as in Module 7:
+
+      $$\text{IoU}_c = \frac{TP_c}{TP_c + FP_c + FN_c}$$
+
+      Here $TP_c$ (true positives) counts pixels that are class $c$ in both the prediction and the
+      truth; $FP_c$ (false positives) counts pixels predicted as $c$ that are really something else;
+      $FN_c$ (false negatives) counts pixels of class $c$ that the model called something else.
+      Pixels that are correctly *not* $c$ don't appear at all.
+
+      **Average over classes.** With $C$ classes:
+
+      $$\text{mIoU} = \frac{1}{C} \sum_{c=1}^{C} \text{IoU}_c$$
+
+      The $\sum$ adds up the per-class scores, and dividing by $C$ averages them. Every class gets
+      the same weight, however many pixels it covers.
+
+      **Why not pixel accuracy?** Pixel accuracy (the share of pixels labeled correctly) is dominated
+      by big classes like road and sky. A model that never finds people can still score 95%. Mean IoU
+      exposes it, because "person" is one of the classes being averaged.
+
+      **In practice.** Benchmarks usually add up $TP_c$, $FP_c$ and $FN_c$ over the whole test set
+      first and then compute each class's IoU, rather than averaging per-image scores. A class that
+      appears in neither the prediction nor the truth is skipped, since its IoU would be 0/0.
+    example: |
+      A 1,000-pixel image: 950 road pixels and 50 person pixels.
+
+      **Model 1** labels everything road. Pixel accuracy: 950/1,000 = 95%.
+
+      - Road: TP = 950, FP = 50 (the person pixels), FN = 0, so IoU = 950/1,000 = 0.95.
+      - Person: TP = 0, FP = 0, FN = 50, so IoU = 0/50 = 0.
+      - mIoU = (0.95 + 0) / 2 = **0.475**.
+
+      **Model 2** finds 40 of the 50 person pixels but also calls 10 road pixels "person".
+
+      - Road: TP = 940, FP = 10, FN = 10, so IoU = 940/960 ≈ 0.979.
+      - Person: TP = 40, FP = 10, FN = 10, so IoU = 40/60 ≈ 0.667.
+      - mIoU ≈ (0.979 + 0.667) / 2 ≈ **0.823**. Pixel accuracy: 980/1,000 = 98%.
+
+      Pixel accuracy moved only from 95% to 98%; mIoU jumped from 0.475 to 0.823, which matches how
+      much better Model 2 really is.
+    confusions: |
+      Not mean average precision (mAP, Module 17), which scores detections or instance masks ranked
+      by confidence across many thresholds. mIoU scores a single label map per image, class by class.
+      Not pixel accuracy, which lets big classes hide small ones. Dice is a close cousin that weights
+      the overlap twice (next).
+    notesOriginal: |
+      *   **Mean Intersection over Union (mIoU):** Primary evaluation metric for semantic segmentation, averaging IoU scores across all distinct classes.
+    notesCorrection: null
+
+  - id: dice-coefficient
+    term: "Dice coefficient"
+    aliases: ["Dice score", "Sørensen-Dice coefficient", "Dice similarity coefficient"]
+    lessonId: cv-segmentation-1
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [f1-score, iou, mask, true-false-positives-negatives]
+    related: [mean-iou, class-imbalance, loss-function, unet]
+    compareWith: [f1-score, iou]
+    bridges:
+      - conceptId: f1-score
+        relation: special-case-of
+        sentence: "Dice is the F1 score from Module 7 computed on pixels: overlapping pixels are the true positives."
+      - conceptId: iou
+        relation: contrasts
+        sentence: "Dice and IoU measure the same overlap with different formulas; Dice counts the overlap twice, so it always reads at least as high as IoU."
+    definition: "An overlap score between a predicted mask and the true mask: twice the overlapping pixels divided by the total pixels in both masks. It runs from 0 (no overlap) to 1 (identical) and equals the F1 score computed on pixels."
+    analogy: "Two doctors each shade the tumor on their own copy of a scan. Dice asks: of all the ink both of them put down, what share landed where the other doctor also shaded? Ink in the overlap counts once for each doctor."
+    analogyLimit: "The two doctors are equals, while in practice one mask is the truth and the other a prediction (the formula still treats them symmetrically). And ink is all-or-nothing, while the 'soft Dice' used as a training loss works with probabilities between 0 and 1."
+    simpleExplanation: |
+      Dice compares two masks by how much they overlap. It counts the overlapping pixels twice, once
+      for each mask, and divides by the total size of both masks. Identical masks score 1; masks that
+      don't touch score 0. It is the same score as F1 from Module 7, with pixels as the items being
+      found. Like F1, it ignores the many background pixels that both masks correctly leave out,
+      which is why it is popular for small targets such as tumors.
+    deepExplanation: |
+      **Formula.** Let $A$ be the set of predicted pixels and $B$ the set of true pixels. $|A|$ means
+      the number of pixels in $A$, and $A \cap B$ means the pixels in both:
+
+      $$\text{Dice} = \frac{2\,|A \cap B|}{|A| + |B|}$$
+
+      **Why it equals F1.** Overlap pixels are true positives: $TP = |A \cap B|$. Predicted pixels
+      outside the truth are false positives: $FP = |A| - TP$. True pixels the model missed are false
+      negatives: $FN = |B| - TP$. So $|A| + |B| = 2TP + FP + FN$, and
+
+      $$\text{Dice} = \frac{2TP}{2TP + FP + FN} = F_1$$
+
+      which is exactly F1 (the harmonic mean of precision and recall) written in counts. True
+      negatives never appear, which is why Dice isn't flattered by a huge, easy background.
+
+      **Relation to IoU.** IoU (also called the Jaccard index, $J$) is $\frac{TP}{TP + FP + FN}$.
+      Some algebra links the two:
+
+      $$\text{Dice} = \frac{2J}{1 + J} \qquad J = \frac{\text{Dice}}{2 - \text{Dice}}$$
+
+      They agree at 0 and at 1, and in between Dice is always higher: IoU 0.5 is Dice 0.667, IoU 0.8
+      is Dice 0.889. For one pair of masks they always rank the same way, so a Dice threshold and an
+      IoU threshold are simply different numbers for the same requirement. Averaged over many images
+      they can rank two models differently, because Dice punishes a few bad masks less.
+
+      **As a loss.** Medical segmentation often trains with **soft Dice loss**:
+      $1 - \frac{2\sum_i p_i g_i}{\sum_i p_i + \sum_i g_i}$, where $p_i$ is the predicted probability
+      at pixel $i$, $g_i$ is 1 if pixel $i$ is truly the target and 0 otherwise, and $\sum_i$ adds up
+      over all pixels. It optimizes overlap directly, so a tiny lesion matters as much as a big
+      organ. It is often added to the per-pixel cross-entropy.
+
+      **Edge case.** If both masks are empty, Dice is 0/0. Tools usually define it as 1 (a correct
+      "nothing here") or skip that image; check which, because it changes averages.
+    example: |
+      A tumor's true mask $B$ has 40 pixels. The predicted mask $A$ has 50 pixels, 30 of which overlap
+      the truth.
+
+      - Dice = $\frac{2 \times 30}{50 + 40} = \frac{60}{90} \approx 0.667$.
+      - As F1: precision = 30/50 = 0.6, recall = 30/40 = 0.75, F1 = $\frac{2 \times 0.6 \times 0.75}{0.6 + 0.75} = \frac{0.9}{1.35} \approx 0.667$. Same number.
+      - IoU = $\frac{30}{50 + 40 - 30} = \frac{30}{60} = 0.5$, and indeed $\frac{2 \times 0.5}{1 + 0.5} \approx 0.667$.
+    confusions: |
+      Not IoU: for the same masks Dice is higher (IoU 0.5 is Dice 0.667), so never compare a Dice
+      score with an IoU score directly. Dice and F1 are the same formula; "Dice" is the name used
+      for masks and medical images, "F1" for classifiers. And Dice for one mask is not mean IoU,
+      which averages IoU over classes.
+    visual:
+      kind: formula
+      spec: "\\text{Dice} = \\frac{2\\,|A \\cap B|}{|A| + |B|} = \\frac{2TP}{2TP + FP + FN} = \\frac{2\\,\\text{IoU}}{1 + \\text{IoU}}"
+    notesOriginal: |
+      *   **Dice Coefficient / F1-Score:** Measures overlap between ground truth and prediction masks:
+          $$\text{Dice} = \frac{2 \times |A \cap B|}{|A| + |B|}$$
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 2: Encoder-decoder networks: U-Net and LinkNet
+  # -------------------------------------------------------------------------
+  - id: one-by-one-convolution
+    term: "1×1 convolution"
+    aliases: ["1x1 convolution", "pointwise convolution"]
+    lessonId: cv-segmentation-2
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [cnn-convolution, feature-map, channels, weight-matrix]
+    related: [bottleneck-layer, depthwise-separable-convolution, pspnet, unet, feature-pyramid-network]
+    compareWith: [average-pooling]
+    bridges:
+      - conceptId: cnn-convolution
+        relation: special-case-of
+        sentence: "A 1×1 convolution is an ordinary CNN convolution whose kernel covers a single position, so it mixes channels but never looks at neighbours."
+      - conceptId: weight-matrix
+        relation: extends
+        sentence: "At every position it multiplies that position's list of channel values by one shared weight matrix, the layer from Module 1, reused across the whole image."
+    definition: "A convolution whose kernel is one pixel wide and one pixel tall: at each position it blends that position's channel values into new channels, without looking at neighbours. It is the standard cheap way to change the number of channels."
+    analogy: "One recipe card applied to every bowl on a long counter: each bowl's own ingredients (its channels) are combined into new mixtures by the same recipe, and no bowl borrows anything from the bowl next to it."
+    analogyLimit: "A recipe makes one mixture, while a 1×1 convolution makes many output channels at once, each with its own weights, usually followed by an activation function. It can also increase the number of channels, not only reduce it."
+    simpleExplanation: |
+      Every position in a feature map holds a list of channel values, for example 256 numbers
+      describing what was found at that spot. A 1×1 convolution takes each position on its own and
+      blends its list into a new list, often a shorter one. It uses the same blend at every position
+      and never looks at neighbouring positions, so the height and width stay the same. Networks use
+      it to cheaply shrink or grow the number of channels, and segmentation networks use it to turn
+      their final features into one score per class at every pixel.
+    deepExplanation: |
+      **What it computes.** A CNN convolution (Module 16) slides a kernel over the feature map; a
+      $3 \times 3$ kernel looks at each position and its 8 neighbours, across all input channels. A
+      $1 \times 1$ kernel looks at the position alone, but still across *all* input channels, so it
+      is really $1 \times 1 \times C_{in}$ in size.
+
+      At each position, with input channel vector $\mathbf{x}$ (length $C_{in}$, the number of input
+      channels), it computes
+
+      $$\mathbf{y} = W\mathbf{x} + \mathbf{b}$$
+
+      where $W$ is a weight matrix with $C_{out}$ rows and $C_{in}$ columns, $\mathbf{b}$ is a bias
+      vector, and $\mathbf{y}$ has length $C_{out}$, the number of output channels. The same $W$ is
+      used at every position (weight sharing). So a 1×1 convolution is a small fully connected layer
+      applied to every pixel separately. With an activation function after it, it adds a nonlinear
+      step per pixel, an idea popularized in 2013.
+
+      **Cost.** It has $C_{in} \times C_{out}$ weights (plus $C_{out}$ biases). A $3 \times 3$
+      convolution with the same channels has 9 times as many, because each output also weighs 9
+      neighbours.
+
+      **Where you meet it.**
+
+      - ResNet's bottleneck block (Module 8) squeezes 256 channels to 64 and back with 1×1
+        convolutions.
+      - FPN (Module 17) uses them to give every level the same channel count before adding levels.
+      - PSPNet (lesson 3) shrinks each pooled map's channels with one.
+      - U-Net's last layer is a 1×1 convolution that maps 64 feature channels to one score per class.
+      - Depthwise separable convolution (Module 16) pairs a per-channel spatial filter with a 1×1
+        "pointwise" convolution that mixes the channels.
+
+      **Edge cases.** It can't see shape or texture, because it never looks beyond one position;
+      that comes from the larger kernels around it. And don't confuse it with the "1×1 bin" in
+      PSPNet's pyramid pooling, which is a pooling step that averages the whole map into one cell.
+    example: |
+      **One position.** Its 3 input channels hold $[2, 1, 3]$. Two filters:
+
+      - Filter 1, weights $[0.5, -1, 1]$: $0.5 \times 2 - 1 \times 1 + 1 \times 3 = 3$.
+      - Filter 2, weights $[0, 2, -1]$: $0 + 2 - 3 = -1$ (a ReLU would turn it into 0).
+
+      This position's output is $[3, -1]$ before the activation: 3 channels became 2. The same two
+      filters are applied at every other position.
+
+      **A real layer.** A $64 \times 64 \times 256$ feature map through a 1×1 convolution with 64
+      filters becomes $64 \times 64 \times 64$, using $256 \times 64 = 16{,}384$ weights. A $3 \times 3$
+      convolution doing the same channel change needs $9 \times 16{,}384 = 147{,}456$.
+    confusions: |
+      Not pooling: pooling shrinks height and width and keeps the channels; a 1×1 convolution keeps
+      height and width and changes the channel count. It is not a do-nothing layer either: it
+      learns how to recombine channels. And PSPNet's "1×1 grid" is a pooling bin, not this.
+    notesOriginal: |
+      **PSPNet: pyramid based image segmentation architecture, focuses on context, especially for images where objects blend together
+        - 1x1 convolution on each grid (looks at each pixel 1 by 1), reduces the amount of channel/depth of the grids (compression)
+    notesCorrection: null
+
+  - id: encoder-decoder-skip-connections
+    term: "Encoder-decoder skip connection"
+    aliases: ["U-Net skip connection", "long skip connection"]
+    lessonId: cv-segmentation-2
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [bottleneck-encoder-decoder, encoder, decoder, feature-map, upsampling]
+    related: [unet, linknet, feature-pyramid-network, semantic-segmentation]
+    compareWith: [residual-connection]
+    bridges:
+      - conceptId: bottleneck-encoder-decoder
+        relation: fixes-flaw-in
+        sentence: "The bottleneck squeezes everything into a small code, which blurs fine detail; these connections hand the decoder detailed encoder features around the bottleneck."
+      - conceptId: residual-connection
+        relation: contrasts
+        sentence: "A residual connection adds a block's input to its output one or two layers later; these connections jump across the whole network, and in U-Net they concatenate rather than add."
+    definition: "Links that copy the encoder's feature maps at each resolution straight across to the decoder layer of the same resolution, where they are joined with the decoder's upsampled features. They bring back the fine spatial detail lost on the way down."
+    analogy: "Walking down a spiral staircase, you leave a detailed note on each landing about what you see there. Climbing back up, you pick up the note on each landing, so you remember exactly what that level looked like instead of reconstructing it from a vague memory."
+    analogyLimit: "A note is read once and set aside; the decoder stacks the encoder's features next to its own and then learns, through further layers, how to combine them. And the notes are learned feature maps, not copies of the original image."
+    simpleExplanation: null
+    deepExplanation: |
+      **The problem.** An encoder (Module 10) shrinks the image step by step, for example from 256 ×
+      256 to 16 × 16, while building up features about *what* is in it. Down there the network knows
+      "tumor", but each feature-map cell covers a 16 × 16 patch of pixels. A decoder that upsamples
+      (Module 16) from only that coarse map can't know where the edges fall inside each patch, so
+      its masks come out as soft blobs.
+
+      **The fix.** Keep the encoder's feature map at every resolution and send it across:
+
+      1. The encoder produces a feature map at each size, for example 128, 64 and 32 pixels wide.
+      2. The decoder upsamples its features back to 32, then 64, then 128.
+      3. At each size, the encoder's map of that same size is joined with the decoder's map. The two
+         must have the same height and width to line up pixel for pixel.
+      4. Convolutions then mix the two, combining *what* (from the decoder) with *where exactly* (from
+         the encoder's early, high-resolution layers, which respond to edges and fine texture).
+
+      **Two ways to join.** U-Net **concatenates**: it stacks the two maps along the channel axis, so
+      the channel count adds up. LinkNet **adds** them, which needs equal channel counts and keeps
+      the result smaller (lesson's last concept).
+
+      **A bonus.** These connections also give gradients short paths back to the early layers during
+      backpropagation, which makes training easier.
+
+      **What travels.** Feature maps computed by the encoder's layers, not the raw image.
+    example: |
+      A U-Net on 256 × 256 images. At the 64 × 64 level the encoder's feature map has 128 channels.
+      Coming back up, the decoder upsamples its 32 × 32 features to 64 × 64 with 128 channels.
+
+      Concatenating gives a 64 × 64 × 256 block (128 + 128 channels). Two 3 × 3 convolutions then
+      reduce it back to 128 channels before the decoder upsamples again to 128 × 128, where the next
+      skip connection joins in.
+    confusions: |
+      Not a residual connection: a residual connection is a short hop inside a block, adding input to
+      output; an encoder-decoder skip connection spans the network from encoder to decoder and in
+      U-Net concatenates. It carries feature maps, not the original image. FPN (Module 17) has similar
+      sideways links but adds them after a 1×1 convolution and predicts at every level.
+    notesOriginal: |
+      - U-net adds an upsampling (decoder) path that expands back to original resolution
+        - *skip connections passes the feature maps before the encoder downsamples to the decoder (contains important spatial information, needed to restore quality)
+    notesCorrection: null
+
+  - id: unet
+    term: "U-Net"
+    aliases: ["UNet"]
+    lessonId: cv-segmentation-2
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [encoder-decoder-skip-connections, semantic-segmentation, one-by-one-convolution, transposed-convolution, autoencoder]
+    related: [linknet, feature-pyramid-network, dice-coefficient, max-pooling, data-augmentation, vae, diffusion-model]
+    compareWith: [linknet]
+    bridges:
+      - conceptId: autoencoder
+        relation: extends
+        sentence: "U-Net has the autoencoder's shape, an encoder that shrinks and a decoder that grows, but its goal is a label for every pixel, not a copy of the input."
+      - conceptId: encoder-decoder-skip-connections
+        relation: extends
+        sentence: "U-Net is the network that made the skip connections you just met famous: one at every level, joined by concatenation."
+    definition: "A segmentation network shaped like a U: an encoder shrinks the image into rich features, a decoder grows them back to full size, and skip connections link each encoder level to the matching decoder level. It outputs a class score for every pixel."
+    analogy: "Sketch, then ink. First you squint at the whole scene to decide what is where (going down the U). Then you redraw it at full size, checking the detailed notes you made at each zoom level so the outlines land on the right pixels (coming up the U)."
+    analogyLimit: "An artist squints once; U-Net shrinks in several steps with learned filters, and every part of it is trained together from labeled masks rather than following a plan. Its 'notes' are learned feature maps, not sketches of the image."
+    simpleExplanation: |
+      A U-Net has two halves. The left half, the encoder, shrinks the image step by step while
+      learning what is in it. The right half, the decoder, grows that understanding back to the
+      image's full size. Shrinking blurs exact locations, so at every size the encoder also hands its
+      detailed features straight across to the decoder through skip connections. The decoder stacks
+      them with its own features and can then draw sharp outlines, ending with a label for every
+      pixel.
+    deepExplanation: |
+      **Origin.** U-Net was introduced in 2015 for biomedical images, such as cells under a
+      microscope, where only a few dozen labeled images may exist. It trained well from so few
+      examples with heavy data augmentation (Module 9), and it became the default segmentation
+      network, especially in medicine.
+
+      **The encoder (left side of the U).** Each level applies two 3 × 3 convolutions with ReLU, then
+      a 2 × 2 max pooling that halves the height and width. The channel count doubles at each level:
+      64, 128, 256, 512, and 1,024 at the bottom of the U (the bottleneck).
+
+      **The decoder (right side).** Each level:
+
+      1. Upsamples with a 2 × 2 transposed convolution (Module 16), doubling height and width and
+         halving the channels.
+      2. Concatenates the encoder's feature map of the same size (the skip connection).
+      3. Applies two 3 × 3 convolutions with ReLU.
+
+      **The output.** A final 1×1 convolution maps the last 64 channels to $C$ scores per pixel, one
+      for each class. A softmax per pixel and the per-pixel cross-entropy (often plus Dice loss)
+      train it.
+
+      **Why it works.** At each decoder level, the upsampled features say *what* is there (they come
+      from deep, context-rich layers), and the skip connection says *where exactly* (it comes from
+      shallow, high-resolution layers). The convolutions learn to combine the two.
+
+      **Details and edge cases.**
+
+      - The original used convolutions without padding, so maps shrank slightly at each step: a 572 ×
+        572 input gave a 388 × 388 output, and encoder maps were cropped before concatenation. Most
+        modern versions pad, so the output matches the input size.
+      - With four halvings, the input's height and width must be divisible by 16.
+      - Concatenation is costly: the convolution after each join sees twice the channels. LinkNet
+        (next) adds instead.
+      - The shape spread far beyond segmentation: the denoising networks inside many image
+        diffusion models (Module 24) are U-Nets.
+    example: |
+      A padded U-Net segmenting tumors in 256 × 256 grayscale scans (2 classes: tumor, background):
+
+      | level | encoder map | decoder map after concatenation |
+      | --- | --- | --- |
+      | 1 | 256 × 256 × 64 | 256 × 256 × (64 + 64) |
+      | 2 | 128 × 128 × 128 | 128 × 128 × (128 + 128) |
+      | 3 | 64 × 64 × 256 | 64 × 64 × (256 + 256) |
+      | 4 | 32 × 32 × 512 | 32 × 32 × (512 + 512) |
+      | bottom | 16 × 16 × 1,024 | (none) |
+
+      After level 1's convolutions the map is 256 × 256 × 64. The final 1×1 convolution turns it into
+      256 × 256 × 2: a tumor score and a background score at every pixel. The scan size works because
+      256 / 16 = 16.
+    confusions: |
+      Not an autoencoder: an autoencoder must squeeze everything through its bottleneck and rebuild
+      the input, while U-Net's skip connections deliberately bypass the bottleneck and its output is
+      a label map. Not FPN (Module 17): FPN has a similar shape but adds levels together and predicts
+      at every level, while U-Net concatenates and makes one full-resolution prediction. The skip
+      connections carry encoder feature maps, never the raw image.
+    visual:
+      kind: diagram
+      spec: "The U shape. Left side, top to bottom: five stacked blocks shrinking in height and growing in width, labeled 256×256×64, 128×128×128, 64×64×256, 32×32×512, and at the bottom 16×16×1024, with downward arrows labeled '2×2 max pool'. Right side, bottom to top: blocks growing back to 256×256×64, with upward arrows labeled '2×2 up-conv'. Horizontal grey arrows labeled 'copy and concatenate' run from each left block to the same-height right block. Input image at top left, output mask at top right after a '1×1 conv' arrow. Hovering a level highlights its encoder map, the skip arrow and the concatenated decoder map."
+    notesOriginal: |
+      U-net: CNN segmentation, typical classification CNN downsamples (encoder) that shrinks image while extracting abstract features (this is good for "what object is this", but not for "exactly which pixels belong to it"
+      - U-net adds an upsampling (decoder) path that expands back to original resolution
+        - *skip connections passes the feature maps before the encoder downsamples to the decoder (contains important spatial information, needed to restore quality)
+      - Bottleneck: bottom of the U, where the network knows what the object is, but don't know the pixel perfect details of where its exact boundaries are (trying to upscale without help results in a blurry low res guess
+        - the skip connection allows the encoder to pass the original high res image to the decoder before compression, so it can concatenate it with the low res guess after upsampling
+          - important that we don't add them together since it will smudge it, having the original image as a reference, allows clear segmentation
+      - e.g., takes an medical scan, down sample it, knows there is a tumor, then it upsamples to draw the exact outline of the tumor (segmentation)
+    notesCorrection: "The skip connections don't pass the original high-resolution image. They pass the encoder's feature maps at each matching resolution level (as your earlier line says), and the decoder concatenates them with its upsampled features. Those maps are already processed by the encoder's convolutions, so they carry useful detail such as edges rather than raw pixels."
+
+  - id: linknet
+    term: "LinkNet"
+    aliases: []
+    lessonId: cv-segmentation-2
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [unet, encoder-decoder-skip-connections, resnet]
+    related: [feature-pyramid-network, residual-connection, one-by-one-convolution]
+    compareWith: [unet]
+    bridges:
+      - conceptId: unet
+        relation: contrasts
+        sentence: "LinkNet keeps U-Net's U shape but joins each skip connection by adding encoder features to decoder features instead of concatenating them."
+      - conceptId: resnet
+        relation: extends
+        sentence: "Its encoder is a ResNet (ResNet-18 in the original), reused from image classification."
+    definition: "A lightweight U-shaped segmentation network that merges each skip connection by adding the encoder's features to the decoder's, instead of concatenating them. Adding keeps the channel count down, so it needs fewer weights and runs faster."
+    analogy: "Two ways to combine two transparent sheets of notes: file them side by side in a binder (concatenate: you keep both, but there is twice as much paper to read) or lay one on top of the other (add: half the paper to read, but the marks blend together)."
+    analogyLimit: "Overlaid marks can't be pulled apart again, but the network is trained knowing its features will be added, so it learns to arrange them so that useful information survives. And concatenation isn't free detail: the layers after it must learn to use the extra channels."
+    simpleExplanation: null
+    deepExplanation: |
+      **Why it exists.** U-Net's concatenation doubles the channels at every join, so the
+      convolutions after each join do twice the work. LinkNet (2017) was designed for real-time
+      segmentation, for example on a car's camera feed, where speed matters.
+
+      **How it works.**
+
+      1. **Encoder:** a ResNet-18 (Module 8), whose blocks halve the height and width and grow the
+         channels level by level.
+      2. **Decoder blocks:** each one shrinks the channels with a 1×1 convolution, upsamples with a
+         transposed convolution, and expands the channels again with another 1×1 convolution.
+      3. **The link:** at each level, the encoder's output is **added** element by element to the
+         decoder's features at the same size. Adding needs the two maps to have the same height,
+         width *and* channel count.
+
+      **The trade-off.**
+
+      - **Adding:** the result has as many channels as each input, so the next convolution has half
+        the weights and does about half the work. Less memory, faster.
+      - **Concatenating:** both sets of features stay separate, and the next layer learns how to
+        weigh each. It is more flexible, at twice the cost.
+
+      Adding can blend encoder and decoder features before the network has a chance to weigh them,
+      which may cost some boundary sharpness. How much depends on the task and the data, so it is a
+      speed-versus-flexibility choice rather than a clear win either way.
+    example: |
+      A 3 × 3 convolution right after a join, producing 256 output channels (weights, ignoring
+      biases):
+
+      - U-Net style, concatenating 256 + 256 = 512 channels: $9 \times 512 \times 256 = 1{,}179{,}648$.
+      - LinkNet style, adding into 256 channels: $9 \times 256 \times 256 = 589{,}824$.
+
+      Exactly half the weights, and roughly half the multiplications at every pixel of that level.
+    confusions: |
+      LinkNet adds, like a residual connection, but its links run across the network from encoder to
+      decoder, not around a single block. FPN (Module 17) also adds sideways links, but it predicts
+      objects at every level; LinkNet makes one full-resolution mask, like U-Net.
+    notesOriginal: |
+      LinkNet: same as u-net, but adds the feature/encoder map to the decoder/upsampled image instead of concatenating
+      - when concatenating, we are doubling the number of channels, convolution layer needs to do twice as much math
+      - Adding makes it faster, but it can blend features together, losing some crispness/granularity
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 3: Scene context, instance masks and promptable models
+  # -------------------------------------------------------------------------
+  - id: pyramid-pooling-module
+    term: "Pyramid pooling module"
+    aliases: ["PPM"]
+    lessonId: cv-segmentation-3
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [average-pooling, feature-map, one-by-one-convolution, upsampling]
+    related: [pspnet, receptive-field, dilated-convolution, semantic-segmentation]
+    compareWith: [feature-pyramid-network]
+    bridges:
+      - conceptId: average-pooling
+        relation: extends
+        sentence: "It runs average pooling four times side by side, each onto a different grid, from one cell for the whole map up to a 6 × 6 grid."
+    definition: "A block that average-pools a feature map onto several coarse grids (1 × 1, 2 × 2, 3 × 3 and 6 × 6 in PSPNet), shrinks each result's channels with a 1×1 convolution, upsamples them back and concatenates them with the original map. It gives every pixel a summary of the whole scene and of its region."
+    analogy: "Before describing one spot in a photo, you glance at it four ways: the whole picture at once, its four quarters, a 3 × 3 tic-tac-toe grid, and a finer 6 × 6 grid. Then you write those four summaries next to every spot's own detailed notes."
+    analogyLimit: "A person glances one view at a time; the four poolings run in parallel, and their 'summaries' are averaged feature values, not descriptions. The four grid sizes are a design choice from PSPNet, not a law."
+    simpleExplanation: null
+    deepExplanation: |
+      The module works on the feature map a backbone produces (not on the raw image). Steps:
+
+      1. **Pool at four scales.** Average-pool the feature map onto a 1 × 1 grid (one average of the
+         whole map: global context), a 2 × 2 grid (quarters), a 3 × 3 grid and a 6 × 6 grid (smaller
+         regions). The pooling windows stretch to fit the map, so the grids are the same for any
+         input size ("adaptive" pooling).
+      2. **Shrink channels.** A 1×1 convolution on each pooled map cuts its channels, in PSPNet to a
+         quarter, so the four together match the original channel count.
+      3. **Upsample.** Stretch each pooled map back to the feature map's height and width, blending
+         neighbouring values (bilinear upsampling).
+      4. **Concatenate.** Stack the four upsampled maps with the original feature map along the
+         channel axis.
+
+      After step 4, every position holds its own local features *plus* summaries of its 6 × 6 cell,
+      its 3 × 3 cell, its quarter and the whole scene. The layers after the module can use all of
+      them to decide that position's class. Step 4 is easy to forget, but without it the local
+      detail would be thrown away.
+    example: |
+      A $60 \times 60 \times 2048$ feature map:
+
+      - Pooled grids: $1 \times 1$, $2 \times 2$, $3 \times 3$, $6 \times 6$, which is $1 + 4 + 9 + 36 = 50$ cells, each with 2,048 channels.
+      - 1×1 convolutions cut each to 512 channels ($2048 / 4$).
+      - Each is upsampled to $60 \times 60 \times 512$.
+      - Concatenated with the original: $2048 + 4 \times 512 = 4096$ channels, a $60 \times 60 \times 4096$ map.
+    confusions: |
+      Not a feature pyramid network (Module 17): FPN builds a pyramid out of the backbone's different
+      layers and predicts at each level; the pyramid pooling module pools one feature map at several
+      grid sizes and feeds a single prediction. Its "1 × 1" grid is pooling, not a 1×1 convolution.
+    notesOriginal: |2
+        - Pyramid Pooling Module (PPM)
+          - splits into 4 zoom levels that runs simultaneously, averaging out pixels at different grid levels to look through the scene in different lenses
+            - 1x1 grid: captures the global context (whole image becomes 1 pixel, but has a lot of depth/channels, color, texture, lighting, etc.)
+            - 2x2 grid: captures massive structures
+            - 3x3 grid: captures medium-sized regions
+            - 6x6 grid: captures small regions
+    notesCorrection: null
+
+  - id: pspnet
+    term: "PSPNet"
+    aliases: ["Pyramid Scene Parsing Network"]
+    lessonId: cv-segmentation-3
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [pyramid-pooling-module, semantic-segmentation, dilated-convolution, receptive-field, resnet, backbone]
+    related: [feature-pyramid-network, mean-iou, one-by-one-convolution]
+    compareWith: [unet]
+    bridges:
+      - conceptId: pyramid-pooling-module
+        relation: extends
+        sentence: "PSPNet is a CNN backbone with the pyramid pooling module you just met placed on top, followed by a layer that labels each pixel."
+      - conceptId: receptive-field
+        relation: fixes-flaw-in
+        sentence: "On paper a deep network's receptive field is large, but in practice its pixels draw on a much smaller area and rarely see the whole scene; pyramid pooling hands every pixel a summary of the entire image in one step."
+      - conceptId: unet
+        relation: contrasts
+        sentence: "U-Net fixes missing detail with skip connections; PSPNet fixes the other failure, missing context, by pooling the whole scene."
+    definition: "Pyramid Scene Parsing Network: a semantic segmentation network that puts a pyramid pooling module on top of a CNN backbone, so each pixel's label is decided with the whole scene in view. It targets mistakes that local evidence alone can't fix, such as calling a boat on a river a car."
+    analogy: "Up close, a gray shape in a photo could be a car or a boat. Once you notice the water all around it, 'boat' is obvious. PSPNet makes every pixel take in the whole picture before it votes on its label."
+    analogyLimit: "A person brings knowledge of the world to that judgement; PSPNet only has averaged features from a few coarse grids, learned from labeled examples. If training scenes never showed a combination, the context can mislead it as easily as help."
+    simpleExplanation: |
+      A pixel's own neighbourhood is sometimes not enough to tell what it is: a gray patch might be
+      part of a car or of a boat. PSPNet first runs a standard image network that turns the picture
+      into detailed features. Then it summarizes those features at four zoom levels, from one summary
+      of the whole scene to a 6 by 6 grid of regions. It stretches each summary back to full size and
+      stacks it next to the detailed features, so every pixel sees both its surroundings and the whole
+      scene. A final layer then labels each pixel.
+    deepExplanation: |
+      **The problem.** PSPNet (2017) came from scene parsing: labeling every pixel of busy, everyday
+      scenes with many classes. Its authors found three kinds of errors that came from missing
+      context: wrong relationships (a boat on water labeled "car"), confusable classes (a building
+      labeled partly "building" and partly "skyscraper"), and small, inconspicuous objects that get
+      absorbed by their surroundings. A deep network's receptive field (Module 16) is large on paper,
+      but in practice its outputs rely on a much smaller area.
+
+      **The pipeline.**
+
+      1. **Backbone.** A pretrained ResNet in which the last stages use dilated convolutions
+         (Module 16) instead of further downsampling. The feature map stays at 1/8 of the input size
+         instead of 1/32, keeping more spatial detail. A 480 × 480 image gives a 60 × 60 × 2048 map.
+      2. **Pyramid pooling.** Average-pool that map onto 1 × 1, 2 × 2, 3 × 3 and 6 × 6 grids. A 1×1
+         convolution cuts each to 512 channels ($2048 / 4$, where 4 is the number of levels).
+      3. **Upsample and concatenate.** Each pooled map is stretched back to 60 × 60 with bilinear
+         upsampling and stacked with the original 2,048-channel map: 4,096 channels in all. This is
+         where local detail and global context meet.
+      4. **Predict.** A 3 × 3 convolution mixes everything; a 1×1 convolution outputs one score per
+         class at each of the 60 × 60 positions; the scores are upsampled 8 times to full size.
+
+      Training uses per-pixel cross-entropy, plus an extra (auxiliary) loss attached to a middle layer
+      of the backbone to help the deep network train. PSPNet took first place in the ImageNet scene
+      parsing challenge in 2016.
+
+      **Edge cases.** There are no skip connections from early layers, and the final 8 times
+      upsampling is plain blending, so thin structures and exact boundaries can come out soft; that
+      is where U-Net-style designs do better. The DeepLab family attacks the same context problem
+      with dilated convolutions at several rates side by side instead of pooling.
+    example: |
+      A 480 × 480 street photo through PSPNet (shapes as height × width × channels):
+
+      | step | shape |
+      | --- | --- |
+      | backbone output (1/8 size) | 60 × 60 × 2,048 |
+      | pooled: 1×1, 2×2, 3×3, 6×6 | 50 cells in total, 2,048 channels each |
+      | after 1×1 convolutions | 512 channels each |
+      | upsampled and concatenated | 60 × 60 × 4,096 |
+      | class scores, e.g. 150 classes | 60 × 60 × 150 |
+      | upsampled 8 times | 480 × 480 × 150 |
+
+      A gray patch on a river that a context-free model calls "car" now sees, through the 1 × 1 and
+      2 × 2 summaries, that the scene is full of water features, and is labeled "boat".
+    confusions: |
+      Not a feature pyramid network: FPN combines different layers and predicts at each level;
+      PSPNet pools one feature map at several grid sizes and makes one prediction. Not U-Net: U-Net
+      recovers detail through skip connections; PSPNet adds context and has no skip connections. The
+      "1 × 1" pooling grid is not a 1×1 convolution, though PSPNet uses both.
+    notesOriginal: |
+      **PSPNet: pyramid based image segmentation architecture, focuses on context, especially for images where objects blend together
+      - Two steps of compression
+        - Pyramid Pooling Module (PPM)
+          - splits into 4 zoom levels that runs simultaneously, averaging out pixels at different grid levels to look through the scene in different lenses
+            - 1x1 grid: captures the global context (whole image becomes 1 pixel, but has a lot of depth/channels, color, texture, lighting, etc.)
+            - 2x2 grid: captures massive structures
+            - 3x3 grid: captures medium-sized regions
+            - 6x6 grid: captures small regions
+        - 1x1 convolution on each grid (looks at each pixel 1 by 1), reduces the amount of channel/depth of the grids (compression)
+    notesCorrection: "The note stops one step short. After the 1×1 convolutions, the pooled maps are upsampled back to the feature map's size and concatenated with the original feature map. That last step is what combines local detail with global context; without it the network would keep only the coarse summaries."
+
+  - id: mask-rcnn
+    term: "Mask R-CNN"
+    aliases: []
+    lessonId: cv-segmentation-3
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [faster-rcnn, instance-segmentation, mask, region-proposal]
+    related: [feature-pyramid-network, detection-head, promptable-segmentation, pose-estimation, keypoint-pose]
+    compareWith: [faster-rcnn]
+    bridges:
+      - conceptId: faster-rcnn
+        relation: extends
+        sentence: "Mask R-CNN is Faster R-CNN with one more output head: next to the class and the box for each region, it predicts a small mask."
+    definition: "An instance segmentation model (2017) that extends the Faster R-CNN detector with a third branch predicting a pixel mask inside each detected box. It also introduced RoIAlign, a precise way to cut out each box's features."
+    analogy: "A detective who already circles each suspect in a crowd photo and writes their name now also traces each suspect's exact outline inside the circle."
+    analogyLimit: "A detective traces at full detail; Mask R-CNN predicts a small fixed-size mask for each box (for example 28 × 28) and stretches it to the box's size, so very fine details like hair come out soft."
+    simpleExplanation: null
+    deepExplanation: |
+      Mask R-CNN (2017) is the classic *detect, then segment* model.
+
+      1. **Propose regions.** As in Faster R-CNN (Module 17), a backbone (often with an FPN) produces
+         feature maps and a region proposal network suggests boxes that may contain objects.
+      2. **Cut out each region's features with RoIAlign.** The older method, RoIPool, rounded each
+         box's edges to the nearest cell of the coarse feature map. That shifted the crop by up to a
+         cell, which can be many pixels: harmless for a box label, damaging for a pixel mask. RoIAlign
+         skips the rounding and reads features at exact positions by blending neighbouring cells.
+      3. **Three heads per region.** One gives the class, one refines the box, and the new mask head,
+         a small convolutional network, predicts a small mask: a probability per cell that it belongs
+         to the object. It predicts one mask per class and uses the one for the class chosen by the
+         class head, so the mask head never has to decide the class itself.
+      4. **Paste back.** The mask is resized to the box, thresholded at 0.5 and placed into the image.
+
+      The mask head is trained with a per-pixel binary cross-entropy loss. The same design also
+      handles pose estimation (lesson 4) by predicting one small mask per body keypoint.
+    example: |
+      A detected person's box is 112 × 56 pixels. The mask head outputs a 28 × 28 grid of
+      probabilities, which is resized to 112 × 56 and thresholded at 0.5 to give the person's mask.
+
+      Why RoIAlign matters: on a feature map with one cell per 16 pixels, a box edge at pixel 103 sits
+      at cell 103/16 ≈ 6.44. RoIPool rounds that to 6, shifting the crop by 0.44 × 16 ≈ 7 pixels.
+      RoIAlign keeps 6.44.
+    confusions: |
+      Faster R-CNN gives boxes and classes; Mask R-CNN adds a mask per box, so it does instance
+      segmentation, not semantic segmentation. Its masks are separate per object and may overlap.
+      RoIAlign is a feature-cropping step, not a separate model.
+
+  - id: promptable-segmentation
+    term: "Promptable segmentation model"
+    aliases: ["promptable segmentation"]
+    lessonId: cv-segmentation-3
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [instance-segmentation, foundation-model, mask, transformer]
+    related: [mask-rcnn, vision-transformer, clip, zero-shot-classification]
+    compareWith: []
+    bridges:
+      - conceptId: foundation-model
+        relation: special-case-of
+        sentence: "A promptable segmentation model is a foundation model for masks: trained once on a huge, varied dataset, then used on new images and kinds of objects without retraining."
+    definition: "A segmentation model that returns a mask for whatever you point at: you give a prompt such as a click, a box or, in some models, a short text phrase, and it outputs that object's mask, even for kinds of objects it was never specifically trained on. Segment Anything (Meta, 2023) is the best-known example."
+    analogy: "An assistant with scissors: you tap any object in a photo and they cut it out neatly, whatever it is, without needing to know its name first."
+    analogyLimit: "A person knows what an object is; the model mostly finds a coherent region around the prompt and may cut out a part (a shirt) when you meant the whole (the person). That is why such models often return several candidate masks. And someone, or another system, still has to supply the prompts."
+    simpleExplanation: null
+    deepExplanation: |
+      **What changed.** The models so far in this module learn a fixed list of classes from a labeled
+      dataset; to add a new class you collect masks and retrain. A promptable model is trained once
+      to segment "the thing at this spot", for any thing.
+
+      **How Segment Anything (SAM) is organized.**
+
+      1. **Image encoder:** a large vision transformer (Module 16) that turns the image into features.
+         It is the slow part, but it runs only once per image.
+      2. **Prompt encoder:** turns clicks, boxes or a rough mask into a few vectors.
+      3. **Mask decoder:** a small, fast network that combines the two and outputs masks, usually
+         three candidates (for example part, larger part, whole object) with a predicted quality
+         score each.
+
+      Because only the small decoder reruns for each new prompt, the model responds fast enough for
+      interactive clicking. It was trained on a very large collection of masks built partly with the
+      model's own help: people corrected its suggestions, and the improved model then proposed more
+      masks.
+
+      **What it does not do.** Its masks come without class names; pair it with a detector or a
+      classifier when you need labels. Quality can drop on unusual image types, such as some medical
+      scans, where fine-tuning helps. Later versions extend the idea to video (SAM 2, 2024), and
+      other models accept text prompts.
+
+      **Uses.** Labeling tools (a click instead of tracing an outline), photo editing, and producing
+      training masks for smaller, specialized models.
+    example: |
+      You click once on a dog's ear. The model returns three candidate masks: the ear, the head and
+      the whole dog, each with a quality score. You pick "whole dog". A second click on the background
+      as a "not this" point trims a patch of grass the mask had included. Tracing the same outline by
+      hand could take a minute or more.
+    confusions: |
+      Not semantic segmentation: there is no fixed class list and no class labels in the output. Not
+      CLIP (Module 20), which matches whole images with text and outputs no masks. A prompt here is
+      usually a click or a box, not a sentence.
+
+  # -------------------------------------------------------------------------
+  # Lesson 4: Dense prediction beyond masks: pose, depth and motion
+  # -------------------------------------------------------------------------
+  - id: keypoint-pose
+    term: "Keypoint (pose)"
+    aliases: ["pose keypoint", "body keypoint"]
+    lessonId: cv-segmentation-4
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [keypoints, pixel]
+    related: [pose-estimation, six-dof-pose, mask-rcnn]
+    compareWith: [keypoints]
+    bridges:
+      - conceptId: keypoints
+        relation: contrasts
+        sentence: "Module 15's keypoints are whatever distinctive spots a detector happens to find, like corners; pose keypoints are fixed, named body parts, such as 'left elbow', to be found on every person."
+    definition: "A named point on a body or object, such as the left wrist or the nose, located by its pixel coordinates in an image. A fixed list of keypoints, joined into a skeleton, describes a pose."
+    analogy: "The numbered dots of a connect-the-dots stick figure: each dot is a specific joint, and joining the dots in a fixed order draws the figure's posture."
+    analogyLimit: "A connect-the-dots puzzle shows every dot; in real photos some joints are hidden behind the body or outside the frame, so each keypoint also carries a visibility flag or a confidence score."
+    simpleExplanation: null
+    deepExplanation: |
+      A pose keypoint is defined by a dataset's **keypoint list**, so every annotated person has the
+      same points in the same order. The widely used COCO person format has 17:
+
+      - Face: nose, left and right eye, left and right ear (5).
+      - Arms: left and right shoulder, elbow and wrist (6).
+      - Legs: left and right hip, knee and ankle (6).
+
+      Each keypoint is stored as $(x, y, v)$: its pixel column $x$, its pixel row $y$, and a
+      visibility flag $v$ (in COCO, 0 = not labeled, 1 = labeled but hidden, 2 = visible). A
+      **skeleton** lists which keypoints connect, such as shoulder to elbow to wrist, so a pose can be
+      drawn as a stick figure.
+
+      Other lists exist for faces (dozens of facial landmarks), hands (a point per finger joint),
+      animals, and objects such as the corners of a box a robot must grasp. Keypoints can also be 3D,
+      with a depth coordinate.
+
+      Left and right refer to the person's own left and right, not the viewer's, a frequent source of
+      labeling and flipping bugs (mirroring an image for data augmentation must also swap the left and
+      right labels).
+    example: |
+      One person in COCO format is 17 × 3 = 51 numbers. For example, a left wrist at $(412, 230, 2)$
+      is visible at column 412, row 230. A right ankle hidden behind a table might be $(380, 455, 1)$:
+      labeled, but not visible.
+    confusions: |
+      Not the keypoints of classical feature detection (Module 15), which are any distinctive image
+      spots, with no fixed names, used for matching. Pose keypoints have fixed meanings. Not a 6-DoF
+      pose (Module 19), which is a rigid object's position and rotation in 3D.
+
+  - id: pose-estimation
+    term: "Pose estimation"
+    aliases: ["human pose estimation"]
+    lessonId: cv-segmentation-4
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [keypoint-pose, object-detection]
+    related: [mask-rcnn, depth-estimation, six-dof-pose, unet]
+    compareWith: []
+    bridges:
+      - conceptId: keypoint-pose
+        relation: extends
+        sentence: "Pose estimation is the task of finding those keypoints in an image, for every person in it."
+    definition: "Finding the keypoints, such as joints, of each person or object in an image to describe how it is positioned. The output is a set of 2D (or 3D) coordinates per person, usually drawn as a skeleton."
+    analogy: "Marking a photo so a puppeteer could copy it: for each figure, put a dot where every string attaches (head, hands, elbows, knees), so a puppet could be posed the same way."
+    analogyLimit: "A puppeteer sees the figure clearly; models must handle hidden joints, crowds of overlapping people and loose clothing, and they must decide which dots belong to which person."
+    simpleExplanation: null
+    deepExplanation: |
+      **Two strategies.**
+
+      1. **Top-down:** first detect each person with an object detector, crop each box, then find
+         the keypoints inside each crop. Accurate, but the cost grows with the number of people.
+      2. **Bottom-up:** find every keypoint in the whole image at once (all elbows, all knees), then
+         group them into people. The cost barely depends on how many people there are; the grouping
+         step is the hard part.
+
+      **Heatmaps: pose as dense prediction.** Most networks don't output coordinates directly.
+      They output one **heatmap** per keypoint type: a grid of scores, like a soft mask, that peaks
+      where that keypoint is. The highest point of the "left wrist" heatmap gives the wrist's
+      location. Producing these maps calls for the same encoder-decoder designs as segmentation.
+
+      **3D.** 3D pose is often estimated by "lifting" the 2D keypoints with a second network, or by
+      using several cameras.
+
+      **Uses.** Fitness and physiotherapy apps, motion capture for animation, sign-language
+      recognition, sports analysis and robots that work near people.
+    example: |
+      A top-down system finds 3 people. One person's box happens to be exactly 256 × 192 pixels
+      (height × width), so it is cropped without resizing. The network outputs 17 heatmaps of 64 × 48,
+      a quarter of the size in each direction. The "left wrist" heatmap peaks at column 20, row 30,
+      which is column 80, row 120 in the crop ($\times 4$). The crop's top-left corner is at column
+      300, row 100 of the photo, so the wrist is at about column 380, row 220.
+    confusions: |
+      Not 6-DoF object pose (Module 19), which finds a rigid object's 3D position and rotation rather
+      than a set of joints. Not action recognition: pose says how the body is arranged in one frame,
+      not what the person is doing over time (though actions are often recognized from pose
+      sequences).
+    notesOriginal: |
+      | **Pose Estimation** | Identifies anatomical keypoints (joints, landmarks) to model human or object articulation. | 2D/3D coordinate arrays for joints |
+    notesCorrection: null
+
+  - id: depth-estimation
+    term: "Depth estimation"
+    aliases: ["depth prediction"]
+    lessonId: cv-segmentation-4
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [semantic-segmentation, classification-vs-regression, pixel]
+    related: [stereo-vision, depth-camera, lidar, optical-flow, camera-intrinsics-extrinsics, point-cloud]
+    compareWith: []
+    bridges:
+      - conceptId: semantic-segmentation
+        relation: contrasts
+        sentence: "Like semantic segmentation it predicts something at every pixel, but a distance rather than a class: regression per pixel instead of classification per pixel."
+    definition: "Predicting how far from the camera the surface at each pixel is, producing a depth map the same size as the image. It can use a single image (monocular) or two side-by-side images (stereo)."
+    analogy: "Judging distances in a painting with one eye closed: you rely on clues such as size, overlap, perspective lines and haze to tell what is near and what is far."
+    analogyLimit: "With one eye you can rank what is nearer but can't measure exact distances, and a single-image model has the same weakness unless it is trained for a specific camera. Stereo depth is more like opening both eyes and measuring the difference."
+    simpleExplanation: null
+    deepExplanation: |
+      **Output.** A **depth map**: an $H \times W$ grid where each value is a distance, often in
+      meters. It is dense prediction like segmentation, but each pixel gets a number (regression)
+      instead of a class, so the loss compares numbers (for example the absolute difference) rather
+      than using cross-entropy. Encoder-decoder networks, often U-Net-like, produce it.
+
+      **Monocular (one image).** The network learns cues people use too: known object sizes, which
+      object hides which, perspective, texture getting finer with distance. One image can't settle
+      absolute **scale**: a toy car up close looks like a real car far away. So many models predict
+      **relative depth** (what is nearer than what) unless trained for **metric depth** with a known
+      camera.
+
+      **Stereo (two cameras side by side).** Find the same point in both images; the sideways shift
+      between them, called disparity, is larger for nearer points. With the cameras' spacing known,
+      that shift gives real distance (Module 19 covers stereo vision).
+
+      **Training data.** True depth comes from depth sensors such as LiDAR, a laser that measures
+      distance by timing reflected light (Module 19), or depth cameras. Some methods instead learn
+      from plain video, without labels, by predicting how the next frame should look.
+
+      **Uses.** Robots and drones avoiding obstacles, augmented reality placing objects on real
+      surfaces, and phone cameras blurring the background.
+    example: |
+      A 640 × 480 photo gives a depth map of 640 × 480 = 307,200 distances: say 3.2 m on the far wall
+      and 1.5 m on a person standing in front of it (illustrative).
+
+      A monocular model that predicts 1.6 m for the wall and 0.75 m for the person has the right
+      order and ratio but the wrong scale: it is exactly half the true distance everywhere. A relative
+      depth model would count that as correct; a metric one would not.
+    confusions: |
+      A depth map is not a 3D model, though it can be turned into a point cloud (Module 19) using the
+      camera's intrinsics (Module 15). Disparity (the stereo shift) is not depth: it grows as depth
+      shrinks. Not optical flow, which measures motion between two frames, not distance.
+    notesOriginal: |
+      | **Depth Estimation** | Predicts real-world distance from camera per pixel (monocular or stereo). | 2D depth map |
+    notesCorrection: null
+
+  - id: optical-flow
+    term: "Optical flow"
+    aliases: ["optic flow"]
+    lessonId: cv-segmentation-4
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [vector, pixel, image-gradient, feature-matching]
+    related: [depth-estimation, frame-rate, odometry, video-encoding-decoding, codec]
+    compareWith: [depth-estimation]
+    bridges:
+      - conceptId: vector
+        relation: extends
+        sentence: "Optical flow gives every pixel a small 2D vector: how far, and in which direction, that pixel's content moved between two frames."
+      - conceptId: image-gradient
+        relation: extends
+        sentence: "Classical methods combine the image gradient of Module 14 (how brightness changes across space) with how brightness changed over time to work out the motion."
+      - conceptId: feature-matching
+        relation: contrasts
+        sentence: "Feature matching tracks a few distinctive keypoints between images; optical flow estimates motion for every pixel, even in plain regions."
+    definition: "The apparent motion of every pixel between two consecutive video frames, stored as a 2D vector per pixel: how far it moved sideways and up or down. Together the vectors form a flow field."
+    analogy: "A flip-book: compare two neighbouring pages and, for every tiny dot on the first page, draw an arrow to where it ended up on the next page."
+    analogyLimit: "In a flip-book you know which dot is which; a flow method must work it out from brightness patterns alone, which fails on blank walls, repeating patterns, shadows and things that are hidden in the second frame. And the arrows show motion in the image, not necessarily motion in the world."
+    simpleExplanation: |
+      Take two frames of a video taken a moment apart. For each pixel in the first frame, optical flow
+      says where that bit of the scene ended up in the second frame: a short arrow with a direction
+      and a length. Long arrows mean fast motion, and all the arrows on a moving car point the same
+      way. Methods assume that a small patch keeps the same brightness as it moves, then search for
+      where it went. The result is motion as seen in the picture, which is not always the same as
+      real motion in the world.
+    deepExplanation: |
+      **The key assumption: brightness constancy.** A point keeps its brightness as it moves:
+
+      $$I(x, y, t) = I(x + u,\; y + v,\; t + 1)$$
+
+      $I$ is brightness, $(x, y)$ the pixel's column and row, $t$ the frame number, and $(u, v)$ the
+      flow: the sideways and vertical movement in pixels between the two frames.
+
+      **One equation, two unknowns.** For small motions, approximating with derivatives gives
+
+      $$I_x u + I_y v + I_t = 0$$
+
+      where $I_x$ and $I_y$ are the image gradient (brightness change per pixel to the right and
+      downward, Module 14) and $I_t$ is the brightness change at that pixel between frames. This is
+      one equation for two unknowns, so a single pixel can't fix its flow: only the motion across an
+      edge is visible, not along it. This is the **aperture problem**, the reason a rotating barber
+      pole's stripes seem to move upward.
+
+      **Classical fixes (both 1981).** Lucas-Kanade assumes all pixels in a small window share one
+      flow and solves their equations together (least squares); it is fast and suits tracking.
+      Horn-Schunck asks for flow that is smooth across the whole image. For big motions, both run
+      coarse to fine: estimate on a shrunken image, then refine at larger sizes.
+
+      **Deep learning.** FlowNet (2015) trained a CNN to output flow directly. RAFT (2020) compares
+      every pixel's features with every pixel of the next frame and refines its flow estimate step by
+      step. Real flow is nearly impossible to label by hand, so training leans on rendered scenes
+      where the true motion is known.
+
+      **Measuring it.** Endpoint error: the Euclidean distance between the predicted and true flow
+      vectors, averaged over pixels.
+
+      **Edge cases.** Occlusions (pixels that vanish behind something), textureless regions, lighting
+      changes and motion blur all break brightness constancy. And flow is *apparent* motion: a plain,
+      evenly lit spinning ball shows almost no flow, while a moving shadow on a still wall shows
+      plenty.
+
+      **Uses.** Video stabilization, slow motion by creating in-between frames, action recognition,
+      video compression and estimating a robot's own motion (odometry, Module 19).
+    example: |
+      **One pixel.** A bright spot at column 100, row 50 in frame $t$ appears at column 103, row 46 in
+      frame $t + 1$. Its flow is $(u, v) = (3, -4)$: 3 pixels right and 4 pixels up (rows count
+      downward, so up is negative). Its length is $\sqrt{3^2 + 4^2} = 5$ pixels per frame; at 30
+      frames per second that is 150 pixels per second.
+
+      **The aperture problem in numbers.** At some pixel, $I_x = 10$, $I_y = 5$ and $I_t = -10$, so
+      $10u + 5v = 10$. The flows $(1, 0)$, $(0, 2)$ and $(0.5, 1)$ all satisfy it. The pixel alone
+      can't choose; neighbouring pixels with different gradients are needed.
+    confusions: |
+      Not depth estimation: depth is distance from the camera in one frame; flow is motion between
+      two frames. Flow is not true 3D motion: it is how the image changed. Not feature matching,
+      which follows a few distinctive points; flow is dense, one vector per pixel. Video codecs also
+      store motion vectors, but per block of pixels and chosen to save bits, not to be accurate.
+    visual:
+      kind: diagram
+      spec: "Two video frames of a car driving right past a static tree, then the flow field: a grid of small arrows, long and pointing right on the car, near zero on the tree and road. A colour-wheel legend (hue = direction, brightness = speed) shows the same field as the standard flow colour image."
+    notesOriginal: |
+      | **Optical Flow** | Estimates apparent motion of brightness patterns between consecutive video frames. | 2D motion vector field |
+
+      Optical Flow: estimating per-pixel motion between video frames (direction and speed things are moving)
+    notesCorrection: null
+
+flashcards:
+  # --- mask -----------------------------------------------------------------
+  - id: mask-t2m
+    kind: term_to_meaning
+    conceptId: mask
+    front: "Segmentation mask"
+    back: |
+      A grid the same height and width as an image marking which pixels belong to something (1 = in,
+      0 = out). Models first output a soft mask of probabilities, then threshold it.
+
+      *Analogy:* a stencil cut to an object's exact outline; only that object shows through.
+  - id: mask-m2t
+    kind: meaning_to_term
+    conceptId: mask
+    front: "_____: an image-sized grid of 0s and 1s (or probabilities) saying exactly which pixels belong to an object or class, following its outline rather than a box."
+    back: "Segmentation mask"
+
+  # --- semantic-segmentation ---------------------------------------------------
+  - id: semantic-segmentation-t2m
+    kind: term_to_meaning
+    conceptId: semantic-segmentation
+    front: "Semantic segmentation"
+    back: |
+      Labeling every pixel with a class (road, car, sky). It says what each pixel shows but not which
+      object: two touching cars become one "car" region.
+
+      *Analogy:* a land-type map where two touching forests merge into one green area.
+  - id: semantic-segmentation-m2t
+    kind: meaning_to_term
+    conceptId: semantic-segmentation
+    front: "_____: give every pixel a class label, producing an H × W label map, without telling apart separate objects of the same class."
+    back: "Semantic segmentation"
+  - id: semantic-segmentation-cloze
+    kind: cloze
+    conceptId: semantic-segmentation
+    front: "Semantic segmentation is trained with the _____ loss computed at every pixel and averaged, because each pixel is its own small classification problem."
+    back: "cross-entropy"
+
+  # --- instance-segmentation ---------------------------------------------------
+  - id: instance-segmentation-t2m
+    kind: term_to_meaning
+    conceptId: instance-segmentation
+    front: "Instance segmentation"
+    back: |
+      Finding each individual object and giving it its own mask and class: three cars give three
+      separate masks. Background such as sky gets no mask, and masks may overlap.
+
+      *Analogy:* cutting each person out of a group photo, one cut-out per person.
+  - id: instance-segmentation-m2t
+    kind: meaning_to_term
+    conceptId: instance-segmentation
+    front: "_____: like object detection, but each found object gets an exact pixel mask instead of a box, so same-class objects are kept apart."
+    back: "Instance segmentation"
+
+  # --- panoptic-segmentation ---------------------------------------------------
+  - id: panoptic-segmentation-t2m
+    kind: term_to_meaning
+    conceptId: panoptic-segmentation
+    front: "Panoptic segmentation"
+    back: |
+      Every pixel gets a class, and pixels of countable "things" (cars, people) also get an instance
+      id; "stuff" (sky, road) gets a class only. Each pixel has exactly one answer.
+
+      *Analogy:* a city map with land types colored in and every building numbered.
+  - id: panoptic-segmentation-m2t
+    kind: meaning_to_term
+    conceptId: panoptic-segmentation
+    front: "_____: one map of the whole scene where 'stuff' regions get a class and each 'thing' gets a class plus its own id, with no pixel unlabeled or claimed twice."
+    back: "Panoptic segmentation"
+  - id: panoptic-segmentation-cloze
+    kind: cloze
+    conceptId: panoptic-segmentation
+    front: "In panoptic segmentation, sky, road and grass are called _____ (class only), while cars and people are called _____ (class plus instance id)."
+    back: "stuff; things"
+
+  # --- mean-iou ------------------------------------------------------------------
+  - id: mean-iou-t2m
+    kind: term_to_meaning
+    conceptId: mean-iou
+    front: "Mean IoU (mIoU)"
+    back: |
+      The standard semantic segmentation score: IoU of predicted vs true pixels for each class,
+      $\frac{TP}{TP + FP + FN}$, averaged over classes, so small classes count fully.
+
+      *Analogy:* averaging grades per subject, so a zero in a small subject still shows.
+  - id: mean-iou-m2t
+    kind: meaning_to_term
+    conceptId: mean-iou
+    front: "_____: for each class, overlap of predicted and true pixels divided by their union; then the average over all classes. The usual score for semantic segmentation."
+    back: "Mean IoU (mIoU)"
+  - id: mean-iou-cloze
+    kind: cloze
+    conceptId: mean-iou
+    front: "An image is 95% road and 5% person. A model that labels everything road gets 95% pixel accuracy but a mean IoU of only _____."
+    back: "0.475 (road IoU 0.95, person IoU 0, averaged)"
+
+  # --- dice-coefficient -----------------------------------------------------------
+  - id: dice-coefficient-t2m
+    kind: term_to_meaning
+    conceptId: dice-coefficient
+    front: "Dice coefficient"
+    back: |
+      Mask overlap score $\frac{2|A \cap B|}{|A| + |B|}$, from 0 to 1. It equals F1 computed on pixels,
+      and relates to IoU by Dice = 2·IoU / (1 + IoU), so it always reads at least as high.
+
+      *Analogy:* of all the ink two doctors put down, the share that landed where the other also shaded.
+  - id: dice-coefficient-m2t
+    kind: meaning_to_term
+    conceptId: dice-coefficient
+    front: "_____: twice the number of overlapping pixels divided by the total pixels in the predicted and true masks; popular in medical segmentation and as a training loss."
+    back: "Dice coefficient"
+  - id: dice-coefficient-cloze
+    kind: cloze
+    conceptId: dice-coefficient
+    front: "Two masks have an IoU of 0.5. Their Dice coefficient is _____."
+    back: "about 0.667, because Dice = 2 × 0.5 / (1 + 0.5)"
+
+  # --- one-by-one-convolution -------------------------------------------------------
+  - id: one-by-one-convolution-t2m
+    kind: term_to_meaning
+    conceptId: one-by-one-convolution
+    front: "1×1 convolution"
+    back: |
+      A convolution with a one-pixel kernel: at each position it mixes that position's channels into
+      new channels with one shared weight matrix. Height and width stay; channel count changes.
+
+      *Analogy:* one recipe applied to every bowl on a counter, no bowl borrowing from its neighbour.
+  - id: one-by-one-convolution-m2t
+    kind: meaning_to_term
+    conceptId: one-by-one-convolution
+    front: "_____: a layer that applies the same small fully connected layer to every pixel's channel vector, the cheap standard way to shrink or grow the number of channels."
+    back: "1×1 convolution"
+  - id: one-by-one-convolution-cloze
+    kind: cloze
+    conceptId: one-by-one-convolution
+    front: "A 1×1 convolution from 256 to 64 channels has _____ weights (ignoring biases), a ninth of what a 3 × 3 convolution with the same channels needs."
+    back: "16,384 (256 × 64)"
+
+  # --- encoder-decoder-skip-connections ------------------------------------------------
+  - id: encoder-decoder-skip-connections-t2m
+    kind: term_to_meaning
+    conceptId: encoder-decoder-skip-connections
+    front: "Encoder-decoder skip connection"
+    back: |
+      A link copying the encoder's feature map at one resolution across to the decoder layer of the
+      same resolution, where it is joined (concatenated in U-Net) with the upsampled features,
+      restoring fine spatial detail.
+
+      *Analogy:* notes left on each landing going down a staircase, picked up on the way back up.
+  - id: encoder-decoder-skip-connections-m2t
+    kind: meaning_to_term
+    conceptId: encoder-decoder-skip-connections
+    front: "_____: a path that carries high-resolution encoder feature maps around the bottleneck to the matching decoder level, so outlines come out sharp instead of blobby."
+    back: "Encoder-decoder skip connection"
+
+  # --- unet ------------------------------------------------------------------------------
+  - id: unet-t2m
+    kind: term_to_meaning
+    conceptId: unet
+    front: "U-Net"
+    back: |
+      A U-shaped segmentation network (2015, biomedical images): an encoder shrinks, a decoder grows
+      back to full size, and skip connections concatenate each encoder level's feature maps into the
+      matching decoder level. A final 1×1 convolution gives class scores per pixel.
+
+      *Analogy:* squint to see what is where, then redraw at full size using your notes from each zoom level.
+  - id: unet-m2t
+    kind: meaning_to_term
+    conceptId: unet
+    front: "_____: an encoder-decoder segmentation network whose contracting and expanding paths are linked at every level by concatenating feature maps; first built for cell images."
+    back: "U-Net"
+  - id: unet-cloze
+    kind: cloze
+    conceptId: unet
+    front: "U-Net's skip connections _____ encoder features with decoder features."
+    back: "concatenate (stack along the channel axis)"
+
+  # --- linknet ---------------------------------------------------------------------------
+  - id: linknet-t2m
+    kind: term_to_meaning
+    conceptId: linknet
+    front: "LinkNet"
+    back: |
+      A lightweight U-shaped segmentation network with a ResNet-18 encoder that adds encoder features
+      to decoder features instead of concatenating them: fewer channels and weights, faster.
+
+      *Analogy:* overlaying two transparencies instead of filing both sheets side by side.
+  - id: linknet-m2t
+    kind: meaning_to_term
+    conceptId: linknet
+    front: "_____: a real-time segmentation network shaped like U-Net, whose skip links merge by element-wise addition, halving the work of the convolution after each merge."
+    back: "LinkNet"
+
+  # --- pyramid-pooling-module ----------------------------------------------------------------
+  - id: pyramid-pooling-module-t2m
+    kind: term_to_meaning
+    conceptId: pyramid-pooling-module
+    front: "Pyramid pooling module"
+    back: |
+      Average-pool a feature map onto 1 × 1, 2 × 2, 3 × 3 and 6 × 6 grids, shrink each with a 1×1
+      convolution, upsample back, and concatenate with the original map, so every pixel gets local
+      detail plus scene-wide context.
+
+      *Analogy:* glancing at a photo whole, in quarters, in a 3 × 3 and a 6 × 6 grid, then noting all four views beside each spot.
+  - id: pyramid-pooling-module-m2t
+    kind: meaning_to_term
+    conceptId: pyramid-pooling-module
+    front: "_____: the block at the heart of PSPNet that summarizes one feature map at four grid sizes and stacks the stretched-back summaries with it."
+    back: "Pyramid pooling module"
+
+  # --- pspnet --------------------------------------------------------------------------------
+  - id: pspnet-t2m
+    kind: term_to_meaning
+    conceptId: pspnet
+    front: "PSPNet"
+    back: |
+      Pyramid Scene Parsing Network (2017): a dilated ResNet backbone plus a pyramid pooling module,
+      so each pixel's label is chosen with the whole scene in view (a boat on water isn't called a car).
+
+      *Analogy:* noticing the water around a gray shape before deciding it's a boat.
+  - id: pspnet-m2t
+    kind: meaning_to_term
+    conceptId: pspnet
+    front: "_____: a semantic segmentation network that pools its backbone's features at 1, 2, 3 and 6 bins per side, upsamples them and concatenates them with the original features to add global context."
+    back: "PSPNet"
+  - id: pspnet-cloze
+    kind: cloze
+    conceptId: pspnet
+    front: "In PSPNet, after pooling and 1×1 convolutions, the pooled maps are _____ and _____ with the original feature map, combining local detail with global context."
+    back: "upsampled; concatenated"
+
+  # --- mask-rcnn -------------------------------------------------------------------------------
+  - id: mask-rcnn-t2m
+    kind: term_to_meaning
+    conceptId: mask-rcnn
+    front: "Mask R-CNN"
+    back: |
+      Instance segmentation model (2017): Faster R-CNN plus a mask branch that predicts a small mask
+      inside each detected box. Introduced RoIAlign, which crops each box's features without rounding.
+
+      *Analogy:* a detective who circles each suspect and now also traces their outline.
+  - id: mask-rcnn-m2t
+    kind: meaning_to_term
+    conceptId: mask-rcnn
+    front: "_____: a two-stage detector that, for every proposed region, outputs a class, a refined box and a small pixel mask, using RoIAlign to crop features precisely."
+    back: "Mask R-CNN"
+
+  # --- promptable-segmentation -------------------------------------------------------------------
+  - id: promptable-segmentation-t2m
+    kind: term_to_meaning
+    conceptId: promptable-segmentation
+    front: "Promptable segmentation model"
+    back: |
+      A model that returns a mask for whatever you point at (a click, a box, or in some models text),
+      including kinds of objects it never trained on. Segment Anything (2023) is the best-known one.
+      Masks come without class labels.
+
+      *Analogy:* an assistant who cuts out whatever object you tap, without needing its name.
+  - id: promptable-segmentation-m2t
+    kind: meaning_to_term
+    conceptId: promptable-segmentation
+    front: "_____: a foundation model for masks with a heavy image encoder run once per image and a light decoder that turns each click or box into candidate masks."
+    back: "Promptable segmentation model"
+
+  # --- keypoint-pose ------------------------------------------------------------------------------
+  - id: keypoint-pose-t2m
+    kind: term_to_meaning
+    conceptId: keypoint-pose
+    front: "Keypoint (pose)"
+    back: |
+      A named point on a body or object (nose, left wrist) with pixel coordinates and usually a
+      visibility flag. A fixed list, such as COCO's 17, joined by a skeleton describes a pose.
+
+      *Analogy:* the numbered dots of a connect-the-dots stick figure.
+  - id: keypoint-pose-m2t
+    kind: meaning_to_term
+    conceptId: keypoint-pose
+    front: "_____: one entry of a fixed list of named body landmarks, stored as (x, y, visibility), such as 'left elbow'."
+    back: "Keypoint (pose)"
+
+  # --- pose-estimation -------------------------------------------------------------------------------
+  - id: pose-estimation-t2m
+    kind: term_to_meaning
+    conceptId: pose-estimation
+    front: "Pose estimation"
+    back: |
+      Finding each person's (or object's) keypoints in an image to describe their posture, usually via
+      one heatmap per keypoint. Top-down: detect people, then keypoints; bottom-up: find all keypoints,
+      then group.
+
+      *Analogy:* dotting where a puppet's strings attach so it could be posed the same way.
+  - id: pose-estimation-m2t
+    kind: meaning_to_term
+    conceptId: pose-estimation
+    front: "_____: the vision task whose output is 2D or 3D joint coordinates for each person, often drawn as a stick-figure skeleton."
+    back: "Pose estimation"
+
+  # --- depth-estimation ---------------------------------------------------------------------------------
+  - id: depth-estimation-t2m
+    kind: term_to_meaning
+    conceptId: depth-estimation
+    front: "Depth estimation"
+    back: |
+      Predicting each pixel's distance from the camera, giving an H × W depth map: regression per
+      pixel. Monocular (one image) struggles with absolute scale; stereo measures from two views.
+
+      *Analogy:* judging distances in a painting with one eye closed.
+  - id: depth-estimation-m2t
+    kind: meaning_to_term
+    conceptId: depth-estimation
+    front: "_____: a dense prediction task that outputs a distance, not a class, at every pixel, from one image or a stereo pair."
+    back: "Depth estimation"
+
+  # --- optical-flow ----------------------------------------------------------------------------------------
+  - id: optical-flow-t2m
+    kind: term_to_meaning
+    conceptId: optical-flow
+    front: "Optical flow"
+    back: |
+      The apparent motion of every pixel between two consecutive frames: a 2D vector $(u, v)$ per pixel.
+      Built on brightness constancy; limited by the aperture problem.
+
+      *Analogy:* in a flip-book, an arrow from every dot to where it is on the next page.
+  - id: optical-flow-m2t
+    kind: meaning_to_term
+    conceptId: optical-flow
+    front: "_____: a dense field of 2D motion vectors, one per pixel, describing how image content moved from one video frame to the next."
+    back: "Optical flow"
+  - id: optical-flow-cloze
+    kind: cloze
+    conceptId: optical-flow
+    front: "From one pixel's brightness alone you can only see motion across an edge, not along it. This is called the _____ problem."
+    back: "aperture"
+
+  # --- compare cards ---------------------------------------------------------------------------------------
+  - id: compare-kernel-image-mask-mask
+    kind: compare
+    pairIds: [kernel-image-mask, mask]
+    front: "Image-processing mask (kernel) vs segmentation mask: what is the difference?"
+    back: |
+      A **kernel (mask)** in classical image processing is a small grid of weights, such as 3 × 3,
+      slid over the image to blur or find edges. A **segmentation mask** is image-sized and marks
+      which pixels belong to an object. One is a tool applied to the image; the other is an answer about it.
+  - id: compare-instance-segmentation-semantic-segmentation
+    kind: compare
+    pairIds: [instance-segmentation, semantic-segmentation]
+    front: "Semantic vs instance segmentation: what is the difference?"
+    back: |
+      **Semantic** labels every pixel with a class; touching cars merge into one "car" region, and you
+      can't count them. **Instance** gives each object its own mask (car 1, car 2) but skips
+      background like sky and road.
+  - id: compare-instance-segmentation-object-detection
+    kind: compare
+    pairIds: [instance-segmentation, object-detection]
+    front: "Object detection vs instance segmentation: what is the difference?"
+    back: |
+      Both find each object and its class. **Detection** marks it with a box (four numbers, background
+      included); **instance segmentation** marks its exact pixels with a mask. Most instance models
+      detect first, then segment inside each box.
+  - id: compare-instance-segmentation-panoptic-segmentation
+    kind: compare
+    pairIds: [instance-segmentation, panoptic-segmentation]
+    front: "Instance vs panoptic segmentation: what is the difference?"
+    back: |
+      **Instance** segments only countable things, and its masks may overlap. **Panoptic** labels every
+      pixel exactly once: things get a class and id, stuff (sky, road) gets a class.
+  - id: compare-mean-average-precision-mean-iou
+    kind: compare
+    pairIds: [mean-average-precision, mean-iou]
+    front: "mAP vs mIoU: what is the difference?"
+    back: |
+      **mAP** scores ranked detections (boxes or instance masks): precision-recall across confidence
+      levels, averaged over classes. **mIoU** scores one label map per image: pixel IoU per class,
+      averaged. mAP is for detection and instance tasks, mIoU for semantic segmentation.
+  - id: compare-dice-coefficient-f1-score
+    kind: compare
+    pairIds: [dice-coefficient, f1-score]
+    front: "Dice coefficient vs F1 score: what is the difference?"
+    back: |
+      Same formula: $\frac{2TP}{2TP + FP + FN}$. **F1** is the name for classifiers counting examples;
+      **Dice** is the name for masks counting pixels, written $\frac{2|A \cap B|}{|A| + |B|}$. Both
+      ignore true negatives.
+  - id: compare-dice-coefficient-iou
+    kind: compare
+    pairIds: [dice-coefficient, iou]
+    front: "Dice vs IoU: what is the difference?"
+    back: |
+      Both measure overlap from 0 to 1. **IoU** = overlap / union; **Dice** = 2 × overlap / (sum of
+      sizes) = 2·IoU / (1 + IoU). Dice is always at least as high (IoU 0.5 is Dice 0.667), so the two
+      numbers can't be compared directly.
+  - id: compare-average-pooling-one-by-one-convolution
+    kind: compare
+    pairIds: [average-pooling, one-by-one-convolution]
+    front: "Average pooling vs 1×1 convolution: what is the difference?"
+    back: |
+      **Pooling** shrinks height and width and keeps every channel, with no weights to learn. A **1×1
+      convolution** keeps height and width and changes the number of channels, with learned weights.
+      PSPNet's "1 × 1 grid" is pooling; its channel reduction is a 1×1 convolution.
+  - id: compare-linknet-unet
+    kind: compare
+    pairIds: [linknet, unet]
+    front: "U-Net vs LinkNet: what is the difference?"
+    back: |
+      Same U shape with encoder-to-decoder links. **U-Net** concatenates encoder and decoder features
+      (channels add up; more flexible, more compute). **LinkNet** adds them (channels stay the same;
+      about half the weights after each merge, faster).
+  - id: compare-feature-pyramid-network-pyramid-pooling-module
+    kind: compare
+    pairIds: [feature-pyramid-network, pyramid-pooling-module]
+    front: "Feature pyramid network vs pyramid pooling module: what is the difference?"
+    back: |
+      **FPN** builds its pyramid from the backbone's different layers, merges them top-down by addition
+      and predicts at every level (detection). **PPM** pools one feature map onto 1, 2, 3 and 6 bins,
+      upsamples and concatenates, feeding one segmentation prediction.
+  - id: compare-pspnet-unet
+    kind: compare
+    pairIds: [pspnet, unet]
+    front: "U-Net vs PSPNet: what is the difference?"
+    back: |
+      **U-Net** fights blurry edges: skip connections bring fine encoder detail back into a full decoder.
+      **PSPNet** fights missing context: pyramid pooling gives each pixel a scene-wide summary, then
+      a single upsampling step, with no skip connections.
+  - id: compare-faster-rcnn-mask-rcnn
+    kind: compare
+    pairIds: [faster-rcnn, mask-rcnn]
+    front: "Faster R-CNN vs Mask R-CNN: what is the difference?"
+    back: |
+      **Faster R-CNN** outputs a class and box per region. **Mask R-CNN** adds a third head that
+      predicts a mask per region, and replaces RoIPool with RoIAlign so the crop lines up with pixels.
+  - id: compare-keypoint-pose-keypoints
+    kind: compare
+    pairIds: [keypoint-pose, keypoints]
+    front: "Feature keypoints vs pose keypoints: what is the difference?"
+    back: |
+      **Feature keypoints** (Module 15) are whatever distinctive spots a detector finds, such as corners,
+      used for matching images. **Pose keypoints** are a fixed list of named body parts (nose, left
+      wrist), found on every person to describe their posture.
+  - id: compare-depth-estimation-optical-flow
+    kind: compare
+    pairIds: [depth-estimation, optical-flow]
+    front: "Depth estimation vs optical flow: what is the difference?"
+    back: |
+      Both output a dense map. **Depth** gives one number per pixel: distance from the camera, from a
+      single moment. **Optical flow** gives a 2D vector per pixel: how content moved between two frames.
+
+questions:
+  # ===========================================================================
+  # Lesson 1: Labeling and scoring every pixel
+  # ===========================================================================
+  - id: mask-mcq-1
+    type: mcq
+    conceptIds: [mask]
+    quickCheck: true
+    prompt: "A segmentation network outputs, for one object, a grid of values such as 0.92, 0.85 and 0.08, one per pixel. What turns this into a mask of 1s and 0s?"
+    options:
+      - text: "Shrinking the grid to the size of the object's bounding box"
+        explanation: "Shrinking changes the grid's size, not its values; the pixels would still hold probabilities."
+      - text: "Applying a threshold, such as 0.5: values above become 1, the rest 0"
+        explanation: "Correct. The network gives a soft mask of probabilities; thresholding turns it into a binary mask that says in or out for each pixel."
+      - text: "Multiplying the grid by the image"
+        explanation: "That uses a mask to cut out the object; it doesn't turn probabilities into 0s and 1s."
+      - text: "Adding up all the values to get the object's area"
+        explanation: "Summing a binary mask gives the area, but summing doesn't create the binary mask in the first place."
+    correctIndex: 1
+  - id: mask-recall
+    type: recall_term
+    conceptIds: [mask]
+    prompt: "What is the name for an image-sized grid that marks, pixel by pixel, which pixels belong to an object or class (1 = in, 0 = out)?"
+    acceptedAnswers: ["mask", "binary mask"]
+
+  - id: semantic-segmentation-mcq-1
+    type: mcq
+    conceptIds: [semantic-segmentation]
+    quickCheck: true
+    prompt: "A semantic segmentation model processes a photo of two cars parked bumper to bumper. What does its output show?"
+    options:
+      - text: "Two boxes, one around each car"
+        explanation: "Boxes are object detection's output. Segmentation labels pixels."
+      - text: "Two separate masks, car 1 and car 2"
+        explanation: "Telling the two cars apart is instance segmentation. Semantic segmentation gives both the same label."
+      - text: "One label for the whole photo: 'car'"
+        explanation: "One label per image is image classification. Segmentation labels every pixel."
+      - text: "Every pixel of both cars labeled 'car', forming one connected region"
+        explanation: "Correct. Semantic segmentation labels each pixel's class but not which object it belongs to, so touching cars merge into one region."
+    correctIndex: 3
+  - id: semantic-segmentation-mcq-2
+    type: mcq
+    conceptIds: [semantic-segmentation]
+    prompt: "You take an image classification network and want to use it for semantic segmentation. What is the main problem you must solve?"
+    options:
+      - text: "Its feature maps shrink to a small fraction of the image's size, so the precise pixel locations must be restored"
+        explanation: "Correct. A classifier only needs one label, so it shrinks the image (often to 1/32 of each side). Segmentation needs a label at every pixel, so the network must get back to full resolution."
+      - text: "It can't output more than one class"
+        explanation: "A classifier already outputs a score for every class; segmentation just needs those scores at every pixel."
+      - text: "It needs a different loss, because cross-entropy doesn't work for pixels"
+        explanation: "Cross-entropy works fine: it is computed at each pixel and averaged."
+      - text: "It only accepts grayscale images"
+        explanation: "Classification networks take color images; the number of channels isn't the issue."
+    correctIndex: 0
+  - id: semantic-segmentation-recall
+    type: recall_term
+    conceptIds: [semantic-segmentation]
+    prompt: "What task labels every pixel of an image with a class, without telling apart separate objects of the same class?"
+    acceptedAnswers: []
+  - id: semantic-segmentation-scenario
+    type: scenario
+    conceptIds: [semantic-segmentation]
+    prompt: "A farming agency wants to measure how many square kilometers of a satellite image are forest, water, cropland and town. Individual fields and trees don't need to be counted. Which task fits best?"
+    options:
+      - text: "Object detection"
+        explanation: "Boxes around fields would include other land and overlap; areas would be badly wrong."
+      - text: "Image classification"
+        explanation: "One label for the whole image can't say how much of it is forest versus water."
+      - text: "Semantic segmentation"
+        explanation: "Correct. Every pixel gets a land-type class; counting pixels per class and multiplying by the area one pixel covers gives each total. No object identities are needed."
+      - text: "Instance segmentation"
+        explanation: "Separating each field or tree adds work the agency doesn't need, and instance models often ignore 'stuff' such as water entirely."
+    correctIndex: 2
+  - id: semantic-segmentation-explain
+    type: explain
+    conceptIds: [semantic-segmentation]
+    prompt: "Explain what semantic segmentation outputs, how a network is trained for it, and what it cannot tell you."
+    modelAnswer: "Semantic segmentation gives every pixel a class label. The network outputs one score per class at each pixel (an H × W × C block); a softmax per pixel and the most likely class give an H × W label map. It is trained against hand-drawn label maps with cross-entropy computed at every pixel and averaged. Because classification networks shrink the image, segmentation networks need a way to restore full resolution. It cannot separate objects of the same class: two touching cars come out as one 'car' region, so you can't count them. That is instance segmentation's job."
+    rubric:
+      - "Says the output is a class label for every pixel (a label map the size of the image)"
+      - "Describes per-pixel class scores turned into a label by softmax and picking the highest"
+      - "Mentions training with cross-entropy at each pixel against labeled masks"
+      - "States that same-class objects are not separated (touching cars merge), unlike instance segmentation"
+
+  - id: instance-segmentation-mcq-1
+    type: mcq
+    conceptIds: [instance-segmentation]
+    quickCheck: true
+    prompt: "A street photo contains three cars. What does instance segmentation produce for them?"
+    options:
+      - text: "One mask covering all three cars, labeled 'car'"
+        explanation: "One shared mask per class is semantic segmentation. Instance segmentation separates the objects."
+      - text: "Three masks, one per car, each labeled 'car'"
+        explanation: "Correct. Each individual object gets its own mask, even though all three share the class 'car'."
+      - text: "Three boxes with the label 'car'"
+        explanation: "Boxes are object detection. Instance segmentation outlines each car's exact pixels."
+      - text: "A mask for each class in the scene: cars, road and sky"
+        explanation: "Instance segmentation covers countable objects only; road and sky get no masks (panoptic segmentation would label them)."
+    correctIndex: 1
+  - id: instance-segmentation-mcq-2
+    type: mcq
+    conceptIds: [instance-segmentation]
+    prompt: "In instance segmentation output, a person standing in front of another person can produce two masks that share some pixels. Why is that possible?"
+    options:
+      - text: "Because instance segmentation labels every pixel exactly once"
+        explanation: "Labeling every pixel exactly once is panoptic segmentation, which is why panoptic must resolve such overlaps."
+      - text: "Because the masks are really bounding boxes"
+        explanation: "The masks follow outlines. Overlap comes from how they are predicted, not from being boxes."
+      - text: "Because each object's mask is predicted separately, usually inside its own detected box"
+        explanation: "Correct. Detect-then-segment models such as Mask R-CNN predict one mask per box independently, so nothing stops two masks from claiming the same pixel."
+      - text: "Because instance segmentation merges objects of the same class"
+        explanation: "Merging same-class objects is what semantic segmentation does. Instance keeps them apart."
+    correctIndex: 2
+  - id: instance-segmentation-recall
+    type: recall_term
+    conceptIds: [instance-segmentation]
+    prompt: "What task finds each individual object in an image and gives it its own pixel mask and class, so that two touching cars get two separate masks?"
+    acceptedAnswers: []
+  - id: instance-segmentation-scenario
+    type: scenario
+    conceptIds: [instance-segmentation]
+    prompt: "A lab needs to count the cells in microscope images and measure each cell's area. Cells often touch each other. Which task fits best?"
+    options:
+      - text: "Instance segmentation"
+        explanation: "Correct. Each cell gets its own mask, so touching cells stay separate: count the masks for the number of cells and count each mask's pixels for its area."
+      - text: "Semantic segmentation"
+        explanation: "All cell pixels would get the label 'cell', and touching cells would merge into one region, so counting fails."
+      - text: "Object detection"
+        explanation: "Boxes allow counting, but a box's area isn't the cell's area, especially for odd shapes."
+      - text: "Image classification"
+        explanation: "One label per image gives neither a count nor areas."
+    correctIndex: 0
+  - id: instance-segmentation-explain
+    type: explain
+    conceptIds: [instance-segmentation]
+    prompt: "Explain how instance segmentation differs from semantic segmentation and from object detection, and describe the usual way it is done."
+    modelAnswer: "Instance segmentation finds each individual object and gives it its own mask and class, so three cars give three separate masks. Semantic segmentation only labels pixels by class, so touching same-class objects merge, and object detection gives each object only a box, not its exact pixels. The usual recipe is detect, then segment: find each object's box and class, then predict a mask inside each box, as Mask R-CNN does. Because masks are predicted per object they can overlap, and background like sky or road gets no mask."
+    rubric:
+      - "Says each individual object gets its own mask, even objects of the same class"
+      - "Contrasts with semantic segmentation, which labels pixels by class and merges same-class objects"
+      - "Contrasts with object detection, which gives boxes rather than exact pixel outlines"
+      - "Describes detect-then-segment: a box per object, then a mask inside each box"
+      - "Notes that background stuff gets no mask and that masks can overlap"
+
+  - id: panoptic-segmentation-mcq-1
+    type: mcq
+    conceptIds: [panoptic-segmentation]
+    quickCheck: true
+    prompt: "In a panoptic segmentation of a street scene, what does a pixel of sky receive, and what does a pixel of a pedestrian receive?"
+    options:
+      - text: "Both receive only a class label"
+        explanation: "That is semantic segmentation. Panoptic also separates each pedestrian with an id."
+      - text: "Sky gets nothing; the pedestrian gets a mask"
+        explanation: "Leaving the sky unlabeled is instance segmentation. Panoptic labels every pixel."
+      - text: "Both receive a class and an instance id"
+        explanation: "Sky is 'stuff' with no countable instances, so it gets a class only."
+      - text: "Sky gets the class 'sky'; the pedestrian gets 'person' plus an id that tells them apart from other people"
+        explanation: "Correct. Stuff such as sky gets a class; things such as people get a class and their own instance id."
+    correctIndex: 3
+  - id: panoptic-segmentation-mcq-2
+    type: mcq
+    conceptIds: [panoptic-segmentation]
+    prompt: "A team runs a semantic model and an instance model on the same image and simply keeps both outputs. Why isn't that yet a panoptic segmentation?"
+    options:
+      - text: "The two outputs can disagree and overlap, while panoptic needs exactly one answer per pixel"
+        explanation: "Correct. Panoptic output must be reconciled: overlapping instance masks resolved (for example the more confident wins) and instance masks placed over the stuff labels, so each pixel has one class and at most one id."
+      - text: "Panoptic segmentation doesn't use classes"
+        explanation: "Every panoptic pixel has a class; things also get an id."
+      - text: "Panoptic segmentation only covers background regions"
+        explanation: "It covers both background stuff and countable things."
+      - text: "Semantic and instance models can't run on the same image"
+        explanation: "They can, and early panoptic systems did exactly that before merging the results."
+    correctIndex: 0
+  - id: panoptic-segmentation-recall
+    type: recall_term
+    conceptIds: [panoptic-segmentation]
+    prompt: "What task gives every pixel a class and, for countable objects only, an instance id, so one map covers both background 'stuff' and individual 'things'?"
+    acceptedAnswers: []
+  - id: panoptic-segmentation-scenario
+    type: scenario
+    conceptIds: [panoptic-segmentation]
+    prompt: "A self-driving car's planner needs, from one camera frame, the exact drivable road area and also the separate outline of every pedestrian and cyclist, with no pixel left unexplained. Which output fits best?"
+    options:
+      - text: "Semantic segmentation alone"
+        explanation: "It gives road area, but merges people standing together, so the planner can't track each one."
+      - text: "Object detection alone"
+        explanation: "Boxes separate people but give no road area and only rough outlines."
+      - text: "Panoptic segmentation"
+        explanation: "Correct. Road gets a stuff class over its exact area, and each pedestrian and cyclist gets a class and an id, with every pixel labeled once."
+      - text: "Instance segmentation alone"
+        explanation: "It separates each person but ignores the road, which is 'stuff' with no instances."
+    correctIndex: 2
+  - id: panoptic-segmentation-explain
+    type: explain
+    conceptIds: [panoptic-segmentation]
+    prompt: "Explain panoptic segmentation, including the difference between stuff and things and how it improves on semantic and instance segmentation."
+    modelAnswer: "Panoptic segmentation labels every pixel with a class, and pixels of countable objects also get an instance id. Classes are split into things (countable objects like cars and people, each given its own id) and stuff (uncountable regions like sky and road, given a class only). Semantic segmentation labels all pixels but can't separate objects; instance segmentation separates objects but ignores stuff and allows masks to overlap. Panoptic combines both, and every pixel gets exactly one answer, so overlaps must be resolved, for example by letting the more confident object win."
+    rubric:
+      - "Says every pixel gets a class, and countable objects also get an instance id"
+      - "Defines things (countable objects) versus stuff (uncountable regions like sky and road)"
+      - "Explains what semantic segmentation lacks (no instances) and what instance lacks (no stuff, overlaps)"
+      - "Notes that each pixel gets exactly one label, so overlaps must be resolved"
+
+  - id: mean-iou-mcq-1
+    type: mcq
+    conceptIds: [mean-iou]
+    quickCheck: true
+    prompt: "How is mean IoU for a semantic segmentation model computed?"
+    options:
+      - text: "The share of all pixels that got the right label"
+        explanation: "That is pixel accuracy, which big classes dominate."
+      - text: "IoU of the predicted and true pixels for each class, then the average over classes"
+        explanation: "Correct. Each class gets its own IoU, and every class counts equally in the average, however small it is."
+      - text: "The average precision of detected boxes over many confidence thresholds"
+        explanation: "That describes mean average precision (mAP), used for object detection."
+      - text: "The IoU of the single largest class"
+        explanation: "Mean IoU averages over all classes, so small classes count as much as the largest."
+    correctIndex: 1
+  - id: mean-iou-mcq-2
+    type: mcq
+    conceptIds: [mean-iou]
+    prompt: "An image has 900 sky pixels and 100 bird pixels. A model labels every pixel 'sky'. What are its pixel accuracy and mean IoU?"
+    options:
+      - text: "Pixel accuracy 90%, mean IoU 0.90"
+        explanation: "Sky's IoU is 900/1,000 = 0.9, but bird's IoU is 0, and mean IoU averages the two."
+      - text: "Pixel accuracy 50%, mean IoU 0.45"
+        explanation: "900 of 1,000 pixels are labeled correctly, so accuracy is 90%, not 50%."
+      - text: "Pixel accuracy 90%, mean IoU 0"
+        explanation: "Only the bird class scores 0. Sky scores 0.9, so the average is 0.45."
+      - text: "Pixel accuracy 90%, mean IoU 0.45"
+        explanation: "Correct. Sky: 900 / (900 + 100 false positives) = 0.9. Bird: 0 / 100 = 0. The mean is 0.45, exposing the failure that the 90% accuracy hides, just like the accuracy paradox in Module 7."
+    correctIndex: 3
+  - id: mean-iou-recall
+    type: recall_term
+    conceptIds: [mean-iou]
+    prompt: "What standard semantic segmentation metric computes the overlap over union of predicted and true pixels for each class and then averages across the classes?"
+    acceptedAnswers: ["mean IoU", "mean intersection-over-union"]
+  - id: mean-iou-scenario
+    type: scenario
+    conceptIds: [mean-iou]
+    prompt: "You are comparing road-scene segmentation models. Road and sky cover most pixels, but missing pedestrians and traffic signs is what matters. Which single score should you report?"
+    options:
+      - text: "Mean IoU"
+        explanation: "Correct. Each class, including the small pedestrian and sign classes, gets an equal share of the score, so failing on them drags it down sharply."
+      - text: "Pixel accuracy"
+        explanation: "Road and sky dominate the pixel count, so a model can score highly while missing every pedestrian."
+      - text: "Mean average precision of boxes"
+        explanation: "mAP scores detected boxes ranked by confidence; these models output a label map, which mean IoU is designed for."
+      - text: "The training loss"
+        explanation: "Loss guides training, but it is not an interpretable comparison of what each model gets right per class."
+    correctIndex: 0
+  - id: mean-iou-explain
+    type: explain
+    conceptIds: [mean-iou]
+    prompt: "Explain how mean IoU is calculated and why it is preferred over pixel accuracy for semantic segmentation."
+    modelAnswer: "For each class, mean IoU counts true positives (pixels that are that class in both prediction and truth), false positives (predicted as the class but not) and false negatives (truly the class but missed), and computes IoU = TP / (TP + FP + FN), the overlap divided by the union. Then it averages these per-class IoUs, so each class counts equally. Pixel accuracy is dominated by big classes like road or sky: a model that never finds people can still score 95%, while its mean IoU drops sharply because the person class scores 0. Benchmarks usually sum the counts over the whole test set before computing each class's IoU."
+    rubric:
+      - "Gives per-class IoU as overlap over union, or TP / (TP + FP + FN) counted in pixels"
+      - "Says the per-class scores are averaged so each class counts equally"
+      - "Explains that pixel accuracy is dominated by large classes and can hide failure on small ones"
+      - "Gives an example or notes that false positives are also penalized"
+
+  - id: dice-coefficient-mcq-1
+    type: mcq
+    conceptIds: [dice-coefficient]
+    quickCheck: true
+    prompt: "Why is the Dice coefficient a popular way to score masks of small targets such as tumors?"
+    options:
+      - text: "It counts the correctly labeled background pixels, which makes scores more stable"
+        explanation: "It does the opposite: it ignores correct background pixels. Counting them would make every small-target score look excellent."
+      - text: "It only checks whether the tumor was found, not its outline"
+        explanation: "Dice measures pixel overlap, so the outline matters."
+      - text: "It ignores the huge number of background pixels both masks correctly leave out, so it focuses on the target"
+        explanation: "Correct. Like F1, Dice uses only the overlap and the two mask sizes, so a big, easy background can't inflate the score."
+      - text: "It always gives the same number as IoU"
+        explanation: "Dice is higher than IoU except at 0 and 1 (IoU 0.5 is Dice 0.667)."
+    correctIndex: 2
+  - id: dice-coefficient-mcq-2
+    type: mcq
+    conceptIds: [dice-coefficient]
+    prompt: "A predicted mask and the true mask have an IoU of 0.6. What is their Dice coefficient?"
+    options:
+      - text: "0.75"
+        explanation: "Correct. Dice = 2 × IoU / (1 + IoU) = 1.2 / 1.6 = 0.75."
+      - text: "0.6"
+        explanation: "Dice equals IoU only at 0 and 1; otherwise it is higher."
+      - text: "1.2"
+        explanation: "Doubling IoU forgets the denominator. Dice can never exceed 1."
+      - text: "0.3"
+        explanation: "Dice is never lower than IoU; halving goes the wrong way."
+    correctIndex: 0
+  - id: dice-coefficient-recall
+    type: recall_term
+    conceptIds: [dice-coefficient]
+    prompt: "Which mask-overlap score is computed as twice the overlapping pixels divided by the total pixels in both masks, and equals the F1 score computed on pixels?"
+    acceptedAnswers: ["Dice", "Dice index", "Sørensen–Dice index"]
+  - id: dice-coefficient-scenario
+    type: scenario
+    conceptIds: [dice-coefficient]
+    prompt: "Paper A reports a tumor-segmentation Dice of 0.80. Paper B, on the same data, reports an IoU of 0.70. Which result is better?"
+    options:
+      - text: "A, because 0.80 is larger than 0.70"
+        explanation: "The two scores aren't on the same scale. Dice is always at least as high as IoU for the same masks."
+      - text: "B, because IoU 0.70 corresponds to a Dice of about 0.82"
+        explanation: "Correct. Dice = 2 × 0.70 / 1.70 ≈ 0.82, which beats A's 0.80. (Converted back, A's Dice 0.80 is an IoU of about 0.67.) Strictly this holds per mask; averages over images can differ slightly."
+      - text: "They are equal, because both measure overlap"
+        explanation: "Both measure overlap, but with different formulas, so equal numbers don't mean equal quality."
+      - text: "They can't be compared at all"
+        explanation: "They can: Dice = 2 × IoU / (1 + IoU) converts one into the other."
+    correctIndex: 1
+  - id: dice-coefficient-explain
+    type: explain
+    conceptIds: [dice-coefficient]
+    prompt: "Explain the Dice coefficient, why it equals the F1 score on pixels, and how it relates to IoU."
+    modelAnswer: "Dice = 2|A ∩ B| / (|A| + |B|), where A is the predicted mask, B the true mask and |A ∩ B| their overlap; it runs from 0 to 1. The overlap pixels are true positives, predicted pixels outside the truth are false positives and missed true pixels are false negatives, so |A| + |B| = 2TP + FP + FN and Dice = 2TP / (2TP + FP + FN), which is exactly F1. True negatives never appear, so a big background doesn't inflate it. IoU is TP / (TP + FP + FN), and Dice = 2·IoU / (1 + IoU): the two agree at 0 and 1, Dice is higher in between (IoU 0.5 is Dice 0.667), so the numbers can't be compared directly. Soft Dice is also used as a training loss for small targets."
+    rubric:
+      - "Gives the formula: twice the overlap divided by the sum of the two mask sizes"
+      - "Shows the F1 link: overlap = TP, extra predicted = FP, missed = FN, giving 2TP / (2TP + FP + FN)"
+      - "Notes that true negatives (background) are ignored"
+      - "States Dice = 2·IoU / (1 + IoU), so Dice is at least as high as IoU and the two aren't directly comparable"
+
+  # ===========================================================================
+  # Lesson 2: Encoder-decoder networks: U-Net and LinkNet
+  # ===========================================================================
+  - id: one-by-one-convolution-mcq-1
+    type: mcq
+    conceptIds: [one-by-one-convolution]
+    quickCheck: true
+    prompt: "A 1×1 convolution is applied to a 64 × 64 feature map with 256 channels. What can it change?"
+    options:
+      - text: "The height and width, by averaging neighbouring positions"
+        explanation: "It never looks at neighbours, so height and width stay 64 × 64. Shrinking them is pooling's job."
+      - text: "Nothing: a one-pixel kernel just copies its input"
+        explanation: "It has learned weights that mix all 256 channels into new ones, so it is far from a copy."
+      - text: "Only the brightness of the original image"
+        explanation: "It works on feature-map channels, not on the image's brightness."
+      - text: "The number of channels, for example from 256 to 64, keeping the 64 × 64 size"
+        explanation: "Correct. At each position it blends the 256 channel values into a new set of channels, the same way everywhere."
+    correctIndex: 3
+  - id: one-by-one-convolution-mcq-2
+    type: mcq
+    conceptIds: [one-by-one-convolution]
+    prompt: "How many weights (ignoring biases) does a 1×1 convolution need to turn 512 channels into 128 channels?"
+    options:
+      - text: "640"
+        explanation: "That adds the channel counts. Each of the 128 outputs needs one weight per input channel, so they multiply."
+      - text: "65,536"
+        explanation: "Correct. 512 × 128 = 65,536: one weight for every input-output channel pair, shared across all positions."
+      - text: "589,824"
+        explanation: "That is 9 × 512 × 128, the count for a 3 × 3 convolution. A 1×1 kernel has no neighbours to weigh."
+      - text: "It depends on the feature map's height and width"
+        explanation: "The same weights are shared by every position, so the image size doesn't change the weight count."
+    correctIndex: 1
+  - id: one-by-one-convolution-recall
+    type: recall_term
+    conceptIds: [one-by-one-convolution]
+    prompt: "What kind of layer mixes each position's channel values into new channels with one shared weight matrix, never looking at neighbouring positions?"
+    acceptedAnswers: ["1 by 1 convolution", "one by one convolution", "1x1 conv"]
+  - id: one-by-one-convolution-scenario
+    type: scenario
+    conceptIds: [one-by-one-convolution]
+    prompt: "The last decoder layer of your segmentation network outputs a 256 × 256 map with 64 channels. You need 5 class scores at every pixel, at the same 256 × 256 size, as cheaply as possible. What should the final layer be?"
+    options:
+      - text: "A max pooling layer"
+        explanation: "Pooling would shrink the 256 × 256 size and can't turn 64 channels into 5 class scores."
+      - text: "A fully connected layer over the whole flattened map"
+        explanation: "That would need 256 × 256 × 64 inputs connected to every output, an enormous number of weights, and would discard the per-pixel structure."
+      - text: "A 1×1 convolution with 5 filters"
+        explanation: "Correct. It maps each pixel's 64 values to 5 scores with only 64 × 5 = 320 weights (plus 5 biases), keeping the size. U-Net ends exactly this way."
+      - text: "A 7 × 7 convolution with 5 filters"
+        explanation: "It would work but costs 49 times the weights, and the decoder's features already carry the neighbourhood information."
+    correctIndex: 2
+  - id: one-by-one-convolution-explain
+    type: explain
+    conceptIds: [one-by-one-convolution]
+    prompt: "Explain what a 1×1 convolution computes, why it is cheap, and two places where networks use it."
+    modelAnswer: "At each position, a 1×1 convolution takes the vector of input channel values and multiplies it by one shared weight matrix (plus a bias), giving a new vector of output channels. It looks at no neighbours, so height and width stay the same; it is a small fully connected layer applied to every pixel. It needs only C_in × C_out weights, a ninth of a 3 × 3 convolution with the same channels. Networks use it to shrink or grow channel counts, as in ResNet bottleneck blocks and PSPNet's pooled maps, and as the final layer of segmentation networks like U-Net to turn features into one score per class at every pixel."
+    rubric:
+      - "Says it mixes the channels at each position with one shared weight matrix, without looking at neighbours"
+      - "States that height and width are unchanged while the channel count can change"
+      - "Explains the cost: C_in × C_out weights, about a ninth of a 3 × 3 convolution"
+      - "Names at least two uses (bottleneck channel reduction, PSPNet pooled maps, FPN, U-Net's final class-score layer)"
+
+  - id: encoder-decoder-skip-connections-mcq-1
+    type: mcq
+    conceptIds: [encoder-decoder-skip-connections]
+    quickCheck: true
+    prompt: "In an encoder-decoder segmentation network, what does a skip connection carry to the decoder?"
+    options:
+      - text: "The encoder's feature map from the level with the same resolution"
+        explanation: "Correct. Each link copies the encoder's features at one size across to the decoder level of that same size, bringing back fine spatial detail."
+      - text: "The original input image, at full resolution"
+        explanation: "The links carry processed feature maps from each encoder level, not the raw image."
+      - text: "The final class label of the image"
+        explanation: "Labels are the output, not something passed inside the network."
+      - text: "The gradients from the loss, and nothing else"
+        explanation: "Gradients do flow back along the links during training, but in the forward pass they carry feature maps."
+    correctIndex: 0
+  - id: encoder-decoder-skip-connections-mcq-2
+    type: mcq
+    conceptIds: [encoder-decoder-skip-connections]
+    prompt: "How does a U-Net skip connection differ from a residual connection in ResNet?"
+    options:
+      - text: "They are the same thing with different names"
+        explanation: "Both are shortcuts, but they differ in span, purpose and how they merge."
+      - text: "A residual connection carries the raw image; a U-Net link carries features"
+        explanation: "Neither carries the raw image (except a residual at the very first layer). Both carry features."
+      - text: "A residual connection jumps from encoder to decoder; a U-Net link hops over two layers"
+        explanation: "That is reversed: the U-Net link spans the network, and the residual is the short hop."
+      - text: "A residual adds a block's input to its output a layer or two later; a U-Net link spans from encoder to decoder and concatenates"
+        explanation: "Correct. Residuals ease gradient flow inside a block by addition; U-Net links bring back spatial detail across the network by stacking channels."
+    correctIndex: 3
+  - id: encoder-decoder-skip-connections-recall
+    type: recall_term
+    conceptIds: [encoder-decoder-skip-connections]
+    prompt: "In U-Net, what are the links called that copy each encoder level's feature maps across to the matching decoder level?"
+    acceptedAnswers: ["skip connection", "skip connections", "encoder-decoder skip connections"]
+  - id: encoder-decoder-skip-connections-scenario
+    type: scenario
+    conceptIds: [encoder-decoder-skip-connections]
+    prompt: "Your encoder-decoder segments roads in aerial photos. It finds the right roads, but their edges come out as soft, blobby bands several pixels too wide. What change is most likely to sharpen them?"
+    options:
+      - text: "Make the bottleneck even narrower"
+        explanation: "A narrower bottleneck squeezes out even more location detail, making edges blurrier."
+      - text: "Add skip connections from each encoder level to the matching decoder level"
+        explanation: "Correct. The decoder then receives high-resolution encoder features, which know exactly where edges fall, instead of guessing them from the coarse bottleneck."
+      - text: "Replace the decoder with a single large upsampling step"
+        explanation: "One big upsampling from a coarse map blurs edges further; that is the problem, not the fix."
+      - text: "Train for more epochs with the same architecture"
+        explanation: "The detail is lost by the architecture's downsampling, so more training alone won't bring it back reliably."
+    correctIndex: 1
+  - id: encoder-decoder-skip-connections-explain
+    type: explain
+    conceptIds: [encoder-decoder-skip-connections]
+    prompt: "Explain what problem encoder-decoder skip connections solve and how they work."
+    modelAnswer: "The encoder shrinks the image to a coarse map where the network knows what is present but each cell covers a big patch, so a decoder that upsamples from that alone produces blurry, blobby outlines. Skip connections copy the encoder's feature map at each resolution across to the decoder level of the same resolution. There they are joined with the upsampled decoder features, by concatenation in U-Net or addition in LinkNet, and further convolutions combine the 'what' from deep layers with the precise 'where' from shallow, high-resolution layers. They carry feature maps, not the raw image, and also give gradients a short path back."
+    rubric:
+      - "Explains that downsampling loses spatial detail, so upsampling from the bottleneck alone gives blurry edges"
+      - "Says encoder feature maps are copied to the decoder level with the same resolution"
+      - "Says they are joined with the upsampled features (concatenated in U-Net, added in LinkNet)"
+      - "States that the carried information is encoder feature maps (high-resolution detail), not the raw image"
+
+  - id: unet-mcq-1
+    type: mcq
+    conceptIds: [unet]
+    quickCheck: true
+    prompt: "Why can a U-Net draw sharp outlines even though its encoder shrinks the image to a small map?"
+    options:
+      - text: "Its decoder copies the original image back in at the end"
+        explanation: "No raw image is copied in; the links carry the encoder's feature maps from each level."
+      - text: "It never shrinks the image; all its layers stay at full size"
+        explanation: "Its encoder does shrink the image step by step; that is the left side of the U."
+      - text: "At every size, the encoder hands its detailed features across to the decoder, which stacks them with its own"
+        explanation: "Correct. Skip connections at each level give the decoder high-resolution detail to combine with the deep understanding coming up from the bottom of the U."
+      - text: "It predicts boxes first and then fills them in"
+        explanation: "That is the detect-then-segment approach of Mask R-CNN, not U-Net."
+    correctIndex: 2
+  - id: unet-mcq-2
+    type: mcq
+    conceptIds: [unet]
+    prompt: "In a U-Net, the decoder upsamples to 64 × 64 with 256 channels, and the encoder's feature map at 64 × 64 also has 256 channels. What goes into the next convolution?"
+    options:
+      - text: "A 64 × 64 × 256 map, the two added together"
+        explanation: "Adding is LinkNet's merge. U-Net concatenates, so the channels add up."
+      - text: "A 128 × 128 × 256 map"
+        explanation: "Joining doesn't change height and width; upsampling to 128 × 128 happens later."
+      - text: "A 64 × 64 × 128 map"
+        explanation: "The convolutions after the join may reduce channels, but the join itself doesn't."
+      - text: "A 64 × 64 × 512 map, the two stacked along the channel axis"
+        explanation: "Correct. Concatenation stacks 256 + 256 channels; two 3 × 3 convolutions then reduce them again."
+    correctIndex: 3
+  - id: unet-recall
+    type: recall_term
+    conceptIds: [unet]
+    prompt: "Which segmentation network, introduced in 2015 for biomedical images, has a contracting encoder and an expanding decoder linked at every level by concatenated feature maps, giving it a U shape?"
+    acceptedAnswers: ["U Net"]
+  - id: unet-scenario
+    type: scenario
+    conceptIds: [unet]
+    prompt: "A hospital has only about 40 labeled scans and needs pixel-accurate outlines of a tumor in each new scan. Which approach is the classic starting point?"
+    options:
+      - text: "A U-Net trained with heavy data augmentation"
+        explanation: "Correct. U-Net was built for exactly this: biomedical images, few labels, and precise boundaries thanks to its skip connections."
+      - text: "An image classification network that outputs 'tumor' or 'no tumor'"
+        explanation: "That says whether there is a tumor but not which pixels are tumor."
+      - text: "An autoencoder that reconstructs the scans"
+        explanation: "An autoencoder rebuilds its input and has no skip connections; it doesn't output a label per pixel."
+      - text: "An object detector that draws a box around the tumor"
+        explanation: "A box is too rough for surgical planning; the outline is needed."
+    correctIndex: 0
+  - id: unet-explain
+    type: explain
+    conceptIds: [unet]
+    prompt: "Explain U-Net's architecture and why it produces sharp segmentation masks."
+    modelAnswer: "U-Net has an encoder that repeatedly applies convolutions and halves the height and width with max pooling, doubling the channels (64 up to 1,024 at the bottom of the U), so it learns what is in the image. The decoder then upsamples step by step with transposed convolutions back to full size. At every level a skip connection copies the encoder's feature map of the same size and concatenates it with the decoder's upsampled features, so the decoder combines deep 'what' information with high-resolution 'where' detail. A final 1×1 convolution turns the features into class scores for every pixel. Without the skip connections, upsampling from the coarse bottom would give blurry outlines."
+    rubric:
+      - "Describes the encoder shrinking the image (pooling) while increasing channels"
+      - "Describes the decoder upsampling back to full resolution"
+      - "Says skip connections concatenate encoder feature maps with decoder features at each matching level"
+      - "Explains why: deep features give 'what', encoder detail gives precise 'where', so edges are sharp"
+      - "Mentions the per-pixel output, for example a final 1×1 convolution to class scores"
+
+  - id: linknet-mcq-1
+    type: mcq
+    conceptIds: [linknet]
+    quickCheck: true
+    prompt: "What is the key difference between LinkNet and U-Net?"
+    options:
+      - text: "LinkNet has no decoder"
+        explanation: "LinkNet has a full decoder that grows the features back to full size."
+      - text: "LinkNet adds encoder features to decoder features instead of concatenating them"
+        explanation: "Correct. Addition keeps the channel count the same, so the layers after each merge are cheaper."
+      - text: "LinkNet pools the feature map at four grid sizes"
+        explanation: "That is PSPNet's pyramid pooling module."
+      - text: "LinkNet outputs boxes instead of masks"
+        explanation: "LinkNet is a segmentation network; it outputs a mask."
+    correctIndex: 1
+  - id: linknet-mcq-2
+    type: mcq
+    conceptIds: [linknet, unet]
+    prompt: "How does LinkNet's merge step differ from U-Net's, and what does that trade off?"
+    options:
+      - text: "LinkNet concatenates while U-Net adds, so LinkNet is slower but sharper"
+        explanation: "That swaps them: U-Net concatenates and LinkNet adds."
+      - text: "LinkNet merges only at the bottleneck, which saves memory but loses all detail"
+        explanation: "LinkNet links every encoder level to the decoder, just as U-Net does."
+      - text: "There is no real trade-off: adding and concatenating give identical results"
+        explanation: "Concatenation keeps both feature sets separate and doubles the channels; addition blends them. The cost and flexibility differ."
+      - text: "LinkNet adds features, keeping channels and weights down for speed, at some cost in flexibility and possibly boundary detail"
+        explanation: "Correct. Concatenation doubles the channels the next convolution must process; addition halves that work but blends the two feature sets before the network can weigh them."
+    correctIndex: 3
+  - id: linknet-recall
+    type: recall_term
+    conceptIds: [linknet]
+    prompt: "Which lightweight U-shaped segmentation network, with a ResNet-18 encoder, merges its encoder-to-decoder links by addition rather than concatenation?"
+    acceptedAnswers: ["Link Net"]
+  - id: linknet-scenario
+    type: scenario
+    conceptIds: [linknet]
+    prompt: "A delivery robot must segment the sidewalk in its camera feed many times per second on a small onboard computer. A U-Net works but is too slow. What is a sensible change that keeps the U-shaped design?"
+    options:
+      - text: "Switch to a LinkNet-style network that adds skip features instead of concatenating them"
+        explanation: "Correct. Addition keeps channel counts down, roughly halving the work after each merge, which suits real-time use; LinkNet was designed for this."
+      - text: "Remove the decoder and upsample the bottleneck in one step"
+        explanation: "Faster, but edges would blur badly; sidewalk boundaries matter to a robot."
+      - text: "Add a pyramid pooling module"
+        explanation: "That adds context, but also extra computation; it doesn't address speed."
+      - text: "Switch to Mask R-CNN"
+        explanation: "A two-stage instance model is heavier, and the sidewalk is stuff, not a countable object."
+    correctIndex: 0
+  - id: linknet-explain
+    type: explain
+    conceptIds: [linknet, unet]
+    prompt: "How does LinkNet's merge step differ from U-Net's, and what does that trade off?"
+    modelAnswer: "Both networks link each encoder level to the matching decoder level. U-Net concatenates the encoder's feature map with the decoder's, so the channel count doubles and the convolution after the merge needs twice the weights and compute. LinkNet, which uses a ResNet-18 encoder, adds the two maps element by element instead, which requires equal channel counts and keeps the result the same size. For a 3 × 3 convolution with 256 outputs, that is 589,824 weights instead of 1,179,648. LinkNet is therefore lighter and faster, suiting real-time use, but adding blends the two feature sets before the network can weigh them separately, which can cost some flexibility and boundary sharpness."
+    rubric:
+      - "States that U-Net concatenates while LinkNet adds the encoder and decoder features"
+      - "Explains that concatenation doubles the channels, so the next convolution has about twice the weights and compute"
+      - "Notes that addition needs matching channel counts and keeps the channel count unchanged"
+      - "Names the trade-off: LinkNet is faster and lighter, but loses some flexibility or detail by blending features"
+
+  # ===========================================================================
+  # Lesson 3: Scene context, instance masks and promptable models
+  # ===========================================================================
+  - id: pyramid-pooling-module-mcq-1
+    type: mcq
+    conceptIds: [pyramid-pooling-module]
+    quickCheck: true
+    prompt: "What does the pyramid pooling module do with its four pooled maps (1 × 1, 2 × 2, 3 × 3 and 6 × 6) after shrinking their channels?"
+    options:
+      - text: "Keeps only the 1 × 1 map, because it holds the global context"
+        explanation: "All four are kept; the finer grids add regional context that the single global average lacks."
+      - text: "Uses them as the final prediction directly"
+        explanation: "A 6 × 6 grid at most would be a very coarse prediction. They are combined with the detailed features first."
+      - text: "Upsamples them to the feature map's size and concatenates them with the original feature map"
+        explanation: "Correct. Every position then holds its own local features plus summaries of its region and of the whole scene."
+      - text: "Adds them to the encoder's earlier layers through skip connections"
+        explanation: "That describes U-Net-style links. The pyramid pooling module works on one feature map and concatenates."
+    correctIndex: 2
+  - id: pyramid-pooling-module-recall
+    type: recall_term
+    conceptIds: [pyramid-pooling-module]
+    prompt: "In PSPNet, what is the block called that average-pools a feature map onto 1 × 1, 2 × 2, 3 × 3 and 6 × 6 grids and stacks the upsampled results with the original map?"
+    acceptedAnswers: ["pyramid pooling"]
+
+  - id: pspnet-mcq-1
+    type: mcq
+    conceptIds: [pspnet]
+    quickCheck: true
+    prompt: "What kind of mistake is PSPNet mainly designed to fix?"
+    options:
+      - text: "Labels that need the whole scene to decide, such as calling a boat on water a car"
+        explanation: "Correct. PSPNet gives every pixel a summary of the whole scene and its regions, so context like surrounding water can settle what an ambiguous patch is."
+      - text: "Blurry object edges caused by upsampling"
+        explanation: "Sharpening edges is what U-Net's skip connections target. PSPNet targets missing context."
+      - text: "Slow running speed on small devices"
+        explanation: "Speed is LinkNet's focus. PSPNet adds computation for context."
+      - text: "Overlapping masks of separate objects"
+        explanation: "PSPNet is a semantic segmentation network; it doesn't separate objects at all."
+    correctIndex: 0
+  - id: pspnet-mcq-2
+    type: mcq
+    conceptIds: [pspnet]
+    prompt: "Someone builds 'PSPNet' by pooling the feature map at four grid sizes, applying 1×1 convolutions, and feeding only those pooled maps to the classifier. What is missing, and what goes wrong?"
+    options:
+      - text: "Nothing is missing; the pooled maps are PSPNet's whole output"
+        explanation: "PSPNet keeps the original features too. Without them the prediction would be built from at most a 6 × 6 summary."
+      - text: "The skip connections from every encoder level; without them the network can't train"
+        explanation: "PSPNet has no U-Net-style skip connections, and it trains fine without them."
+      - text: "A second backbone; without it the pooled maps have too few channels"
+        explanation: "One backbone is enough. The issue is what happens after pooling."
+      - text: "Upsampling the pooled maps and concatenating them with the original feature map; without it local detail is lost"
+        explanation: "Correct. The final step stacks the stretched-back summaries next to the original features, so each pixel gets both global context and its own local detail."
+    correctIndex: 3
+  - id: pspnet-recall
+    type: recall_term
+    conceptIds: [pspnet]
+    prompt: "Which 2017 semantic segmentation network added a pyramid pooling module on top of a dilated ResNet backbone so that every pixel's label is chosen with global scene context?"
+    acceptedAnswers: ["PSP Net", "pyramid scene parsing net"]
+  - id: pspnet-scenario
+    type: scenario
+    conceptIds: [pspnet]
+    prompt: "Your scene segmentation model has crisp edges, but it labels boats on a river as cars and parts of buildings as 'skyscraper'. Each mistake would be obvious from the rest of the scene. What is the most targeted fix?"
+    options:
+      - text: "Add more skip connections from early encoder layers"
+        explanation: "Skip connections restore fine local detail, but the edges are already crisp; the missing ingredient is scene-wide context."
+      - text: "Add a pyramid pooling module, as in PSPNet, so every pixel sees summaries of the whole scene"
+        explanation: "Correct. Pooled summaries at 1 × 1 up to 6 × 6 let each pixel's label take the river or the street around it into account."
+      - text: "Replace the merges with addition, as in LinkNet"
+        explanation: "That makes the network lighter; it doesn't give pixels more context."
+      - text: "Switch to an instance segmentation model"
+        explanation: "Separating objects doesn't fix wrong class labels; the confusion would remain."
+    correctIndex: 1
+  - id: pspnet-explain
+    type: explain
+    conceptIds: [pspnet]
+    prompt: "Explain how PSPNet works, step by step, and why its design helps segmentation."
+    modelAnswer: "PSPNet starts with a pretrained ResNet backbone that uses dilated convolutions so its feature map stays at 1/8 of the input size, keeping spatial detail. The pyramid pooling module then average-pools that map onto 1 × 1, 2 × 2, 3 × 3 and 6 × 6 grids, from global to regional summaries, and a 1×1 convolution cuts each pooled map's channels (2,048 to 512). The pooled maps are upsampled back to the feature map's size and concatenated with the original feature map, so every position has both its own local features and scene-wide context. A convolution then predicts class scores, which are upsampled to full size. This helps because a deep network's effective receptive field is smaller than on paper, so without pooling a pixel may not see the context needed, for example to tell a boat on water from a car."
+    rubric:
+      - "Mentions the CNN backbone with dilated convolutions keeping the feature map at about 1/8 size"
+      - "Describes pooling at four grid sizes (1, 2, 3, 6) and 1×1 convolutions shrinking channels"
+      - "Says the pooled maps are upsampled and concatenated with the original feature map"
+      - "Explains the benefit: each pixel combines local detail with global context, fixing context errors such as boat versus car"
+      - "Links it to receptive fields being too small in practice to see the whole scene"
+
+  - id: mask-rcnn-mcq-1
+    type: mcq
+    conceptIds: [mask-rcnn]
+    quickCheck: true
+    prompt: "What does Mask R-CNN add to the Faster R-CNN detector?"
+    options:
+      - text: "A pyramid pooling module for global context"
+        explanation: "That is PSPNet's addition, for semantic segmentation."
+      - text: "A decoder that outputs one label map for the whole image"
+        explanation: "One label map is semantic segmentation. Mask R-CNN predicts a mask per detected object."
+      - text: "A branch that predicts a pixel mask inside each detected box, plus RoIAlign for precise feature cropping"
+        explanation: "Correct. Next to each region's class and box, a small mask head outputs its mask, and RoIAlign avoids the rounding that misaligned masks."
+      - text: "A way to detect objects without region proposals"
+        explanation: "Mask R-CNN keeps Faster R-CNN's two stages, including region proposals."
+    correctIndex: 2
+  - id: mask-rcnn-recall
+    type: recall_term
+    conceptIds: [mask-rcnn]
+    prompt: "Which 2017 instance segmentation model extends a two-stage detector with a mask branch for each region and introduced RoIAlign?"
+    acceptedAnswers: ["Mask RCNN"]
+
+  - id: promptable-segmentation-mcq-1
+    type: mcq
+    conceptIds: [promptable-segmentation]
+    quickCheck: true
+    prompt: "You click once on an unusual object, a type of machine part the model never saw in training, and a promptable segmentation model returns its outline. What makes this possible?"
+    options:
+      - text: "The model was trained to segment 'the thing at this spot' for any kind of object, not a fixed list of classes"
+        explanation: "Correct. Trained once on a huge, varied set of masks, it finds coherent object regions around a prompt, whatever the object is."
+      - text: "The model downloads new training data for each click"
+        explanation: "Nothing is retrained or downloaded; the same trained model handles every prompt."
+      - text: "It first classifies the object, then looks up its shape"
+        explanation: "It doesn't need to know the class; its masks come without labels."
+      - text: "It runs a detector that knows every machine part"
+        explanation: "No class-specific detector is involved; the prompt tells it where to look."
+    correctIndex: 0
+  - id: promptable-segmentation-recall
+    type: recall_term
+    conceptIds: [promptable-segmentation]
+    prompt: "What kind of model, such as Segment Anything, returns a mask for whatever object you indicate with a click or a box, even object types it was not trained on?"
+    acceptedAnswers: ["promptable segmentation", "Segment Anything", "SAM"]
+
+  # ===========================================================================
+  # Lesson 4: Dense prediction beyond masks: pose, depth and motion
+  # ===========================================================================
+  - id: keypoint-pose-mcq-1
+    type: mcq
+    conceptIds: [keypoint-pose]
+    quickCheck: true
+    prompt: "How does a pose keypoint, such as 'left elbow', differ from a keypoint found by a classical feature detector like SIFT?"
+    options:
+      - text: "A pose keypoint is a whole region, not a point"
+        explanation: "Both are points; the difference is what they stand for."
+      - text: "A pose keypoint has a fixed, named meaning that is looked for on every person; a feature keypoint is any distinctive spot the detector finds"
+        explanation: "Correct. Feature keypoints are found wherever the image has corners or blobs and are used for matching; pose keypoints come from a fixed list of body parts."
+      - text: "Feature keypoints have coordinates, but pose keypoints don't"
+        explanation: "Pose keypoints are stored as coordinates too, usually (x, y, visibility)."
+      - text: "There is no difference; both are corners"
+        explanation: "An elbow is not necessarily a corner in the image; it is a body part identified by meaning."
+    correctIndex: 1
+  - id: keypoint-pose-recall
+    type: recall_term
+    conceptIds: [keypoint-pose]
+    prompt: "In pose estimation, what is one named body landmark called, such as the nose or the left wrist, stored as pixel coordinates plus a visibility flag?"
+    acceptedAnswers: ["landmark", "body landmark"]
+
+  - id: pose-estimation-mcq-1
+    type: mcq
+    conceptIds: [pose-estimation]
+    quickCheck: true
+    prompt: "A 'top-down' pose estimation system processes a photo of a crowd. What does it do first?"
+    options:
+      - text: "Finds every elbow, knee and wrist in the whole image, then groups them into people"
+        explanation: "That is the bottom-up strategy."
+      - text: "Segments the sky and the ground"
+        explanation: "Pose estimation doesn't need a scene segmentation; it looks for people and their keypoints."
+      - text: "Estimates the depth of every pixel"
+        explanation: "Depth isn't required for 2D pose; that is a different task."
+      - text: "Detects each person with a box, then finds the keypoints inside each box"
+        explanation: "Correct. Top-down means person first, keypoints second; accurate, but its cost grows with the number of people."
+    correctIndex: 3
+  - id: pose-estimation-recall
+    type: recall_term
+    conceptIds: [pose-estimation]
+    prompt: "Which vision task finds the joints and landmarks of each person in an image, outputting coordinates usually drawn as a skeleton?"
+    acceptedAnswers: ["keypoint detection", "keypoint estimation"]
+
+  - id: depth-estimation-mcq-1
+    type: mcq
+    conceptIds: [depth-estimation]
+    quickCheck: true
+    prompt: "A model estimates depth from a single photo. Why can it struggle to give exact distances in meters?"
+    options:
+      - text: "One image can't settle absolute scale: a small object up close can look just like a big object far away"
+        explanation: "Correct. Monocular models judge relative depth well from cues like overlap and perspective, but exact meters need extra information, such as a known camera or a second view."
+      - text: "Single photos don't contain enough pixels"
+        explanation: "Pixel count isn't the issue; even a huge photo has the same scale ambiguity."
+      - text: "Depth can only be measured in color images"
+        explanation: "Color doesn't decide it; the ambiguity is geometric."
+      - text: "It has to label every pixel with a class first"
+        explanation: "Depth estimation predicts a distance per pixel directly; no class labels are needed."
+    correctIndex: 0
+  - id: depth-estimation-recall
+    type: recall_term
+    conceptIds: [depth-estimation]
+    prompt: "Which dense prediction task outputs, for every pixel, how far the surface it shows is from the camera?"
+    acceptedAnswers: ["monocular depth estimation", "depth map prediction"]
+
+  - id: optical-flow-mcq-1
+    type: mcq
+    conceptIds: [optical-flow]
+    quickCheck: true
+    prompt: "In an optical flow result, what does the arrow at one pixel tell you?"
+    options:
+      - text: "How far that point is from the camera"
+        explanation: "Distance from the camera is depth estimation. Flow is about motion."
+      - text: "Which object class the pixel belongs to"
+        explanation: "That is segmentation. Flow says nothing about classes."
+      - text: "Where that bit of the scene moved between this frame and the next: direction and distance"
+        explanation: "Correct. Each pixel gets a small 2D motion vector; long arrows mean fast motion."
+      - text: "How bright the pixel will be in the next frame"
+        explanation: "Flow methods assume brightness stays the same as things move; the output is motion, not brightness."
+    correctIndex: 2
+  - id: optical-flow-mcq-2
+    type: mcq
+    conceptIds: [optical-flow]
+    prompt: "Watching a long, straight edge move through a small window, you can tell how fast it moves across the edge but not along it. In optical flow, what is this called, and how do methods like Lucas-Kanade deal with it?"
+    options:
+      - text: "Brightness constancy; they ignore brightness and use color instead"
+        explanation: "Brightness constancy is the assumption flow methods rely on, not the ambiguity."
+      - text: "The aperture problem; they assume pixels in a small window share one motion and solve their equations together"
+        explanation: "Correct. One pixel gives one equation for two unknowns; combining the equations of neighbouring pixels with different gradients pins the motion down."
+      - text: "Occlusion; they fill hidden pixels with zeros"
+        explanation: "Occlusion is when points disappear behind something, a different failure."
+      - text: "Scale ambiguity; they need a second camera"
+        explanation: "Scale ambiguity is a depth estimation problem."
+    correctIndex: 1
+  - id: optical-flow-recall
+    type: recall_term
+    conceptIds: [optical-flow]
+    prompt: "What is the name for the field of 2D vectors, one per pixel, describing how image content moved between two consecutive video frames?"
+    acceptedAnswers: ["flow field", "dense optical flow"]
+  - id: optical-flow-scenario
+    type: scenario
+    conceptIds: [optical-flow]
+    prompt: "You want to turn a 30 frames-per-second video into smooth slow motion by creating new in-between frames. Which per-pixel estimate do you need most?"
+    options:
+      - text: "A depth map for each frame"
+        explanation: "Depth says how far things are, but not where each pixel moves between frames."
+      - text: "Optical flow between neighbouring frames"
+        explanation: "Correct. Knowing each pixel's motion vector lets you move it part of the way, for example halfway, to create the in-between frame."
+      - text: "A semantic segmentation of each frame"
+        explanation: "Class labels say what things are, not how they move."
+      - text: "Pose keypoints for every person"
+        explanation: "Pose covers only people's joints, not every pixel in the frame."
+    correctIndex: 1
+  - id: optical-flow-explain
+    type: explain
+    conceptIds: [optical-flow]
+    prompt: "Explain what optical flow is, the assumption classical methods rely on, and why a single pixel can't determine its own flow."
+    modelAnswer: "Optical flow is the apparent motion of every pixel between two consecutive frames, stored as a 2D vector (u, v) per pixel. Classical methods assume brightness constancy: a point keeps its brightness as it moves, so I(x, y, t) = I(x + u, y + v, t + 1). For small motions this gives one equation, I_x·u + I_y·v + I_t = 0, using the image gradient and the change over time. That is one equation with two unknowns, so a single pixel can only reveal motion across an edge, not along it: the aperture problem. Lucas-Kanade solves it by assuming a small window shares one flow; Horn-Schunck by asking for smooth flow; modern networks like RAFT learn it from rendered data. Flow is image motion, which can differ from real motion, and it breaks at occlusions and lighting changes."
+    rubric:
+      - "Defines optical flow as a 2D motion vector per pixel between two frames"
+      - "States the brightness constancy assumption"
+      - "Explains the aperture problem: one equation, two unknowns, so motion along an edge is invisible"
+      - "Names a fix: shared flow in a window (Lucas-Kanade), smoothness (Horn-Schunck) or learned networks"
+      - "Notes that flow is apparent motion and fails with occlusion, textureless regions or lighting changes"
