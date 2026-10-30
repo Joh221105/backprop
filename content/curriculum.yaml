@@ -38,7 +38,7 @@ modules:
     partId: part-1-math
     order: 2
     title: "Calculus for learning"
-    planned: [function, derivative, partial-derivative, gradient, chain-rule, local-vs-global-minimum, convex-function]
+    planned: [function, derivative, chain-rule, partial-derivative, gradient, local-vs-global-minimum, convex-function]
 
   - id: math-probability
     partId: part-1-math
@@ -46,7 +46,7 @@ modules:
     title: "Probability and statistics"
     planned: [random-variable, probability-distribution, mean, variance, standard-deviation, gaussian-distribution,
       outlier, correlation, phi-coefficient, conditional-probability, bayes-rule, prior-and-posterior, likelihood,
-      bayesian-inference, maximum-likelihood-estimation, logarithm, information-entropy, kl-divergence,
+      bayesian-inference, logarithm, maximum-likelihood-estimation, information-entropy, kl-divergence,
       monte-carlo-estimation]
 
   # ---------------------------------------------------------------------------

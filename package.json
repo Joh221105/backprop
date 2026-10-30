@@ -21,7 +21,8 @@
     "schema": "node scripts/generate-json-schema.ts",
     "seed": "node scripts/seed.ts",
     "check": "npm run typecheck && npm test && npm run validate",
-    "e2e": "node scripts/e2e-gate.ts"
+    "e2e": "node scripts/e2e-gate.ts",
+    "report": "node scripts/content-report.ts"
   },
   "dependencies": {
     "katex": "^0.19.1",

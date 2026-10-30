@@ -439,7 +439,7 @@ export const checkChoiceQuestions: Check = (ix) => {
     // and exactly 4 options. Unique option text makes that one answer unambiguous.
     const seen = new Set<string>();
     for (const option of q.options) {
-      const key = normalizeTerm(option.text);
+      const key = normalizeOptionText(option.text);
       if (seen.has(key)) {
         out.push(error("duplicate-option", `Question "${q.id}" has two options with the same text: "${option.text}".`, file));
       }
@@ -448,6 +448,19 @@ export const checkChoiceQuestions: Check = (ix) => {
   }
   return out;
 };
+
+/**
+ * Option text for duplicate checks: ignore case, spacing and trailing sentence
+ * punctuation, but keep signs and symbols, so "-4" and "4" stay different.
+ */
+export function normalizeOptionText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[.,;:!?]+$/, "")
+    .trim();
+}
 
 // ---------------------------------------------------------------------------
 // Terms, aliases and declared collisions

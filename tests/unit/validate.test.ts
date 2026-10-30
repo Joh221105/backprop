@@ -348,10 +348,17 @@ describe("minimum content", () => {
 });
 
 describe("choice questions", () => {
-  it("rejects duplicate option text, ignoring case and punctuation", () => {
+  it("rejects duplicate option text, ignoring case, spacing and trailing punctuation", () => {
     const c = validContent();
     c.moduleA.questions[0].options[1].text = "a.";
     expect(errorCodes(files(c))).toContain("duplicate-option");
+  });
+
+  it("keeps signs and symbols, so -4 and 4 are different options", () => {
+    const c = validContent();
+    c.moduleA.questions[0].options[0].text = "-4";
+    c.moduleA.questions[0].options[1].text = "4";
+    expect(errorCodes(files(c))).toEqual([]);
   });
 });
 

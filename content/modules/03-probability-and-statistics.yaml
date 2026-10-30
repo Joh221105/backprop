@@ -1,0 +1,2796 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 3: Probability and statistics (Part 1: Math toolkit).
+# The learner knows vectors (Module 1) and functions and derivatives (Module 2),
+# but has never studied probability or statistics.
+# Lessons: (1) random quantities and their summaries, (2) the bell curve and
+# relationships between variables, (3) updating beliefs with evidence,
+# (4) logs, likelihood and information.
+
+moduleId: math-probability
+
+lessons:
+  - id: math-probability-1
+    moduleId: math-probability
+    title: "Random quantities and their summaries"
+    order: 1
+    conceptIds: [random-variable, probability-distribution, mean, variance, standard-deviation]
+  - id: math-probability-2
+    moduleId: math-probability
+    title: "The bell curve and how variables move together"
+    order: 2
+    conceptIds: [gaussian-distribution, outlier, correlation, phi-coefficient]
+  - id: math-probability-3
+    moduleId: math-probability
+    title: "Updating beliefs with evidence"
+    order: 3
+    conceptIds: [conditional-probability, bayes-rule, prior-and-posterior, likelihood, bayesian-inference]
+  - id: math-probability-4
+    moduleId: math-probability
+    title: "Logs, likelihood and information"
+    order: 4
+    conceptIds: [logarithm, maximum-likelihood-estimation, information-entropy, kl-divergence, monte-carlo-estimation]
+
+concepts:
+  # ===========================================================================
+  # Lesson 1: Random quantities and their summaries
+  # ===========================================================================
+  - id: random-variable
+    term: "Random variable"
+    aliases: ["RV"]
+    lessonId: math-probability-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [function]
+    related: [probability-distribution, mean, bivariate, feature]
+    compareWith: [probability-distribution]
+    bridges:
+      - conceptId: function
+        relation: special-case-of
+        sentence: "A random variable is a function in the Module 2 sense: it takes the outcome of a random process (a die landing) and returns a number (the 4 on top)."
+    definition: "A quantity whose value is decided by chance, such as the number a die shows. You know which values are possible and how likely each is, but not which one a given trial will produce."
+    analogy: "A random variable is like a sealed envelope from a prize draw. You know the list of prizes it could hold and the odds of each, but the actual prize stays unknown until you open it, which here means rolling the die or taking the measurement."
+    analogyLimit: "An envelope's prize is already fixed inside it; for many random variables nothing is decided until the event happens. And a random variable can take infinitely many values, such as an exact height, which no list of prizes could hold."
+    simpleExplanation: null
+    deepExplanation: |
+      Probability is the math of uncertainty. A **probability** is a number from 0 to 1 saying how
+      likely something is: 0 means impossible, 1 means certain, and 0.5 means as likely as not.
+
+      A **random variable** attaches a number to each outcome of a random process. It is usually
+      written as a capital letter, such as $X$, and one particular value as a lowercase letter, $x$.
+      So $P(X = 3)$ reads "the probability that $X$ comes out as 3".
+
+      Random variables come in two kinds:
+
+      - **Discrete:** separate values you can count, such as a die roll (1 to 6), the number of
+        emails arriving in an hour, or a coin coded as 1 for heads and 0 for tails.
+      - **Continuous:** any value in a range, such as a height, the time until the next bus, or a
+        temperature.
+
+      Why "variable"? In school algebra, $x$ is an unknown with one true value. A random variable
+      instead *varies* from one trial to the next. Its possible values and their probabilities are
+      fixed; only each individual result is uncertain.
+
+      Why ML cares: machine learning treats data as random. Which photo arrives next, and which
+      label it has, are random variables. A model that says "80% cat" is describing a random
+      variable (the label) instead of claiming one fixed answer.
+    example: |
+      Roll two dice and let $S$ be their sum. $S$ is a random variable whose possible values are 2
+      to 12.
+
+      There are $6 \times 6 = 36$ equally likely ways the two dice can land. Six of them give 7
+      (1+6, 2+5, 3+4, 4+3, 5+2, 6+1), so $P(S = 7) = 6/36 = 1/6$. Only one gives 2 (1+1), so
+      $P(S = 2) = 1/36$.
+
+      The same roll supports other random variables too: the larger of the two dice, or the first
+      die minus the second. Each is a different rule for turning the outcome into a number.
+    confusions: "A random variable is not 'anything can happen': its possible values and their probabilities are fixed, and only each trial's result is uncertain. It is also not a variable in the programming sense, which holds one stored value. And the random variable is not the same thing as its distribution: X is the quantity, while the distribution (next) is the table of how likely each value is."
+
+  - id: probability-distribution
+    term: "Probability distribution"
+    aliases: ["distribution", "probability mass function", "PMF", "probability density function", "PDF"]
+    lessonId: math-probability-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [random-variable, function]
+    related: [gaussian-distribution, softmax, histogram, information-entropy, kl-divergence]
+    compareWith: [random-variable]
+    bridges:
+      - conceptId: random-variable
+        relation: extends
+        sentence: "A random variable says which values are possible; its probability distribution says how likely each one is."
+      - conceptId: function
+        relation: special-case-of
+        sentence: "A distribution is a function: give it a value and it returns that value's probability (or, for continuous values, its density)."
+    definition: "A complete description of how likely each possible value of a random variable is. The probabilities of all the possible values add up to exactly 1."
+    analogy: "A distribution is a budget of 100 tokens of belief spread over the possible outcomes. You pile many tokens on outcomes you expect and few on outcomes you doubt. You can move tokens around, but there are always exactly 100 in total."
+    analogyLimit: "Tokens come in whole units, while probability can be split infinitely finely. And for continuous values (any height, not just whole centimetres) no single exact value gets any tokens at all: probability lives on ranges, as area under a curve."
+    simpleExplanation: null
+    deepExplanation: |
+      **Discrete values.** A **probability mass function** (PMF) lists $P(X = x)$ for every possible
+      value $x$. Two rules always hold: each probability is between 0 and 1, and together they add
+      up to 1:
+
+      $$\sum_x P(X = x) = 1$$
+
+      The symbol $\sum_x$ means "add up the following over every possible value $x$".
+
+      **Continuous values.** Here a **probability density function** (PDF), written $p(x)$, draws a
+      curve. The probability of landing in a range is the **area under the curve** over that range,
+      and the total area is 1. Any single exact value, such as a height of exactly 170.000... cm,
+      has probability 0. A density can be higher than 1 when the curve is tall and narrow, because
+      it is probability *per unit*, not probability itself.
+
+      **Shapes.** A **uniform** distribution gives every value the same chance (a fair die). Others
+      are lopsided (skewed) or bell-shaped, like the Gaussian coming up next lesson.
+
+      **Why ML cares.** A classifier usually ends by outputting a distribution over the classes,
+      such as (cat 0.7, dog 0.2, fox 0.1). A function called softmax (Module 8) turns a model's raw
+      scores into such a list. A language model outputs a distribution over the next word.
+      Training then compares the predicted distribution with the true one, which is exactly what
+      entropy and KL divergence, at the end of this module, measure.
+
+      A **histogram** of real data (Module 13 uses them for images) is the data's own version: as
+      you collect more data, its shape settles toward the underlying distribution.
+    example: |
+      **Sum of two dice.** Out of 36 equally likely rolls:
+
+      | sum | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+      | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+      | ways | 1 | 2 | 3 | 4 | 5 | 6 | 5 | 4 | 3 | 2 | 1 |
+
+      Each probability is ways / 36, and the ways add to 36, so the probabilities add to 1. The
+      peak is at 7.
+
+      **A classifier's output** (cat 0.7, dog 0.2, fox 0.1) is a distribution: 0.7 + 0.2 + 0.1 = 1.
+
+      **A density above 1.** A value spread evenly between 0 and 0.5 has a flat density of height 2,
+      because the area must be $0.5 \times 2 = 1$. The height 2 is fine; it is not a probability.
+    confusions: "A distribution is not one probability but the whole collection, one per possible value. A density value is not a probability: p(x) = 2 is allowed, while a probability can never exceed 1. And a distribution (the underlying pattern) is not a dataset; a histogram of data only approximates it."
+    visual:
+      kind: diagram
+      spec: "Two panels. Left: a bar chart of the two-dice sum, bars of height 1/36 to 6/36 for sums 2 to 12, labelled 'discrete: bar heights add to 1'. Right: a smooth bell-shaped density curve with the area between two x-values shaded, labelled 'continuous: shaded area = probability of that range'."
+
+  - id: mean
+    term: "Mean"
+    aliases: ["average", "arithmetic mean", "expected value", "expectation"]
+    lessonId: math-probability-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [random-variable, probability-distribution]
+    related: [variance, outlier, monte-carlo-estimation, mean-squared-error, pixel-normalization]
+    compareWith: []
+    bridges:
+      - conceptId: random-variable
+        relation: extends
+        sentence: "The mean sums up a random variable with one number: the value you get on average over very many trials."
+      - conceptId: probability-distribution
+        relation: extends
+        sentence: "For a distribution, the mean is a weighted average: each value counts in proportion to its probability."
+    definition: "The average: add up all the values and divide by how many there are. For a random variable, the mean (also called the expected value) is the average result over very many trials."
+    analogy: "The mean is a balance point. Put one coin on a ruler at the position of each data value; the mean is the spot where the ruler balances on your finger. Slide one coin far out and the balance point shifts toward it, just as one extreme value drags the mean."
+    analogyLimit: "The balance point need not sit under any coin: a die's mean is 3.5, a value no roll can produce. And the balance point says nothing about how spread out the coins are; that is variance, next."
+    simpleExplanation: null
+    deepExplanation: |
+      The same idea comes in two versions.
+
+      **The mean of a list of data** (the sample mean):
+
+      $$\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i$$
+
+      Here $x_1, \dots, x_n$ are the values, $n$ is how many there are, and $\bar{x}$ (read "x bar")
+      is their mean: add them all up, then divide by $n$.
+
+      **The mean of a random variable** (the expected value):
+
+      $$\mathbb{E}[X] = \sum_x x \, P(X = x)$$
+
+      Multiply each possible value $x$ by its probability and add. This is a **weighted average**:
+      likely values count more. $\mathbb{E}$ stands for "expected", and the Greek letter $\mu$ (mu)
+      is often used as its name.
+
+      **How the two connect.** Average the results of many trials and the sample mean gets closer
+      and closer to the expected value. This fact, the **law of large numbers**, is the basis of
+      Monte Carlo estimation at the end of this module.
+
+      **Properties.** Adding a constant to every value adds it to the mean; multiplying every value
+      by $c$ multiplies the mean by $c$. The mean is pulled hard by extreme values (outliers, next
+      lesson). The **median**, the middle value once the data is sorted, resists them.
+
+      **Why ML cares.** Data is often centred by subtracting each feature's mean. A model's loss is
+      usually an average over training examples, and mean squared error (Module 5) is literally a mean.
+    example: |
+      **Data.** A bus was late on 8 days by 2, 4, 4, 4, 5, 5, 7 and 9 minutes (made-up numbers). The
+      total is 40, so the mean is $40 / 8 = 5$ minutes.
+
+      **A die.** Each face has probability 1/6, so
+      $\mathbb{E}[X] = (1 + 2 + 3 + 4 + 5 + 6) \times \tfrac{1}{6} = 21/6 = 3.5$.
+
+      **A weighted case.** A game pays 10 points with probability 0.2 and nothing otherwise. The
+      expected payout is $0.2 \times 10 + 0.8 \times 0 = 2$ points per game, even though no single
+      game ever pays exactly 2.
+    confusions: "The mean need not be a typical or even possible value (3.5 on a die), and 'expected value' does not mean the value to expect on one trial. It is also not the median (middle value) or the mode (most common value). These agree for symmetric data but split apart when the data is lopsided or has outliers."
+
+  - id: variance
+    term: "Variance"
+    aliases: ["var"]
+    lessonId: math-probability-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [mean]
+    related: [standard-deviation, gaussian-distribution, bias-variance-tradeoff, mean-squared-error]
+    compareWith: [standard-deviation]
+    bridges:
+      - conceptId: mean
+        relation: extends
+        sentence: "Variance measures spread around the mean: it is the mean of the squared distances from the mean."
+    definition: "A measure of how spread out values are: the average of the squared distances from the mean. It is 0 when every value is identical and grows as the values spread out."
+    analogy: "Picture darts on a board, with the mean as the centre of the cluster. Variance measures how scattered the darts are around that centre, but in a lopsided way: each miss distance is squared, so one wild throw counts far more than several near misses."
+    analogyLimit: "A dartboard is 2D, while variance as defined here describes one number per item. And because distances are squared, variance comes out in squared units (square minutes), which no darts player uses; standard deviation, next, fixes that."
+    simpleExplanation: null
+    deepExplanation: |
+      Two lists can share a mean and still look nothing alike: 4, 5, 5, 6 and 1, 3, 7, 9 both have
+      mean 5. Variance tells them apart. To compute it:
+
+      1. Find the mean, $\mu$.
+      2. Subtract the mean from every value. These **deviations** are positive above the mean and
+         negative below it.
+      3. Square each deviation. Squaring removes the sign, so deviations cannot cancel out (plain
+         deviations always add up to exactly 0), and it makes big misses count much more.
+      4. Average the squares.
+
+      $$\sigma^2 = \frac{1}{n}\sum_{i=1}^{n} (x_i - \mu)^2$$
+
+      Here $x_i$ are the values, $\mu$ is their mean, $n$ is how many there are, and $\sigma^2$
+      ("sigma squared") is the variance. For a random variable the same idea reads
+      $\mathrm{Var}(X) = \mathbb{E}[(X - \mu)^2]$: the expected squared distance from the mean.
+
+      **Dividing by $n - 1$.** When you use a sample to estimate the spread of a much larger
+      population, dividing by $n - 1$ instead of $n$ (called Bessel's correction) gives a slightly
+      larger, fairer estimate. The sample's own mean sits closer to its values than the true mean
+      does, so dividing by $n$ would underestimate. For large $n$ the difference is tiny. Watch the
+      defaults: NumPy's `np.var` divides by $n$, pandas' `.var()` by $n - 1$.
+
+      **Why ML cares.** How much a model's errors spread out matters as much as their average. The
+      bias-variance tradeoff (Module 4) borrows the word for a related idea: how much a model's
+      predictions change when it is trained on different data.
+    example: |
+      **Same mean, different spread.** Both lists have mean 5.
+
+      - 4, 5, 5, 6: deviations $-1, 0, 0, 1$; squares $1, 0, 0, 1$; variance $2 / 4 = 0.5$.
+      - 1, 3, 7, 9: deviations $-4, -2, 2, 4$; squares $16, 4, 4, 16$; variance $40 / 4 = 10$.
+
+      **Bus delays** 2, 4, 4, 4, 5, 5, 7, 9 (mean 5): deviations $-3, -1, -1, -1, 0, 0, 2, 4$;
+      squares $9, 1, 1, 1, 0, 0, 4, 16$, which sum to 32. Variance $= 32 / 8 = 4$ square minutes.
+      Dividing by $n - 1$ instead gives $32 / 7 \approx 4.57$.
+    confusions: "Squaring is essential: plain deviations always sum to zero, so their average says nothing. Variance is in squared units, which makes it hard to read directly; standard deviation is its square root. 'Variance' in the bias-variance tradeoff (Module 4) is a related but different use of the word."
+
+  - id: standard-deviation
+    term: "Standard deviation"
+    aliases: ["SD", "std", "sigma"]
+    lessonId: math-probability-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [variance]
+    related: [gaussian-distribution, outlier, pixel-normalization, batch-normalization]
+    compareWith: [variance]
+    bridges:
+      - conceptId: variance
+        relation: fixes-flaw-in
+        sentence: "Standard deviation fixes variance's squared units: taking the square root brings the spread back to the data's own units, minutes instead of square minutes."
+    definition: "The square root of the variance. It measures the typical distance of values from the mean, in the same units as the data."
+    analogy: "If the mean is the centre of a village, the standard deviation is like the typical walk from the centre to a house: short for a tight village, long for a sprawling suburb. Crucially, it is measured in metres, the same units as the street map."
+    analogyLimit: "It is not exactly the average walk: because it is built from squared distances, far-flung houses pull it up more than an ordinary average would. Treat it as a 'typical' distance, not a literal average one."
+    simpleExplanation: null
+    deepExplanation: |
+      $$\sigma = \sqrt{\sigma^2} = \sqrt{\frac{1}{n}\sum_{i=1}^{n} (x_i - \mu)^2}$$
+
+      Here $\sigma$ (sigma) is the standard deviation, $\sigma^2$ the variance, $x_i$ the values, $\mu$
+      their mean and $n$ their count.
+
+      **Why take the root?** Variance squares every distance, so its units are squared too. The
+      square root undoes that. "Mean 5 minutes, standard deviation 2 minutes" can be read directly;
+      "variance 4 square minutes" cannot.
+
+      **How many SDs away?** The **z-score** of a value says how many standard deviations it lies
+      from the mean:
+
+      $$z = \frac{x - \mu}{\sigma}$$
+
+      A z-score of 2 means "two standard deviations above the mean"; $-1$ means one below.
+
+      **Standardizing.** Subtracting the mean and dividing by the SD turns every value into its
+      z-score, giving a feature with mean 0 and SD 1. This is a standard step before training, so
+      that features measured in very different units (rent in thousands, rooms in single digits)
+      become comparable, the problem you saw with Euclidean distance in Module 1. Normalizing
+      image pixels (Module 13) does the same with each colour channel.
+
+      **Rules.** The SD is never negative. Adding a constant to every value leaves it unchanged;
+      multiplying every value by $c$ multiplies the SD by $|c|$ (and the variance by $c^2$).
+    example: |
+      Bus delays 2, 4, 4, 4, 5, 5, 7, 9 minutes have mean 5 and variance 4, so the SD is
+      $\sqrt{4} = 2$ minutes. The 9-minute day has $z = (9 - 5) / 2 = 2$: two SDs above the mean.
+
+      Convert to seconds: the mean becomes 300 s and the SD 120 s (60 times bigger), while the
+      variance becomes $4 \times 60^2 = 14{,}400$ square seconds (3,600 times bigger).
+
+      With the $n - 1$ version, the SD is $\sqrt{32/7} \approx 2.14$ minutes.
+    confusions: "SD and variance carry the same information and rank datasets the same way; only the SD is in the data's units. The SD is also not the average distance from the mean: for the bus data that average is 12 / 8 = 1.5 minutes, while the SD is 2, because squaring gives the bigger distances more weight."
+    visual:
+      kind: diagram
+      spec: "A number line from 0 to 10 with the 8 bus-delay values as dots (stacked where repeated). The mean 5 is marked, with brackets showing 1 SD (3 to 7) and 2 SD (1 to 9) on each side."
+
+  # ===========================================================================
+  # Lesson 2: The bell curve and how variables move together
+  # ===========================================================================
+  - id: gaussian-distribution
+    term: "Gaussian distribution (normal distribution)"
+    aliases: ["normal distribution", "Gaussian distribution", "Gaussian curve", "bell curve", "Gaussian", "normal curve"]
+    lessonId: math-probability-2
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [probability-distribution, mean, standard-deviation]
+    related: [outlier, gaussian-blur, gaussian-process, weight-initialization, diffusion-model, mean-squared-error]
+    compareWith: []
+    bridges:
+      - conceptId: probability-distribution
+        relation: special-case-of
+        sentence: "The Gaussian is one particular continuous distribution: a bell-shaped density curve whose total area is 1."
+      - conceptId: standard-deviation
+        relation: extends
+        sentence: "Its whole shape is set by two numbers you already know: the mean places the peak, and the standard deviation sets the width."
+    definition: "The bell-shaped distribution: values cluster symmetrically around the mean and become rarer the further away they are. It is fully described by its mean and its standard deviation."
+    analogy: "Pour sand through a funnel onto a table. Most grains land right under the spout and fewer land further out, building a symmetric mound with a bell-shaped profile. Move the funnel and the peak moves (the mean); raise the funnel and the pile spreads wider and flatter (the standard deviation)."
+    analogyLimit: "A sand pile has edges, but a Gaussian's tails never reach zero: any value, however extreme, has some tiny probability. And plenty of real data is not bell-shaped at all (incomes, waiting times), so the bell is a model of data, not a law of nature."
+    simpleExplanation: null
+    deepExplanation: |
+      The density of a Gaussian with mean $\mu$ and standard deviation $\sigma$ is
+
+      $$p(x) = \frac{1}{\sigma\sqrt{2\pi}} \exp\!\left(-\frac{(x - \mu)^2}{2\sigma^2}\right)$$
+
+      Here $\exp(z)$ means $e^z$, where $e \approx 2.718$ is a fixed constant, and $\pi \approx 3.14159$.
+      The key part is inside: the squared distance from the mean, $(x - \mu)^2$, divided by the
+      variance. Because it sits in a negative exponent, the curve falls off very fast as you move
+      away from the mean. The fraction in front only scales the curve so its total area is 1. The
+      shorthand is $\mathcal{N}(\mu, \sigma^2)$; note that it gives the *variance*, not the SD.
+
+      **The 68-95-99.7 rule.** For any Gaussian, about 68% of values lie within 1 SD of the mean,
+      about 95% within 2 SDs, and about 99.7% within 3 SDs.
+
+      **Why it is everywhere.** When many small, independent random effects add up, their total
+      tends toward a bell shape, whatever each effect looks like on its own. This result is the
+      **central limit theorem**. Measurement errors and heights, which come from many small causes,
+      are often roughly Gaussian for this reason.
+
+      **Why ML cares.**
+
+      - Network weights are often initialized with random draws from a Gaussian (Module 8).
+      - Diffusion models (Module 24) generate images by learning to remove Gaussian noise.
+      - Assuming a model's errors are Gaussian makes minimizing mean squared error (Module 5) the
+        same as maximum likelihood estimation, later in this module.
+      - Gaussian blur (Module 14) smooths images with a bell-shaped weighting.
+
+      The **standard normal** is the Gaussian with mean 0 and SD 1. Standardizing Gaussian data
+      (z-scores) turns it into exactly this.
+    example: |
+      Suppose exam scores are roughly Gaussian with mean 70 and SD 10 (made-up numbers). Then:
+
+      - about 68% of students score between 60 and 80 (within 1 SD),
+      - about 95% score between 50 and 90 (within 2 SDs),
+      - about 99.7% score between 40 and 100 (within 3 SDs).
+
+      So a score above 90 is rare: about 5% of scores lie outside 50 to 90, and by symmetry half of
+      those are on the high side, roughly 2.5%. (The exact Gaussian figure is about 2.3%.)
+    confusions: "'Normal' is just a name: it does not mean other shapes are abnormal, or that real data is usually Gaussian. The 68-95-99.7 rule holds only for Gaussian data. The notation N(μ, σ²) gives the variance, so N(0, 4) has SD 2. Gaussian blur (Module 14) and Gaussian processes (Module 6) borrow the bell shape but are different tools."
+    visual:
+      kind: interactive
+      spec: "A bell curve with sliders for the mean and the standard deviation. Shaded bands show ±1, ±2 and ±3 SD, labelled 68%, 95% and 99.7%. Moving the mean slides the curve; increasing the SD makes it wider and flatter while the area stays 1."
+    # From source-notes/extra_terms.tsv (term and note joined with ": "). Correct but brief; expanded above.
+    notesOriginal: |
+      Gaussian Curve: Bell Curve/Normal Distribution
+    notesCorrection: null
+
+  - id: outlier
+    term: "Outlier"
+    aliases: ["outliers"]
+    lessonId: math-probability-2
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [mean, standard-deviation]
+    related: [gaussian-distribution, mean-squared-error, salt-and-pepper-noise, model-data-drift]
+    compareWith: []
+    bridges:
+      - conceptId: standard-deviation
+        relation: extends
+        sentence: "A common way to flag an outlier uses the standard deviation: a value more than about 3 standard deviations from the mean (a z-score beyond 3) is suspicious."
+      - conceptId: mean
+        relation: contrasts
+        sentence: "Outliers expose the mean's weak spot: a single extreme value can drag the mean far from where most of the data sits."
+    definition: "A value that lies unusually far from the rest of the data. It may be a mistake, such as a typo, or a real but rare event."
+    analogy: "A grown adult standing in a class photo of first-graders. Nobody needs a formula to spot them, and if you average everyone's height, the adult drags the average up so that it describes nobody in the photo well."
+    analogyLimit: "In a photo the oddity is obvious. In data with many features, a point can look normal on every single feature and be strange only in combination. And no rule decides automatically whether the adult is a mistake or a real visiting teacher."
+    simpleExplanation: null
+    deepExplanation: |
+      There is no single official definition, only rules of thumb:
+
+      - **z-score rule:** flag values more than about 3 standard deviations from the mean. For
+        roughly Gaussian data only about 0.3% of values land there (the 68-95-99.7 rule).
+      - **Middle-half rule:** sort the data and find the range covered by its middle half; flag
+        values far outside it (a common cut-off is 1.5 times that range beyond its edges).
+
+      **Why they matter.** The mean and standard deviation are both pulled toward an outlier.
+      Losses built on squared errors, such as mean squared error (Module 5), square each miss, so
+      one wild point can dominate what a model learns.
+
+      **What to do.** Always investigate before acting:
+
+      - a **mistake** (a height typed as 1750 cm, a sensor glitch) should be fixed or removed;
+      - a **genuine rare event** (a fraudulent payment, a rare disease) may be exactly what you care
+        about and should be kept;
+      - **robust** summaries such as the median (the middle value when sorted) barely move.
+
+      **A trap.** An outlier inflates the very SD used to judge it. In small datasets it can
+      therefore hide from the 3-SD rule, as the example shows.
+    example: |
+      Bus delays were 2, 4, 4, 4, 5, 5, 7, 9 minutes: mean 5, SD 2. Suppose the 9 is mistyped as 60.
+
+      - The mean jumps from 5 to $91 / 8 \approx 11.4$ minutes, larger than 7 of the 8 values.
+      - The SD jumps from 2 to about 18.4 minutes.
+      - The median (the average of the two middle values, 4 and 5) stays at 4.5.
+
+      And the trap: 60 is only $(60 - 11.4) / 18.4 \approx 2.6$ SDs above the new mean, so a strict
+      "beyond 3 SDs" rule would *not* flag it, because the outlier inflated the SD.
+    confusions: "An outlier is not automatically an error: some outliers are the most important data you have, and deleting them blindly hides real behaviour. It is also not the same as noise: noise is small random error spread over every value, while an outlier is one value far from the rest."
+
+  - id: correlation
+    term: "Correlation"
+    aliases: ["Pearson correlation", "correlation coefficient", "Pearson's r", "Pearson correlation coefficient"]
+    lessonId: math-probability-2
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [bivariate, cosine-similarity, standard-deviation]
+    related: [phi-coefficient, kernel-covariance, linear-regression, principal-component-analysis, data-leakage]
+    compareWith: [cosine-similarity]
+    bridges:
+      - conceptId: bivariate
+        relation: extends
+        sentence: "Correlation answers bivariate data's main question with one number: how strongly do the two variables move together along a straight line?"
+      - conceptId: cosine-similarity
+        relation: extends
+        sentence: "Correlation is cosine similarity applied to centred data: subtract each variable's mean, then measure how closely the two lists of deviations point the same way."
+      - conceptId: standard-deviation
+        relation: extends
+        sentence: "Dividing by both standard deviations is what makes correlation unit-free, so it always lands between -1 and 1."
+    definition: "A number from -1 to 1 measuring how strongly two variables move together in a straight-line pattern. +1 means they rise together perfectly, -1 means one falls exactly as the other rises, and 0 means no straight-line relationship."
+    analogy: "Two dancers on a stage. If one steps right whenever the other steps right, they are in sync (near +1). If one always mirrors the other, stepping left as the other steps right, they are in perfect opposition (near -1). If their steps have nothing to do with each other, the score is near 0."
+    analogyLimit: "Correlation never tells you who is leading, or whether both are simply following a third thing, the music. It also detects only straight-line syncing: two dancers circling each other in perfect coordination can score 0."
+    simpleExplanation: null
+    deepExplanation: |
+      **Step 1: covariance.** For paired values $(x_i, y_i)$ with means $\bar{x}$ and $\bar{y}$:
+
+      $$\mathrm{cov}(X, Y) = \frac{1}{n}\sum_{i=1}^{n} (x_i - \bar{x})(y_i - \bar{y})$$
+
+      Each term multiplies how far $x_i$ is from its mean by how far $y_i$ is from its mean. When
+      above-average $x$ tends to come with above-average $y$, the products are mostly positive.
+      But covariance has awkward units (centimetres times kilograms), so its size is hard to read.
+
+      **Step 2: divide by both standard deviations.**
+
+      $$r = \frac{\mathrm{cov}(X, Y)}{\sigma_X \, \sigma_Y}$$
+
+      This is the **Pearson correlation** $r$, the default meaning of "correlation". It has no units
+      and always lies between $-1$ and $1$.
+
+      **The Module 1 view.** Write the deviations as two vectors, $\mathbf{a} = (x_1 - \bar{x}, \dots)$
+      and $\mathbf{b} = (y_1 - \bar{y}, \dots)$. Then $r$ is exactly their cosine similarity,
+      $\mathbf{a} \cdot \mathbf{b} / (\lVert \mathbf{a} \rVert \, \lVert \mathbf{b} \rVert)$. The $1/n$
+      factors cancel.
+
+      **Three limits to remember.**
+
+      1. **Straight lines only.** For $x = -2, -1, 0, 1, 2$ and $y = x^2$, $r = 0$ even though $y$ is
+         completely determined by $x$.
+      2. **Outliers** can create or hide a correlation on their own.
+      3. **Correlation does not imply causation.** A hidden third variable, a **confounder**, can
+         drive both: ice cream sales and sunburns rise together because both follow sunny weather.
+
+      **Why ML cares.** Correlation helps choose features, spot redundant ones (two features at
+      $r = 0.99$ carry nearly the same information) and catch data leakage (Module 4), where a
+      feature secretly contains the answer.
+    example: |
+      Module 1's made-up study data: hours studied (1, 2, 3, 4, 5) and test scores (55, 62, 70, 74, 85).
+
+      - Means: 3 hours and 69.2 points.
+      - Centred hours: $(-2, -1, 0, 1, 2)$. Centred scores: $(-14.2, -7.2, 0.8, 4.8, 15.8)$.
+      - Dot product: $28.4 + 7.2 + 0 + 4.8 + 31.6 = 72$.
+      - Lengths: $\sqrt{10} \approx 3.162$ and $\sqrt{526.8} \approx 22.95$.
+      - $r \approx 72 / (3.162 \times 22.95) \approx 0.99$: a very strong positive straight-line relationship.
+    confusions: "Correlation does not imply causation. r = 0 does not mean 'unrelated', only 'no straight-line relationship'. r measures how tightly points hug a line, not how steep it is: r = 0.99 can go with a tiny slope. And unlike plain cosine similarity, correlation subtracts each variable's mean first."
+    visual:
+      kind: diagram
+      spec: "Four small scatter plots labelled r ≈ +1 (points on a rising line), r ≈ 0.5 (a loose rising cloud), r ≈ 0 (a round cloud) and r = 0 for a U-shaped parabola, captioned 'zero correlation does not mean no relationship'."
+
+  - id: phi-coefficient
+    term: "Phi coefficient"
+    aliases: ["phi", "φ coefficient", "mean square contingency coefficient"]
+    lessonId: math-probability-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [correlation]
+    related: [confusion-matrix, true-false-positives-negatives, bivariate]
+    compareWith: [correlation]
+    bridges:
+      - conceptId: correlation
+        relation: special-case-of
+        sentence: "The phi coefficient is Pearson correlation for two yes/no variables: code each one as 0 or 1, run the correlation formula, and the result is phi."
+    definition: "A number from -1 to 1 measuring how strongly two binary (yes/no) variables are associated. It is the Pearson correlation computed on data coded as 0 and 1."
+    analogy: "A light switch and a lamp in a house with dodgy wiring. Phi measures how reliably 'switch up' goes with 'lamp on': +1 means perfectly wired, 0 means the switch tells you nothing about the lamp, and -1 means wired backwards."
+    analogyLimit: "Wiring is a cause, but phi, like any correlation, measures only how often the two go together, not why. Students who attend a review session may pass more often because they are more motivated, not because of the review itself."
+    simpleExplanation: null
+    deepExplanation: |
+      Two yes/no variables make a 2 × 2 table of counts:
+
+      | | B = yes | B = no |
+      | --- | --- | --- |
+      | **A = yes** | $a$ | $b$ |
+      | **A = no** | $c$ | $d$ |
+
+      $$\phi = \frac{ad - bc}{\sqrt{(a + b)(c + d)(a + c)(b + d)}}$$
+
+      The top compares the two diagonals: $ad$ counts the cases where A and B agree, and $bc$ the
+      cases where they disagree. The bottom multiplies the four row and column totals, which
+      scales the result into the range $-1$ to $1$.
+
+      Reading it: the sign gives the direction (positive means "yes goes with yes"), and the size
+      gives the strength. Code yes as 1 and no as 0, compute the ordinary Pearson correlation, and
+      you get exactly $\phi$.
+
+      One quirk: $\phi$ can reach $+1$ only when the two variables say "yes" equally often (for
+      example, both exactly half the time), and $-1$ only when one says "yes" as often as the other
+      says "no". Otherwise even a perfect one-way link stops short of $\pm 1$.
+
+      Looking ahead: Module 7 arranges a classifier's right and wrong answers in the same kind of
+      2 × 2 table, the confusion matrix. Phi computed on that table is known as the Matthews
+      correlation coefficient.
+    example: |
+      100 students (made-up counts), as in the original note:
+
+      | | passed | failed |
+      | --- | --- | --- |
+      | **attended review** | 40 | 10 |
+      | **skipped review** | 20 | 30 |
+
+      $ad - bc = 40 \times 30 - 10 \times 20 = 1200 - 200 = 1000$.
+
+      Bottom: $\sqrt{50 \times 50 \times 60 \times 40} = \sqrt{6{,}000{,}000} \approx 2449$.
+
+      $\phi \approx 1000 / 2449 \approx 0.41$: a moderate positive association between attending and passing.
+    confusions: "Phi is not a percentage: 0.41 does not mean 41% of students did anything. It measures association, not cause. Use it for two binary variables; for two variables with many numeric values, use Pearson correlation directly."
+    # From source-notes/tech_and_ml_notes.md. Accurate, so no correction.
+    notesOriginal: |
+      phi coefficient: calciulates strength of association between 2 binary variables (Pass/fail is associated with if they Attended Review/Skipped Review)
+    notesCorrection: null
+
+  # ===========================================================================
+  # Lesson 3: Updating beliefs with evidence
+  # ===========================================================================
+  - id: conditional-probability
+    term: "Conditional probability"
+    aliases: []
+    lessonId: math-probability-3
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [probability-distribution]
+    related: [bayes-rule, likelihood, phi-coefficient, next-token-prediction]
+    compareWith: []
+    bridges:
+      - conceptId: probability-distribution
+        relation: extends
+        sentence: "Conditional probability is a distribution recomputed after you learn something: rule out the outcomes that did not happen, then rescale the rest so they add up to 1 again."
+    definition: "The probability of one event given that another event is known to have happened. It is written P(A | B) and read 'the probability of A given B'."
+    analogy: "A spreadsheet filter. To find P(A | B), first filter the sheet to keep only the rows where B is true, then ask what fraction of the remaining rows also have A. Everything outside the filter is ignored."
+    analogyLimit: "Spreadsheet rows all count equally, while outcomes can have different probabilities, so 'fraction of rows' really means 'share of the remaining probability'. And a filter needs at least one matching row: if B has probability 0, there is nothing left to take a share of, and P(A | B) is undefined."
+    simpleExplanation: null
+    deepExplanation: |
+      An **event** is a set of outcomes, such as "the die shows an even number". The conditional
+      probability of event $A$ given event $B$ is
+
+      $$P(A \mid B) = \frac{P(A \text{ and } B)}{P(B)}$$
+
+      The vertical bar $\mid$ means "given". In words: among the outcomes where $B$ happens, what share
+      also has $A$? Dividing by $P(B)$ rescales the surviving outcomes so they add up to 1. It only
+      makes sense when $P(B) > 0$.
+
+      **The multiplication rule.** Rearranged: $P(A \text{ and } B) = P(A \mid B)\,P(B)$. The chance of
+      both is the chance of $B$, times the chance of $A$ once $B$ is known.
+
+      **Independence.** $A$ and $B$ are **independent** when $P(A \mid B) = P(A)$: learning $B$ tells
+      you nothing about $A$. Two separate coin flips are independent.
+
+      **Order matters.** $P(A \mid B)$ and $P(B \mid A)$ are usually different. Nearly everyone with
+      measles has spots, so $P(\text{spots} \mid \text{measles})$ is close to 1. But many things
+      cause spots, so $P(\text{measles} \mid \text{spots})$ is much smaller. Mixing the two up is
+      common; in courtrooms it is called the prosecutor's fallacy. Bayes' rule, next, converts one into the other.
+
+      **Why ML cares.** Most model outputs are conditional probabilities. A classifier gives
+      $P(\text{label} \mid \text{image})$; a language model gives $P(\text{next word} \mid \text{the words so far})$.
+    example: |
+      A standard deck has 52 cards: 4 suits, each with 3 face cards (jack, queen, king), so 12 face
+      cards in all, 4 of them kings.
+
+      - $P(\text{king} \mid \text{face card}) = 4 / 12 = 1/3$. Using the formula:
+        $P(\text{king and face}) / P(\text{face}) = (4/52) / (12/52) = 4/12$.
+      - $P(\text{face card} \mid \text{king}) = 1$: every king is a face card. Swapping the order
+        changed the answer from 1/3 to 1.
+      - $P(\text{heart} \mid \text{king}) = 1/4$, the same as $P(\text{heart})$ on its own, so suit
+        and "is a king" are independent.
+    confusions: "P(A | B) is not P(B | A): P(king | face card) is 1/3, but P(face card | king) is 1. It is also not P(A and B): P(king and face card) is 4/52, about 0.08. And conditioning on B does not mean B causes A; it only means we restrict attention to cases where B happened."
+
+  - id: bayes-rule
+    term: "Bayes' rule"
+    aliases: ["Bayes' theorem", "Bayes theorem", "Bayes' law"]
+    lessonId: math-probability-3
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [conditional-probability]
+    related: [prior-and-posterior, likelihood, bayesian-inference, precision-metric]
+    compareWith: [conditional-probability]
+    bridges:
+      - conceptId: conditional-probability
+        relation: extends
+        sentence: "Bayes' rule flips a conditional probability: it turns P(evidence | cause), which is often easy to measure, into P(cause | evidence), which is what you actually want to know."
+    definition: "A formula for reversing a conditional probability: P(A | B) = P(B | A) × P(A) / P(B). It tells you how likely a cause is after you have seen its evidence."
+    analogy: "A smoke alarm goes off. A fire would almost certainly set it off, but fires are rare and burnt toast is common. To judge the cause, weigh each explanation by how well it predicts the alarm and by how common it was to begin with. Bayes' rule is that weighing, done exactly."
+    analogyLimit: "In a kitchen you can simply go and look. Bayes' rule is for when you cannot check directly and must reason from probabilities, and its answer is only as good as the numbers you feed it."
+    simpleExplanation: |
+      Often you know how likely some evidence is if a cause is true, but you want the reverse: how
+      likely the cause is, now that you have seen the evidence. Bayes' rule does that flip. It
+      multiplies how well the cause explains the evidence by how common the cause was beforehand,
+      then compares the result with every other way the evidence could have come about. A rare cause
+      can stay fairly unlikely even after strong evidence, because the other explanations are so much
+      more common.
+    deepExplanation: |
+      $$P(A \mid B) = \frac{P(B \mid A)\,P(A)}{P(B)}$$
+
+      **Where it comes from.** By the multiplication rule, $P(A \text{ and } B)$ equals both
+      $P(A \mid B)\,P(B)$ and $P(B \mid A)\,P(A)$. Set the two equal and divide by $P(B)$. That is the
+      whole proof: Bayes' rule is a consequence of the definition of conditional probability.
+
+      **The parts** (named in the next two concepts), with $A$ a hypothesis and $B$ the evidence:
+
+      - $P(A)$: the **prior**, how plausible $A$ was before the evidence;
+      - $P(B \mid A)$: the **likelihood**, how well $A$ predicts the evidence;
+      - $P(A \mid B)$: the **posterior**, how plausible $A$ is after the evidence;
+      - $P(B)$: the **evidence** term, the total chance of seeing $B$ at all.
+
+      **The bottom line.** $P(B)$ counts every way $B$ can happen:
+
+      $$P(B) = P(B \mid A)\,P(A) + P(B \mid \text{not } A)\,P(\text{not } A)$$
+
+      **Base rates matter.** When $A$ is rare, $P(\text{not } A)$ is huge, so even a small false-alarm
+      rate $P(B \mid \text{not } A)$ produces more false alarms than true ones. Ignoring the prior is
+      the **base-rate fallacy**. A reliable way to avoid it: imagine 10,000 people and count.
+
+      **Edge cases.** If $P(A) = 0$, the posterior is 0 whatever the evidence: no evidence can revive
+      a hypothesis ruled out completely. If $P(B) = 0$, the formula is undefined.
+
+      **Why ML cares.** Classic spam filters apply Bayes' rule to words. And a classifier's
+      precision (Module 7), the share of its "yes" answers that are right, is a Bayes' rule
+      calculation, which is why the same detector looks worse when positives are rare.
+    example: |
+      A screening test, with made-up rates: 1% of people have the disease; the test is positive for
+      90% of sick people; it is also (falsely) positive for 5% of healthy people.
+
+      Imagine 10,000 people:
+
+      - 100 are sick, and 90 of them test positive.
+      - 9,900 are healthy, and $9{,}900 \times 0.05 = 495$ of them test positive.
+      - 585 positives in total, of whom 90 are sick.
+
+      $P(\text{sick} \mid \text{positive}) = 90 / 585 \approx 15.4\%$. With the formula:
+      $\dfrac{0.9 \times 0.01}{0.9 \times 0.01 + 0.05 \times 0.99} = \dfrac{0.009}{0.0585} \approx 0.154$.
+
+      Even after a positive result, the person is about 85% likely to be healthy.
+    confusions: "Bayes' rule is not a separate kind of probability; it follows directly from conditional probability. A test's hit rate, P(positive | sick), is not the chance you are sick after a positive result, P(sick | positive). And Bayes' rule is one update, while Bayesian inference is the wider method of reasoning this way, update after update."
+    visual:
+      kind: diagram
+      spec: "A grid of 10,000 small squares (or a tree diagram) split into 100 sick and 9,900 healthy. Within each group the positives are coloured: 90 of the sick, 495 of the healthy. A bracket around all 585 coloured squares highlights that only 90 of them are sick."
+
+  - id: prior-and-posterior
+    term: "Prior and posterior"
+    aliases: ["prior", "posterior", "prior probability", "posterior probability", "prior distribution", "posterior distribution"]
+    lessonId: math-probability-3
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [bayes-rule]
+    related: [likelihood, bayesian-inference, regularization]
+    compareWith: [likelihood]
+    bridges:
+      - conceptId: bayes-rule
+        relation: extends
+        sentence: "Prior and posterior name the two ends of Bayes' rule: P(A) going in is the prior, and P(A | B) coming out is the posterior."
+    definition: "The prior is the probability of a hypothesis before seeing some evidence; the posterior is its updated probability after seeing it. Bayes' rule turns the prior into the posterior."
+    analogy: "A weather forecaster's morning estimate is a prior: a 30% chance of rain, based on the season and yesterday's maps. At noon dark clouds roll in, and the updated estimate is the posterior. The afternoon forecast then starts from the noon one: today's posterior becomes the next prior."
+    analogyLimit: "A forecaster may adjust by gut feeling, while a posterior is computed exactly from the prior and the evidence. And priors and posteriors can be whole distributions over many possible values, not just one percentage."
+    simpleExplanation: null
+    deepExplanation: |
+      For a hypothesis $H$ and evidence $E$, Bayes' rule reads
+
+      $$P(H \mid E) = \frac{P(E \mid H)\,P(H)}{P(E)} \qquad\text{or, in short,}\qquad \text{posterior} \propto \text{likelihood} \times \text{prior}$$
+
+      The symbol $\propto$ means "proportional to": equal up to one scaling factor, here $1/P(E)$,
+      which makes the posteriors of all the hypotheses add up to 1.
+
+      **The prior** $P(H)$ is what you believed before this evidence. It can come from base rates
+      (1% of people have the disease), from earlier studies or data, or it can be deliberately
+      neutral, giving every option the same probability (a **flat** prior).
+
+      **The posterior** $P(H \mid E)$ combines the prior with the evidence. Strong evidence moves it
+      a lot; weak evidence barely moves it. When evidence keeps arriving, each posterior becomes
+      the prior for the next update (next-but-one concept: Bayesian inference).
+
+      **Whole distributions.** The hypothesis can be a number, such as a coin's chance of heads.
+      Then the prior is a distribution over all possible values, and so is the posterior.
+
+      **How much the prior matters.** With little evidence the prior dominates. With lots of
+      evidence the posterior is driven by the data, and different reasonable priors end up agreeing.
+
+      **Why ML cares.** A prior that favours small weights acts like regularization (Module 5), a
+      penalty that stops a model from fitting noise in its training data.
+    example: |
+      A bag holds two coins: one fair, one with heads on both sides. You pick one at random, so the
+      prior is $P(\text{two-headed}) = 0.5$. You flip it: heads.
+
+      - Likelihoods: $P(\text{heads} \mid \text{two-headed}) = 1$ and $P(\text{heads} \mid \text{fair}) = 0.5$.
+      - Posterior: $\dfrac{1 \times 0.5}{1 \times 0.5 + 0.5 \times 0.5} = \dfrac{0.5}{0.75} = \dfrac{2}{3}$.
+
+      Flip again: heads. Now the prior is 2/3, and the posterior is
+      $\dfrac{1 \times \frac{2}{3}}{1 \times \frac{2}{3} + 0.5 \times \frac{1}{3}} = \dfrac{2/3}{5/6} = 0.8$.
+      A single tails would drop it straight to 0, since a two-headed coin cannot land tails.
+    confusions: "'Prior' means before this particular piece of evidence, not 'before everything'; yesterday's posterior is today's prior. A posterior is not final truth, only the best belief given the prior and the evidence so far. Neither is the likelihood: the likelihood scores how well each hypothesis predicts the evidence and is not a probability of the hypothesis."
+
+  - id: likelihood
+    term: "Likelihood"
+    aliases: ["likelihood function"]
+    lessonId: math-probability-3
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [conditional-probability, prior-and-posterior]
+    related: [maximum-likelihood-estimation, bayesian-inference, logarithm, loss-function]
+    compareWith: [conditional-probability]
+    bridges:
+      - conceptId: conditional-probability
+        relation: extends
+        sentence: "The likelihood is the conditional probability P(data | parameters) read the other way round: the data is held fixed, and you vary the parameters to see which make it most probable."
+      - conceptId: prior-and-posterior
+        relation: contrasts
+        sentence: "The prior and posterior are probabilities of hypotheses; the likelihood, the third ingredient of Bayes' rule, scores how well each hypothesis predicts the evidence."
+    definition: "How well a particular hypothesis or parameter value explains data you have already observed: the probability of that data, worked out as if the hypothesis were true. It is read as a function of the hypothesis, with the data held fixed."
+    analogy: "A detective has a fixed set of clues and tries each suspect in turn: 'If it was the butler, how likely is this exact set of clues?' The clues never change; the suspects are what get scored. The suspect who makes the clues least surprising has the highest likelihood."
+    analogyLimit: "The scores feel like chances of guilt, but they are not: they need not add up to 1 across suspects, and a suspect who explains the clues well can still be unlikely if they were improbable to begin with. Combining the two is the prior's job, through Bayes' rule."
+    simpleExplanation: |
+      Probability starts from a known cause and asks how likely different results are. Likelihood
+      runs the other way: the result has already happened, and you ask how well each possible cause
+      would have predicted it. A cause that makes the observed result unsurprising gets a high
+      likelihood. Likelihoods are for comparing explanations with each other; on their own they are
+      not the probability that an explanation is true.
+    deepExplanation: |
+      Suppose a model has a **parameter** $\theta$ (theta), a number that controls its distribution,
+      such as a coin's chance of heads. You observe data $D$. The likelihood is
+
+      $$L(\theta) = P(D \mid \theta)$$
+
+      This is the same expression as a conditional probability. The difference is what varies:
+      read as a function of the data (with $\theta$ fixed) it is a probability distribution; read as
+      a function of $\theta$ (with the data fixed) it is the likelihood.
+
+      **Independent data multiplies.** For independent observations $x_1, \dots, x_n$:
+
+      $$L(\theta) = \prod_{i=1}^{n} P(x_i \mid \theta)$$
+
+      The symbol $\prod$ means "multiply the following together", just as $\sum$ means add.
+
+      **Not a distribution over $\theta$.** Likelihood values across all possible $\theta$ need not add
+      up to 1. Only comparisons are meaningful: "$\theta = 0.7$ explains the data 2.3 times better than
+      $\theta = 0.5$". For continuous data the likelihood is built from densities, another reason it
+      is not a probability.
+
+      **Tiny numbers.** Multiplying many probabilities gives numbers that shrink toward zero very
+      fast. In practice everyone works with the logarithm of the likelihood (next lesson).
+
+      **Where it is used.** In Bayes' rule, posterior $\propto$ likelihood $\times$ prior. Maximum
+      likelihood estimation (next lesson) simply picks the $\theta$ with the highest likelihood.
+      Training a classifier comes down to making the correct labels as likely as possible, and the
+      loss function (Module 5) that measures this is built from the likelihood.
+    example: |
+      A coin is flipped 10 times and gives a particular sequence with 7 heads and 3 tails. If its
+      chance of heads is $\theta$, the probability of that exact sequence is
+
+      $$L(\theta) = \theta^7 (1 - \theta)^3$$
+
+      - $L(0.5) = 0.5^{10} \approx 0.000977$
+      - $L(0.7) = 0.7^7 \times 0.3^3 \approx 0.00222$
+      - $L(0.9) = 0.9^7 \times 0.1^3 \approx 0.000478$
+
+      $\theta = 0.7$ explains these flips about 2.3 times better than a fair coin does. The three
+      values are tiny and nowhere near adding up to 1, which is fine: only the comparison counts.
+    confusions: "In everyday English 'likelihood' and 'probability' are synonyms; in statistics they are not. P(D | θ) is a probability when you vary the data and a likelihood when you vary θ. And the hypothesis with the highest likelihood is not necessarily the most probable one; that also depends on the prior."
+    visual:
+      kind: diagram
+      spec: "A curve of L(θ) = θ^7(1-θ)^3 for θ from 0 to 1, peaking at θ = 0.7. Dots mark θ = 0.5, 0.7 and 0.9 with their values. Caption: 'the data is fixed; θ varies along the axis'."
+
+  - id: bayesian-inference
+    term: "Bayesian inference"
+    aliases: ["Bayesian updating", "Bayesian statistics"]
+    lessonId: math-probability-3
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [bayes-rule, prior-and-posterior, likelihood]
+    related: [maximum-likelihood-estimation, monte-carlo-estimation, uncertainty-estimation, gaussian-process, regularization]
+    compareWith: [maximum-likelihood-estimation]
+    bridges:
+      - conceptId: bayes-rule
+        relation: extends
+        sentence: "Bayesian inference is Bayes' rule applied over and over: each piece of evidence turns the current prior into a posterior, which becomes the prior for the next piece."
+      - conceptId: prior-and-posterior
+        relation: extends
+        sentence: "Instead of a single best answer, it keeps the whole posterior distribution, so it always knows how uncertain it still is."
+    definition: "A way of learning from data that gives unknown quantities probabilities: start with a prior belief, and use Bayes' rule to update it into a posterior each time new evidence arrives."
+    analogy: "A ship's navigator before satellite positioning. She marks her best guess of the ship's position as a fuzzy circle on the chart (the prior). Each sighting of a lighthouse shrinks and shifts the circle (the posterior), and the new circle is the starting point for the next sighting."
+    analogyLimit: "A navigator updates by eye and experience; Bayesian inference updates by an exact rule. And it tracks the full spread of possibilities, not just a circle, which can be extremely expensive to compute for big models."
+    simpleExplanation: |
+      Bayesian inference treats learning as updating beliefs. You start with a prior: how plausible
+      each possible explanation seemed before the data. Each new piece of evidence is weighed by its
+      likelihood, and Bayes' rule turns the prior into a posterior. That posterior becomes the prior
+      for the next piece of evidence, so beliefs sharpen step by step. The answer is not one best
+      guess but a whole distribution, which also shows how uncertain you still are.
+    deepExplanation: |
+      For an unknown parameter $\theta$ and data $D$:
+
+      $$p(\theta \mid D) = \frac{p(D \mid \theta)\, p(\theta)}{p(D)}$$
+
+      - $p(\theta)$ is the **prior distribution** over possible values of $\theta$;
+      - $p(D \mid \theta)$ is the **likelihood**;
+      - $p(\theta \mid D)$ is the **posterior distribution**;
+      - $p(D)$ is the likelihood times the prior, added up over every possible $\theta$. It makes the
+        posterior add up to 1.
+
+      **Updating in steps.** With independent pieces of data, updating on $D_1$ and then on $D_2$
+      gives the same posterior as updating on both at once. The order does not matter.
+
+      **Using the posterior.** You can summarise it by its mean, by its single most probable value
+      (the **MAP** estimate, for *maximum a posteriori*), or by a range holding, say, 95% of the
+      posterior probability (a **credible interval**). Predictions can average over every $\theta$,
+      weighted by the posterior, instead of trusting one value; this is where honest uncertainty
+      comes from.
+
+      **Edge cases.** With little data the prior dominates; with lots of data the likelihood
+      dominates and the posterior's peak approaches the maximum likelihood answer. A prior of
+      exactly 0 can never be updated, so sensible priors leave some probability for surprises.
+
+      **The catch: cost.** Computing $p(D)$ means adding up over every possible $\theta$, which is
+      impossible for models with millions of parameters. Approximations include drawing random
+      samples (Monte Carlo estimation, end of this module) and fitting a simpler distribution
+      (the idea behind VAEs, Module 24). That cost is why most deep learning trains with maximum
+      likelihood instead, while Bayesian ideas appear in Gaussian processes (Module 6) and
+      uncertainty estimation (Module 25).
+    example: |
+      The screening test again (made-up rates: 1% have the disease, 90% of sick people test
+      positive, 5% of healthy people test positive). Assume a second test's errors are independent
+      of the first's.
+
+      1. Prior 1%. First test positive: posterior $\approx 15.4\%$ (as in Bayes' rule).
+      2. That 15.4% becomes the new prior. Second test positive:
+         $\dfrac{0.9 \times 0.154}{0.9 \times 0.154 + 0.05 \times 0.846} \approx \dfrac{0.138}{0.181} \approx 76.6\%$.
+      3. A third positive would raise it to about 98%.
+
+      Each update starts from the last posterior. Updating on all three results at once gives the same answer.
+    confusions: "Bayesian inference is not just Bayes' rule: the rule is one calculation, while inference is the whole method of priors, repeated updates and full posterior distributions. It is not mere guesswork either: once the prior and likelihood are stated, the update is exact math. Maximum likelihood estimation, by contrast, uses no prior and returns a single best value."
+    # From source-notes/extra_terms.tsv (term and note joined with ": "). Correct, expanded above.
+    notesOriginal: |
+      Bayesian Inference: A way of thinking. You hold a belief, evidence comes in and you update that belief based on the strength of your previous believe and the new evidence
+    notesCorrection: null
+
+  # ===========================================================================
+  # Lesson 4: Logs, likelihood and information
+  # ===========================================================================
+  - id: logarithm
+    term: "Logarithm (log scale)"
+    aliases: ["logarithm", "log", "log scale", "logarithmic scale", "natural logarithm", "ln"]
+    lessonId: math-probability-4
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [function]
+    related: [maximum-likelihood-estimation, information-entropy, cross-entropy, perplexity, decibel]
+    compareWith: []
+    bridges:
+      - conceptId: function
+        relation: special-case-of
+        sentence: "The logarithm is a function that undoes raising to a power: it takes 1000 and answers 3, because 10 multiplied together 3 times makes 1000."
+      - conceptId: likelihood
+        relation: fixes-flaw-in
+        sentence: "Logs fix the likelihood's tiny-number problem: the log of a product of many probabilities is a sum of ordinary-sized negative numbers."
+    definition: "The logarithm of x in base b is the power you must raise b to in order to get x: log₁₀(1000) = 3 because 10³ = 1000. Logs turn multiplication into addition and squeeze huge ranges of numbers into small ones."
+    analogy: "For powers of ten, the logarithm counts zeros: 1,000 has three, so log₁₀(1000) = 3, and a million has six. Multiplying a thousand by a million just adds the zero counts, 3 + 6 = 9, giving a billion."
+    analogyLimit: "Zero-counting works only for exact powers of the base. The log of 500 is about 2.7, between 2 and 3, and the log of a number between 0 and 1 is negative, which no count of zeros can show."
+    simpleExplanation: null
+    deepExplanation: |
+      **Definition.** $\log_b(x) = y$ means $b^y = x$. The number $b$ is the **base**. Three bases are common:
+
+      - base 10, on calculators;
+      - base 2, in information theory (bits, later this lesson);
+      - base $e \approx 2.718$, the **natural log**, written $\ln$. This is the default in ML papers
+        and code: Python's `math.log` and NumPy's `np.log` are natural logs.
+
+      **Rules** (for positive numbers $a$ and $b$):
+
+      - $\log(a \times b) = \log a + \log b$: products become sums;
+      - $\log(a / b) = \log a - \log b$;
+      - $\log(a^k) = k \log a$;
+      - $\log 1 = 0$, the log of a number between 0 and 1 is negative, and $\log 0$ is undefined
+        (the log heads toward minus infinity as $x$ shrinks to 0). Logs exist only for positive numbers.
+
+      **Order is kept.** Bigger $x$ always means bigger $\log x$. So wherever a positive quantity
+      reaches its maximum, its log does too: maximizing the log-likelihood finds the same answer as
+      maximizing the likelihood.
+
+      **Why ML cares.**
+
+      1. **No underflow.** Multiply 400 probabilities of 0.1 and you get $10^{-400}$, far smaller than
+         the tiniest number a standard 64-bit float can store (about $10^{-308}$, or $10^{-324}$ with
+         reduced precision), so the computer
+         rounds it to 0. Its base-10 log is simply $-400$.
+      2. **Losses.** Cross-entropy (Module 5), the standard classification loss, is minus the log of
+         the probability the model gave the right answer.
+      3. **Log scales.** On a log-scale axis each step multiplies by 10, so 0.0001 and 1,000 fit on
+         one chart. Learning rates are searched this way, and decibels (Module 28) are a log scale.
+
+      To switch bases: $\log_b x = \ln x / \ln b$.
+    example: |
+      - $\log_{10}(1000) = 3$, $\log_2(8) = 3$, $\ln(e) = 1$, $\log_2(1/2) = -1$.
+      - Products become sums: $0.5 \times 0.2 \times 0.1 = 0.01$. In base 10:
+        $\log 0.5 + \log 0.2 + \log 0.1 \approx -0.301 - 0.699 - 1 = -2$, and indeed $\log_{10}(0.01) = -2$.
+      - On a log scale, 1, 10, 100 and 1,000 sit at equal spacing, because each is 10 times the last.
+    confusions: "'log' with no base means different things in different places: base 10 on calculators, base e in most code and ML papers, base 2 in information theory. The bases differ only by a constant factor. The log of a small probability is a large negative number, not a small positive one. And it is unrelated to 'logs' in the sense of log files."
+
+  - id: maximum-likelihood-estimation
+    term: "Maximum likelihood estimation (MLE)"
+    aliases: ["MLE", "maximum likelihood", "maximum likelihood estimation", "maximum likelihood estimate"]
+    lessonId: math-probability-4
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [likelihood, logarithm, derivative]
+    related: [cross-entropy, loss-function, gradient-descent, mean-squared-error, overfitting, logistic-regression]
+    compareWith: [bayesian-inference]
+    bridges:
+      - conceptId: likelihood
+        relation: extends
+        sentence: "MLE turns the likelihood into a method: of all possible parameter values, keep the one with the highest likelihood."
+      - conceptId: logarithm
+        relation: extends
+        sentence: "MLE nearly always works with the log of the likelihood: the peak is in the same place, but products become sums and the numbers stay manageable."
+      - conceptId: derivative
+        relation: extends
+        sentence: "To find the peak it uses the derivative from Module 2: the top of a smooth hill is where the slope is zero, and big models climb toward it step by step using slopes."
+    definition: "A method for choosing a model's parameters: pick the values that make the data you actually observed as probable as possible. Training most ML models amounts to MLE, written as minimizing the negative log-likelihood."
+    analogy: "Tuning an old radio. You turn the dial (the parameter) and listen to how clearly the song comes through (the likelihood of the data), and you stop where it is clearest. You never learn where the station 'truly' is; you just pick the setting that best fits what you hear."
+    analogyLimit: "A radio has one dial; real models have millions, so you cannot sweep them one at a time and must climb toward the peak using slopes. And after only a few seconds of listening, the 'clearest' setting can be a fluke: with little data, MLE happily fits noise."
+    simpleExplanation: |
+      Each possible setting of a model's parameters would make the observed data more or less
+      likely. Maximum likelihood estimation picks the setting under which the data you actually saw
+      is most likely. Because multiplying many small probabilities is awkward, it works with
+      logarithms, which turn the product into a sum. Flipping the sign gives a quantity to minimize,
+      and that quantity is the loss most classifiers are trained on.
+    deepExplanation: |
+      $$\hat{\theta} = \arg\max_{\theta} \; L(\theta) = \arg\max_{\theta} \; \sum_{i=1}^{n} \log P(x_i \mid \theta)$$
+
+      $\hat{\theta}$ ("theta hat") is the estimate. $\arg\max_\theta$ means "the value of $\theta$ that
+      makes what follows as large as possible". The product of probabilities over independent data
+      points $x_1, \dots, x_n$ became a sum of logs, and because the log keeps order, the peak does
+      not move.
+
+      **Negative log-likelihood.** Optimizers conventionally minimize, so we flip the sign:
+
+      $$\text{NLL}(\theta) = -\sum_{i=1}^{n} \log P(x_i \mid \theta)$$
+
+      Minimizing NLL is exactly MLE. For a classifier, each example's term is the probability the
+      model gave that example's correct label, and the NLL is the **cross-entropy loss**
+      (Module 5). For predicting numbers with errors assumed Gaussian, the NLL works out (up to
+      constants) to **mean squared error**. So "minimize the loss" is usually MLE in disguise.
+
+      **Finding the peak.** For simple models, set the derivative of the log-likelihood to zero
+      and solve: a coin's estimate is the fraction of heads, and a Gaussian's estimates are the
+      sample mean and the divide-by-$n$ variance. Big models have no such formula, so gradient
+      descent (Module 5) takes repeated small steps downhill on the NLL. In complex models it may
+      stop at a local rather than global optimum (Module 2).
+
+      **Edge cases.**
+
+      - **Small data overfits.** Three heads in three flips gives $\hat{\theta} = 1$: the model claims
+        tails is impossible.
+      - **No uncertainty.** MLE returns one value, not a distribution.
+      - **The Bayesian fix.** Adding a prior and taking the posterior's peak (the MAP estimate)
+        tempers both problems. Regularization (Module 5) can be read as such a prior.
+    example: |
+      **Coin.** 7 heads and 3 tails in 10 flips. The log-likelihood is
+      $\log L(\theta) = 7 \ln\theta + 3 \ln(1 - \theta)$. Its derivative is
+      $\dfrac{7}{\theta} - \dfrac{3}{1 - \theta}$. Setting it to 0: $7(1 - \theta) = 3\theta$, so
+      $\hat{\theta} = 0.7$. Check: $L(0.7) \approx 0.00222$ beats $L(0.6) \approx 0.00179$ and
+      $L(0.8) \approx 0.00168$.
+
+      **Classifier.** An image's true label is "cat". If the model gives cat probability 0.8, that
+      example adds $-\ln 0.8 \approx 0.22$ to the NLL. If it gives only 0.1, it adds
+      $-\ln 0.1 \approx 2.30$, ten times more. Training pushes the probability of correct labels up.
+    confusions: "MLE maximizes P(data | parameters), not P(parameters | data): it does not say which parameters are most probable, which would need a prior. It gives one best estimate with no built-in measure of uncertainty. And the estimate is not the 'true' parameter: a fair coin can easily produce 7 heads in 10 flips."
+    # From source-notes/tech_and_ml_notes.md. Misleading wording, so corrected.
+    notesOriginal: |
+      MLE (Maximum Likelihood Estimation): look at the actual result and then using statistic methods to find the exact parameter that would give that result
+      - the driving factor in training model
+    notesCorrection: "One fix: MLE does not find the exact parameter that would give that result, and it does not recover the 'true' parameter. It finds the parameter value under which the observed result is most probable, and that value is only an estimate. After 7 heads in 10 flips it picks a heads probability of 0.7, even though a fair coin could easily have produced the same flips. The second line is right: minimizing a classifier's cross-entropy loss is MLE."
+
+  - id: information-entropy
+    term: "Information entropy"
+    aliases: ["entropy", "Shannon entropy"]
+    lessonId: math-probability-4
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [probability-distribution, logarithm, mean]
+    related: [cross-entropy, kl-divergence, policy-entropy, decision-tree, perplexity, image-compression]
+    compareWith: [policy-entropy]
+    bridges:
+      - conceptId: probability-distribution
+        relation: extends
+        sentence: "Entropy scores a whole distribution with one number: how uncertain its outcome is before you see it."
+      - conceptId: logarithm
+        relation: extends
+        sentence: "Each outcome's surprise is minus the log of its probability, in base 2 for bits, so rarer outcomes carry more information."
+      - conceptId: mean
+        relation: extends
+        sentence: "Entropy is a mean: the expected value of the surprise, averaged over the distribution."
+    definition: "A measure of how uncertain a probability distribution is: the average surprise of its outcomes. Measured in bits (log base 2), a fair coin flip has 1 bit of entropy and a certain outcome has 0."
+    analogy: "Entropy is the average number of yes/no questions you need to pin down the outcome. A fair coin takes one ('Heads?'). A fair 8-sided die takes three, halving the options each time. A trick coin that always lands heads takes none: you already know."
+    analogyLimit: "Questions come in whole numbers, but entropy can be fractional: a coin that lands heads 90% of the time has about 0.47 bits. That only makes sense as an average over many outcomes, asked about cleverly in batches."
+    simpleExplanation: |
+      Entropy measures how unpredictable something is. If one outcome is almost certain, there is
+      little uncertainty and the entropy is low. If many outcomes are equally likely, you cannot tell
+      which will happen, and the entropy is high. Rare outcomes are more surprising, and entropy is
+      the average surprise you should expect. A fair coin flip carries exactly 1 bit.
+    deepExplanation: |
+      **Surprise.** An outcome $x$ with probability $p(x)$ has surprise $-\log_2 p(x)$ bits. A certain
+      outcome ($p = 1$) has 0 bits of surprise; $p = 1/2$ gives 1 bit; $p = 1/8$ gives 3 bits.
+
+      **Entropy** is the expected surprise:
+
+      $$H(X) = -\sum_x p(x) \log_2 p(x)$$
+
+      The sum runs over every possible outcome $x$; each surprise is weighted by how often it
+      happens. The minus sign makes the result positive, since logs of probabilities are negative
+      or zero. By convention $0 \log 0 = 0$: impossible outcomes add nothing.
+
+      **Range.** $H = 0$ when one outcome is certain. The maximum, $\log_2 n$ for $n$ possible
+      outcomes, happens when all are equally likely.
+
+      **Units.** Log base 2 gives **bits**; the natural log gives **nats**, the default in ML code
+      (1 nat $\approx$ 1.44 bits). The idea is the same.
+
+      **Meaning for storage.** Claude Shannon showed that entropy is the smallest possible average
+      number of bits per symbol for encoding outcomes without loss. That is why lossless
+      compression (Module 13) cannot squeeze data below its entropy.
+
+      **Why ML cares.**
+
+      - **Cross-entropy** (Module 5), the standard classification loss, is the average surprise
+        when outcomes come from the true distribution but are scored with the model's probabilities.
+      - A model's output entropy shows confidence: low means sure, high means unsure.
+      - Decision trees (Module 6) choose splits that reduce entropy.
+      - Policy entropy (Module 23) applies the same formula to an agent's choice of actions.
+    example: |
+      - **Fair coin:** $-(0.5 \log_2 0.5 + 0.5 \log_2 0.5) = -(-0.5 - 0.5) = 1$ bit.
+      - **Biased coin (90% heads):** $-(0.9 \log_2 0.9 + 0.1 \log_2 0.1) \approx 0.9 \times 0.152 + 0.1 \times 3.322 \approx 0.137 + 0.332 \approx 0.47$ bits.
+      - **Always heads:** $-(1 \times \log_2 1) = 0$ bits.
+      - **Fair 4-sided die:** 2 bits. **Fair 8-sided die:** 3 bits.
+
+      A classifier answering (0.98, 0.01, 0.01) has low entropy (confident). One answering
+      (0.34, 0.33, 0.33) is close to the maximum for 3 classes, $\log_2 3 \approx 1.58$ bits (unsure).
+    confusions: "High entropy means more uncertainty, not more useful content. Entropy belongs to a whole distribution; the surprise belongs to one outcome. It is not cross-entropy, which involves two distributions (truth and model). And the physics 'entropy' (disorder in heat and matter) is a related idea from another field."
+    disambiguation: "This is entropy in information theory: the uncertainty of any probability distribution. Policy entropy (Module 23) is the same formula applied to a reinforcement-learning agent's probabilities over actions, used to measure and encourage exploration."
+    visual:
+      kind: diagram
+      spec: "A curve of the entropy of a coin, H(p), against the probability of heads p from 0 to 1: 0 at both ends, peaking at 1 bit when p = 0.5. A dot marks p = 0.9 at about 0.47 bits."
+
+  - id: kl-divergence
+    term: "KL divergence"
+    aliases: ["Kullback-Leibler divergence", "relative entropy", "KL"]
+    lessonId: math-probability-4
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [information-entropy, logarithm]
+    related: [cross-entropy, vae, rlhf, distillation, monte-carlo-estimation]
+    compareWith: [euclidean-distance, cross-entropy]
+    bridges:
+      - conceptId: information-entropy
+        relation: extends
+        sentence: "KL divergence extends entropy to two distributions: it is the extra surprise you suffer, on average, by expecting a model's probabilities Q when outcomes really follow P."
+      - conceptId: euclidean-distance
+        relation: contrasts
+        sentence: "Unlike Euclidean distance from Module 1, KL divergence is not symmetric: measuring P against Q usually gives a different number from Q against P, so it is not a true distance."
+    definition: "A measure of how different one probability distribution is from another: the average extra surprise from using the wrong distribution Q when outcomes actually follow P. It is 0 only when the two match, and it is not symmetric."
+    analogy: "Packing for a trip using the wrong weather forecast. You pack for forecast Q, but the weather follows P, so you pay a penalty for carrying what you don't need and lacking what you do. KL divergence is that average penalty. Packing for sunshine and getting snow hurts far more than packing for snow and getting sunshine, so the cost depends on which way round you got it wrong."
+    analogyLimit: "A packing penalty is vague, while KL divergence is an exact number in bits or nats. And if the forecast called something impossible and it then happens, KL divergence is infinite, a harsher penalty than any packing mistake."
+    simpleExplanation: |
+      KL divergence compares two probability distributions: a true one and an approximation of it,
+      such as a model's predictions. It asks how much extra surprise you suffer, on average, by
+      expecting the approximation when outcomes really follow the truth. If the two match, the
+      answer is zero; the more they disagree, the bigger it gets. It is not a distance, because
+      comparing the first with the second usually gives a different number than the other way round.
+    deepExplanation: |
+      For a reference distribution $P$ (the truth) and an approximation $Q$ (the model):
+
+      $$D_{\mathrm{KL}}(P \,\|\, Q) = \sum_x P(x) \log \frac{P(x)}{Q(x)}$$
+
+      Read $D_{\mathrm{KL}}(P \,\|\, Q)$ as "the KL divergence of $Q$ from $P$". Each outcome $x$
+      contributes the log of the ratio of its two probabilities, weighted by how often it really
+      happens, $P(x)$. Where $Q$ under-predicts ($Q(x) < P(x)$) the log is positive.
+
+      **Link to entropy.** With cross-entropy $H(P, Q) = -\sum_x P(x) \log Q(x)$ (the average surprise
+      when outcomes from $P$ are scored with $Q$'s probabilities):
+
+      $$D_{\mathrm{KL}}(P \,\|\, Q) = H(P, Q) - H(P)$$
+
+      KL divergence is the *extra* surprise beyond the unavoidable uncertainty $H(P)$. When $P$ is a
+      fixed dataset, $H(P)$ is a constant, so minimizing cross-entropy minimizes KL divergence. That
+      is why classifiers are trained with cross-entropy (Module 5).
+
+      **Properties.**
+
+      - Never negative, and exactly 0 only when $P = Q$ (individual terms can be negative; the total cannot).
+      - **Not symmetric:** $D_{\mathrm{KL}}(P \,\|\, Q) \ne D_{\mathrm{KL}}(Q \,\|\, P)$ in general, and it
+        breaks other distance rules too. Hence "divergence", not "distance".
+      - **Infinite** if $Q(x) = 0$ for an outcome with $P(x) > 0$: the model called something impossible
+        that really happens. Outcomes with $P(x) = 0$ contribute nothing.
+
+      **Why ML cares.**
+
+      - **VAEs** (Module 24) add a KL term that pulls each encoded distribution toward a simple
+        standard bell curve.
+      - **RLHF** (Module 23) penalizes the KL divergence between the fine-tuned model and the
+        original, so it cannot drift into strange text just to please its reward model.
+      - **Distillation** (Module 32) trains a small model to match a big model's output distribution.
+    example: |
+      True coin $P = (0.5, 0.5)$; a model believes $Q = (0.9, 0.1)$ for (heads, tails). In bits:
+
+      - $D_{\mathrm{KL}}(P \,\|\, Q) = 0.5 \log_2 \tfrac{0.5}{0.9} + 0.5 \log_2 \tfrac{0.5}{0.1} \approx 0.5(-0.848) + 0.5(2.322) \approx 0.737$ bits.
+      - $D_{\mathrm{KL}}(Q \,\|\, P) = 0.9 \log_2 \tfrac{0.9}{0.5} + 0.1 \log_2 \tfrac{0.1}{0.5} \approx 0.9(0.848) + 0.1(-2.322) \approx 0.531$ bits.
+
+      Different numbers: the direction matters. Check with entropy: $H(P) = 1$ bit and
+      $H(P, Q) = -0.5 \log_2 0.9 - 0.5 \log_2 0.1 \approx 0.076 + 1.661 = 1.737$ bits, and
+      $1.737 - 1 = 0.737$, matching the first line.
+    confusions: "KL divergence is not a distance: it is asymmetric, so always say which distribution is the reference. It is not the same as cross-entropy: KL = cross-entropy minus the entropy of P, so they differ by a constant when P is fixed. And a negative term inside the sum is normal; only the total is guaranteed to be zero or more."
+    # From source-notes/tech_and_ml_notes.md. Right but incomplete (no asymmetry); expanded above.
+    notesOriginal: |
+      KL Divergence: measure of how different the actual real-world data distribution is from your model's predicted distribution.
+    notesCorrection: null
+
+  - id: monte-carlo-estimation
+    term: "Monte Carlo estimation"
+    aliases: ["Monte Carlo method", "Monte Carlo simulation", "Monte Carlo sampling", "Monte Carlo"]
+    lessonId: math-probability-4
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [mean, random-variable, probability-distribution]
+    related: [mini-batch, stochastic-gradient-descent, bayesian-inference, kl-divergence, return]
+    compareWith: []
+    bridges:
+      - conceptId: mean
+        relation: extends
+        sentence: "A Monte Carlo estimate is a sample mean: draw many random outcomes and average them to approximate an expected value you cannot compute exactly."
+      - conceptId: bayesian-inference
+        relation: fixes-flaw-in
+        sentence: "It fixes Bayesian inference's cost problem: when the posterior cannot be computed exactly, drawing samples from it and averaging still gives usable answers."
+    definition: "Estimating a quantity by running many random trials and averaging the results. The more trials you run, the closer the average tends to get to the true value."
+    analogy: "To estimate how much of a lawn a pond covers, throw a big handful of pebbles over the whole lawn at random and count the splashes. If 30 of 100 land in the pond, it covers about 30% of the lawn. More pebbles give a better estimate, and you never need the pond's exact shape."
+    analogyLimit: "Real throws bunch up near the thrower; Monte Carlo needs truly unbiased random samples, or the estimate stays wrong however many you take. And the answer is never exact, only more and more likely to be close."
+    simpleExplanation: null
+    deepExplanation: |
+      **The problem.** You want an expected value, $\mathbb{E}[f(X)]$: the average of some quantity
+      $f(X)$ over a distribution. Computing it exactly means adding up over every possible outcome,
+      which is hopeless when there are too many combinations.
+
+      **The method.**
+
+      1. Draw $n$ independent random samples $x_1, \dots, x_n$ from the distribution.
+      2. Compute $f(x_i)$ for each.
+      3. Average: $\hat{\mu}_n = \frac{1}{n}\sum_{i=1}^{n} f(x_i)$.
+
+      A probability is a special case: to estimate $P(\text{event})$, count the fraction of trials in
+      which the event happened.
+
+      **Why it works.** The law of large numbers: as $n$ grows, the sample mean gets closer to the
+      expected value.
+
+      **How accurate.** The estimate is itself random; rerun it and you get a slightly different
+      answer. Its typical error shrinks like $\sigma / \sqrt{n}$, where $\sigma$ is the standard
+      deviation of $f(X)$. So 100 times more samples buy only 10 times more accuracy. The upside is
+      that this rate does not depend on how many variables are involved, which is why Monte Carlo
+      shines exactly when there are too many moving parts for exact math.
+
+      **Why ML cares.**
+
+      - The loss on a **mini-batch** (Module 5), a small random handful of training examples, is a
+        Monte Carlo estimate of the average loss over the whole dataset.
+      - Reinforcement learning (Module 23) estimates the long-run reward of a strategy by averaging
+        over many played-out episodes.
+      - KL divergences between language models, as in RLHF, are estimated by averaging over sampled text.
+      - Bayesian posteriors are approximated by drawing samples from them.
+    example: |
+      **Estimating π.** Scatter random points uniformly over a 1 × 1 square. A quarter circle of
+      radius 1 covers $\pi/4 \approx 0.785$ of the square, so about that fraction of points land
+      inside it. One possible run of 1,000 points might put 787 inside, giving
+      $\pi \approx 4 \times 0.787 = 3.148$ (true value 3.14159...). With 100,000 points the typical
+      error shrinks about 10-fold.
+
+      **Two dice.** Simulate 10,000 rolls of two dice and count how often the sum is 7. The fraction
+      will land close to the exact answer, $6/36 \approx 0.167$, without listing a single combination.
+    confusions: "Monte Carlo gives an approximation with random error, not an exact answer, and more samples shrink the error only slowly (like 1/√n). It is not random search, which tries random options to find a good one; Monte Carlo estimates an average. And biased samples give a biased answer no matter how many you draw."
+    visual:
+      kind: interactive
+      spec: "A unit square with a quarter circle. A button adds 100 random points (inside points in one colour, outside in another). A running readout shows the count, 4 × (fraction inside) and a small line chart of the estimate settling toward 3.14159 as points accumulate."
+    # From source-notes/tech_and_ml_notes.md. Accurate, expanded above.
+    notesOriginal: |
+      Monte Carlo Estimation: computer runs a lot of random trials and take the average
+      - use when there are too many moving variables
+      - the more trial you run, the more accurate your answer/average
+    notesCorrection: null
+
+flashcards:
+  # --- random-variable ------------------------------------------------------
+  - id: random-variable-t2m
+    kind: term_to_meaning
+    conceptId: random-variable
+    front: "Random variable"
+    back: |
+      A quantity whose value is decided by chance, such as the number a die shows. Its possible
+      values and their probabilities are known; each trial's result is not.
+
+      *Analogy:* a sealed prize envelope: you know the possible prizes and their odds, not which one is inside.
+  - id: random-variable-m2t
+    kind: meaning_to_term
+    conceptId: random-variable
+    front: "A _____ is a quantity that takes a number by chance, such as the sum of two dice (2 to 12), usually written as a capital letter like X."
+    back: "Random variable"
+  - id: compare-probability-distribution-random-variable
+    kind: compare
+    pairIds: [probability-distribution, random-variable]
+    front: "Random variable vs probability distribution: what is the difference?"
+    back: |
+      The **random variable** is the uncertain quantity itself (X = the sum of two dice).
+      The **distribution** is the full table or curve of how likely each of its values is
+      (P(X = 7) = 6/36, and so on), adding up to 1.
+
+  # --- probability-distribution ---------------------------------------------
+  - id: probability-distribution-t2m
+    kind: term_to_meaning
+    conceptId: probability-distribution
+    front: "Probability distribution"
+    back: |
+      A complete description of how likely each possible value of a random variable is; the
+      probabilities add up to 1 (for continuous values, the area under the density curve is 1).
+
+      *Analogy:* 100 tokens of belief spread over the outcomes, never more or fewer.
+  - id: probability-distribution-m2t
+    kind: meaning_to_term
+    conceptId: probability-distribution
+    front: "A classifier's output (cat 0.7, dog 0.2, fox 0.1), which assigns a probability to every possible class and adds up to 1, is an example of a _____."
+    back: "Probability distribution"
+  - id: probability-distribution-cloze
+    kind: cloze
+    conceptId: probability-distribution
+    front: "For a continuous random variable, the probability of landing in a range is the _____ under the density curve over that range."
+    back: "area (any single exact value has probability 0, and a density value itself may exceed 1)"
+
+  # --- mean -----------------------------------------------------------------
+  - id: mean-t2m
+    kind: term_to_meaning
+    conceptId: mean
+    front: "Mean (expected value)"
+    back: |
+      The average: add the values and divide by how many there are. For a random variable,
+      $\mathbb{E}[X] = \sum_x x\,P(X = x)$, a probability-weighted average.
+
+      *Analogy:* the balance point of coins placed on a ruler.
+  - id: mean-m2t
+    kind: meaning_to_term
+    conceptId: mean
+    front: "The _____ of a fair die is 3.5: each face times its probability 1/6, all added up."
+    back: "Mean (expected value)"
+  - id: mean-cloze
+    kind: cloze
+    conceptId: mean
+    front: "As you average more and more trials, the sample mean gets closer to the expected value. This is called the _____."
+    back: "law of large numbers"
+
+  # --- variance -------------------------------------------------------------
+  - id: variance-t2m
+    kind: term_to_meaning
+    conceptId: variance
+    front: "Variance"
+    back: |
+      The average squared distance from the mean: $\sigma^2 = \frac{1}{n}\sum (x_i - \mu)^2$.
+      0 means all values are identical; it is in squared units.
+
+      *Analogy:* how scattered darts are around their centre, with wild throws counting extra.
+  - id: variance-m2t
+    kind: meaning_to_term
+    conceptId: variance
+    front: "_____: subtract the mean from every value, square the results, and average them. For 1, 3, 7, 9 it is 10."
+    back: "Variance"
+  - id: variance-cloze
+    kind: cloze
+    conceptId: variance
+    front: "Deviations from the mean are squared before averaging because plain deviations always add up to _____."
+    back: "zero (positive and negative deviations cancel)"
+  - id: compare-standard-deviation-variance
+    kind: compare
+    pairIds: [standard-deviation, variance]
+    front: "Variance vs standard deviation: what is the difference?"
+    back: |
+      **Variance** is the average squared distance from the mean, so it is in squared units
+      (4 square minutes). **Standard deviation** is its square root, back in the data's units
+      (2 minutes). Same information; the SD is the one you can read directly.
+
+  # --- standard-deviation ---------------------------------------------------
+  - id: standard-deviation-t2m
+    kind: term_to_meaning
+    conceptId: standard-deviation
+    front: "Standard deviation"
+    back: |
+      The square root of the variance: the typical distance of values from the mean, in the data's
+      own units. A z-score counts how many SDs a value is from the mean.
+
+      *Analogy:* the typical walk from a village centre to a house, measured in metres.
+  - id: standard-deviation-m2t
+    kind: meaning_to_term
+    conceptId: standard-deviation
+    front: "Delays of 2, 4, 4, 4, 5, 5, 7, 9 minutes have variance 4 square minutes, so their _____ is 2 minutes."
+    back: "Standard deviation (SD)"
+  - id: standard-deviation-cloze
+    kind: cloze
+    conceptId: standard-deviation
+    front: "Subtracting the mean and dividing by the standard deviation turns a value into its _____."
+    back: "z-score (how many SDs it lies from the mean)"
+
+  # --- gaussian-distribution ------------------------------------------------
+  - id: gaussian-distribution-t2m
+    kind: term_to_meaning
+    conceptId: gaussian-distribution
+    front: "Gaussian distribution (normal distribution)"
+    back: |
+      The symmetric bell-shaped distribution, set entirely by its mean (the peak) and standard
+      deviation (the width). About 68% / 95% / 99.7% of values lie within 1 / 2 / 3 SDs.
+
+      *Analogy:* sand poured through a funnel piles into a bell-shaped mound.
+  - id: gaussian-distribution-m2t
+    kind: meaning_to_term
+    conceptId: gaussian-distribution
+    front: "The _____ is the bell-shaped curve described by just a mean and a standard deviation, with about 95% of values within 2 SDs of the mean."
+    back: "Gaussian (normal) distribution"
+  - id: gaussian-distribution-cloze
+    kind: cloze
+    conceptId: gaussian-distribution
+    front: "For a Gaussian, about 68% of values lie within 1 SD of the mean, about 95% within 2 SDs, and about _____ within 3 SDs."
+    back: "99.7%"
+
+  # --- outlier --------------------------------------------------------------
+  - id: outlier-t2m
+    kind: term_to_meaning
+    conceptId: outlier
+    front: "Outlier"
+    back: |
+      A value unusually far from the rest of the data, either a mistake or a real rare event.
+      It drags the mean and inflates the SD; the median barely moves.
+
+      *Analogy:* one adult in a class photo of first-graders.
+  - id: outlier-m2t
+    kind: meaning_to_term
+    conceptId: outlier
+    front: "An _____ is a data point far from the rest, such as a delay of 60 minutes among delays of 2 to 7 minutes; it should be investigated, not deleted automatically."
+    back: "Outlier"
+
+  # --- correlation ----------------------------------------------------------
+  - id: correlation-t2m
+    kind: term_to_meaning
+    conceptId: correlation
+    front: "Correlation (Pearson)"
+    back: |
+      A number from -1 to 1 for how strongly two variables move together along a straight line:
+      covariance divided by both standard deviations. It does not imply causation.
+
+      *Analogy:* two dancers in sync (+1), mirroring each other (-1), or ignoring each other (0).
+  - id: correlation-m2t
+    kind: meaning_to_term
+    conceptId: correlation
+    front: "Pearson _____ is the cosine similarity of two variables after each has had its mean subtracted; it ranges from -1 to 1."
+    back: "Correlation"
+  - id: correlation-cloze
+    kind: cloze
+    conceptId: correlation
+    front: "For x = -2, -1, 0, 1, 2 and y = x², the correlation is _____, even though y is completely determined by x."
+    back: "0 (correlation only detects straight-line relationships)"
+  - id: compare-correlation-cosine-similarity
+    kind: compare
+    pairIds: [correlation, cosine-similarity]
+    front: "Correlation vs cosine similarity: what is the difference?"
+    back: |
+      **Cosine similarity** compares two vectors' directions as they are. **Correlation** first
+      subtracts each variable's mean, then takes the cosine similarity of the deviations. So
+      correlation asks "do they rise and fall together?", ignoring each variable's typical level.
+
+  # --- phi-coefficient ------------------------------------------------------
+  - id: phi-coefficient-t2m
+    kind: term_to_meaning
+    conceptId: phi-coefficient
+    front: "Phi coefficient (φ)"
+    back: |
+      The correlation between two binary (yes/no) variables, from -1 to 1, computed from a 2 × 2
+      table: $\phi = \dfrac{ad - bc}{\sqrt{(a+b)(c+d)(a+c)(b+d)}}$.
+
+      *Analogy:* how reliably 'switch up' goes with 'lamp on' in a house with dodgy wiring.
+  - id: phi-coefficient-m2t
+    kind: meaning_to_term
+    conceptId: phi-coefficient
+    front: "The _____ measures the association between two yes/no variables, such as attended review (yes/no) and passed (yes/no), on a scale from -1 to 1."
+    back: "Phi coefficient"
+  - id: compare-correlation-phi-coefficient
+    kind: compare
+    pairIds: [correlation, phi-coefficient]
+    front: "Pearson correlation vs phi coefficient: what is the difference?"
+    back: |
+      Same idea, different data. **Pearson correlation** handles numeric variables with many values.
+      The **phi coefficient** is Pearson correlation applied to two binary variables coded 0/1,
+      usually computed from a 2 × 2 table of counts.
+
+  # --- conditional-probability ----------------------------------------------
+  - id: conditional-probability-t2m
+    kind: term_to_meaning
+    conceptId: conditional-probability
+    front: "Conditional probability"
+    back: |
+      The probability of A given that B happened: $P(A \mid B) = P(A \text{ and } B) / P(B)$.
+      Usually different from $P(B \mid A)$.
+
+      *Analogy:* filter a spreadsheet to rows where B is true, then find the share with A.
+  - id: conditional-probability-m2t
+    kind: meaning_to_term
+    conceptId: conditional-probability
+    front: "P(king | face card) = 4/12 is a _____: the probability of one event once another is known to have happened."
+    back: "Conditional probability"
+  - id: conditional-probability-cloze
+    kind: cloze
+    conceptId: conditional-probability
+    front: "Two events are _____ when P(A | B) = P(A): learning B tells you nothing about A."
+    back: "independent"
+
+  # --- bayes-rule -----------------------------------------------------------
+  - id: bayes-rule-t2m
+    kind: term_to_meaning
+    conceptId: bayes-rule
+    front: "Bayes' rule"
+    back: |
+      $P(A \mid B) = \dfrac{P(B \mid A)\,P(A)}{P(B)}$: reverses a conditional probability, turning
+      "how likely is the evidence given the cause" into "how likely is the cause given the evidence".
+
+      *Analogy:* judging a smoke alarm by how well fire vs toast explain it, and how common each is.
+  - id: bayes-rule-m2t
+    kind: meaning_to_term
+    conceptId: bayes-rule
+    front: "_____ computes P(sick | positive test) from P(positive | sick), the base rate P(sick), and the overall rate of positive tests."
+    back: "Bayes' rule (Bayes' theorem)"
+  - id: bayes-rule-cloze
+    kind: cloze
+    conceptId: bayes-rule
+    front: "Ignoring how rare a condition is when interpreting a positive test result is called the _____."
+    back: "base-rate fallacy"
+  - id: compare-bayes-rule-conditional-probability
+    kind: compare
+    pairIds: [bayes-rule, conditional-probability]
+    front: "Conditional probability vs Bayes' rule: what is the difference?"
+    back: |
+      **Conditional probability** $P(A \mid B)$ is a quantity: the chance of A once B is known.
+      **Bayes' rule** is a formula, derived from that definition, for getting $P(A \mid B)$ when you
+      know the reverse, $P(B \mid A)$, plus the prior $P(A)$.
+
+  # --- prior-and-posterior --------------------------------------------------
+  - id: prior-and-posterior-t2m
+    kind: term_to_meaning
+    conceptId: prior-and-posterior
+    front: "Prior and posterior"
+    back: |
+      **Prior:** a hypothesis's probability before some evidence. **Posterior:** its probability
+      after, via Bayes' rule (posterior ∝ likelihood × prior). Today's posterior is tomorrow's prior.
+
+      *Analogy:* a forecaster's morning estimate, revised when clouds roll in.
+  - id: prior-and-posterior-m2t
+    kind: meaning_to_term
+    conceptId: prior-and-posterior
+    front: "Before a test you believe 1% (the _____); after a positive result Bayes' rule updates it to 15.4% (the _____)."
+    back: "Prior, then posterior"
+  - id: compare-likelihood-prior-and-posterior
+    kind: compare
+    pairIds: [likelihood, prior-and-posterior]
+    front: "Prior vs likelihood vs posterior: what is the difference?"
+    back: |
+      **Prior** $P(H)$: belief in a hypothesis before the evidence. **Likelihood** $P(E \mid H)$: how
+      well the hypothesis predicts the evidence (not a probability of $H$). **Posterior** $P(H \mid E)$:
+      belief after the evidence, proportional to likelihood × prior.
+
+  # --- likelihood -----------------------------------------------------------
+  - id: likelihood-t2m
+    kind: term_to_meaning
+    conceptId: likelihood
+    front: "Likelihood"
+    back: |
+      $L(\theta) = P(\text{data} \mid \theta)$ read as a function of the hypothesis $\theta$ with the
+      data fixed: how well each hypothesis explains what was observed. Values need not add up to 1.
+
+      *Analogy:* a detective scoring each suspect against one fixed set of clues.
+  - id: likelihood-m2t
+    kind: meaning_to_term
+    conceptId: likelihood
+    front: "For 7 heads in 10 flips, θ⁷(1 − θ)³, viewed as a score for each possible heads-probability θ with the flips held fixed, is called the _____."
+    back: "Likelihood (likelihood function)"
+  - id: likelihood-cloze
+    kind: cloze
+    conceptId: likelihood
+    front: "For independent observations, the likelihood is the _____ of each observation's probability."
+    back: "product (so it is usually turned into a sum with logarithms)"
+  - id: compare-conditional-probability-likelihood
+    kind: compare
+    pairIds: [conditional-probability, likelihood]
+    front: "Probability vs likelihood: what is the difference?"
+    back: |
+      Both use $P(D \mid \theta)$. As a **probability**, $\theta$ is fixed and you ask about different
+      data; the values add up to 1. As a **likelihood**, the data is fixed and you compare different
+      $\theta$; the values need not add up to 1.
+
+  # --- bayesian-inference ---------------------------------------------------
+  - id: bayesian-inference-t2m
+    kind: term_to_meaning
+    conceptId: bayesian-inference
+    front: "Bayesian inference"
+    back: |
+      Learning by repeated Bayes' rule updates: start from a prior over unknowns, turn it into a
+      posterior with each piece of evidence, and keep the whole distribution (so uncertainty is explicit).
+
+      *Analogy:* a navigator's fuzzy position circle, shrinking with each lighthouse sighting.
+  - id: bayesian-inference-m2t
+    kind: meaning_to_term
+    conceptId: bayesian-inference
+    front: "_____ keeps a full probability distribution over a model's unknown parameters and updates it with Bayes' rule each time new data arrives."
+    back: "Bayesian inference"
+  - id: bayesian-inference-cloze
+    kind: cloze
+    conceptId: bayesian-inference
+    front: "The single most probable value of a posterior distribution is called the _____ estimate."
+    back: "MAP (maximum a posteriori)"
+  - id: compare-bayesian-inference-maximum-likelihood-estimation
+    kind: compare
+    pairIds: [bayesian-inference, maximum-likelihood-estimation]
+    front: "Bayesian inference vs maximum likelihood estimation: what is the difference?"
+    back: |
+      **MLE** uses no prior and returns one best parameter value: the one that makes the data most
+      probable. **Bayesian inference** combines a prior with the likelihood and returns a whole
+      posterior distribution, showing uncertainty, at a much higher computing cost.
+
+  # --- logarithm ------------------------------------------------------------
+  - id: logarithm-t2m
+    kind: term_to_meaning
+    conceptId: logarithm
+    front: "Logarithm"
+    back: |
+      $\log_b(x)$ is the power you raise $b$ to in order to get $x$: $\log_{10} 1000 = 3$. Logs turn
+      products into sums, keep order, and make small probabilities large negative numbers.
+
+      *Analogy:* counting the zeros of a power of ten.
+  - id: logarithm-m2t
+    kind: meaning_to_term
+    conceptId: logarithm
+    front: "The _____ of 8 in base 2 is 3, because 2 × 2 × 2 = 8."
+    back: "Logarithm (log)"
+  - id: logarithm-cloze
+    kind: cloze
+    conceptId: logarithm
+    front: "log(a × b) = _____"
+    back: "log a + log b (products become sums)"
+
+  # --- maximum-likelihood-estimation ----------------------------------------
+  - id: maximum-likelihood-estimation-t2m
+    kind: term_to_meaning
+    conceptId: maximum-likelihood-estimation
+    front: "Maximum likelihood estimation (MLE)"
+    back: |
+      Choose the parameters that make the observed data most probable:
+      $\hat{\theta} = \arg\max_\theta \sum_i \log P(x_i \mid \theta)$. Equivalent to minimizing the
+      negative log-likelihood, which for classifiers is the cross-entropy loss.
+
+      *Analogy:* turning a radio dial until the song comes through clearest.
+  - id: maximum-likelihood-estimation-m2t
+    kind: meaning_to_term
+    conceptId: maximum-likelihood-estimation
+    front: "After 7 heads in 10 flips, _____ estimates the coin's heads-probability as 0.7, the value under which those flips are most probable."
+    back: "Maximum likelihood estimation (MLE)"
+  - id: maximum-likelihood-estimation-cloze
+    kind: cloze
+    conceptId: maximum-likelihood-estimation
+    front: "Training a classifier by minimizing the _____ is the same as maximum likelihood estimation."
+    back: "negative log-likelihood (the cross-entropy loss)"
+
+  # --- information-entropy --------------------------------------------------
+  - id: information-entropy-t2m
+    kind: term_to_meaning
+    conceptId: information-entropy
+    front: "Information entropy"
+    back: |
+      The average surprise of a distribution's outcomes, $H = -\sum_x p(x)\log_2 p(x)$: how uncertain
+      it is. A fair coin has 1 bit; a certain outcome has 0.
+
+      *Analogy:* the average number of yes/no questions needed to pin down the outcome.
+  - id: information-entropy-m2t
+    kind: meaning_to_term
+    conceptId: information-entropy
+    front: "_____ is highest when all outcomes are equally likely (log₂ n bits for n outcomes) and zero when one outcome is certain."
+    back: "Information entropy"
+  - id: information-entropy-cloze
+    kind: cloze
+    conceptId: information-entropy
+    front: "A fair 8-sided die has an entropy of _____ bits."
+    back: "3 (log₂ 8 = 3)"
+  - id: compare-information-entropy-policy-entropy
+    kind: compare
+    pairIds: [information-entropy, policy-entropy]
+    front: "Information entropy vs policy entropy: what is the difference?"
+    back: |
+      **Information entropy** measures the uncertainty of any probability distribution.
+      **Policy entropy** (Module 23) is the same formula applied to an RL agent's probabilities over
+      actions: high means it is still exploring, low means it always picks the same action.
+
+  # --- kl-divergence --------------------------------------------------------
+  - id: kl-divergence-t2m
+    kind: term_to_meaning
+    conceptId: kl-divergence
+    front: "KL divergence"
+    back: |
+      $D_{\mathrm{KL}}(P \,\|\, Q) = \sum_x P(x)\log \dfrac{P(x)}{Q(x)}$: the extra average surprise from
+      using Q when outcomes follow P. Zero only when P = Q; not symmetric, so not a distance.
+
+      *Analogy:* the average penalty for packing to the wrong weather forecast.
+  - id: kl-divergence-m2t
+    kind: meaning_to_term
+    conceptId: kl-divergence
+    front: "The _____ measures how much a model's distribution Q differs from a true distribution P, is never negative, and usually changes value if you swap P and Q."
+    back: "KL divergence (Kullback-Leibler divergence)"
+  - id: kl-divergence-cloze
+    kind: cloze
+    conceptId: kl-divergence
+    front: "KL divergence of Q from P equals the cross-entropy H(P, Q) minus the _____ of P."
+    back: "entropy, H(P)"
+  - id: compare-euclidean-distance-kl-divergence
+    kind: compare
+    pairIds: [euclidean-distance, kl-divergence]
+    front: "KL divergence vs a true distance such as Euclidean distance: what is the difference?"
+    back: |
+      **Euclidean distance** is symmetric: A to B equals B to A. **KL divergence** compares two
+      probability distributions and is not symmetric: $D_{\mathrm{KL}}(P \,\|\, Q)$ usually differs from
+      $D_{\mathrm{KL}}(Q \,\|\, P)$ (0.737 vs 0.531 bits for a fair coin vs a 90/10 coin).
+  - id: compare-cross-entropy-kl-divergence
+    kind: compare
+    pairIds: [cross-entropy, kl-divergence]
+    front: "KL divergence vs cross-entropy: what is the difference?"
+    back: |
+      **Cross-entropy** $H(P, Q)$ is the total average surprise when outcomes from P are scored with
+      Q. **KL divergence** is only the extra part: $H(P, Q) - H(P)$. With P fixed by the data, they
+      differ by a constant, so minimizing either gives the same model.
+
+  # --- monte-carlo-estimation -----------------------------------------------
+  - id: monte-carlo-estimation-t2m
+    kind: term_to_meaning
+    conceptId: monte-carlo-estimation
+    front: "Monte Carlo estimation"
+    back: |
+      Estimating an expected value or probability by averaging many random samples. The error
+      shrinks like $1/\sqrt{n}$: 100 times more samples, 10 times more accuracy.
+
+      *Analogy:* throwing pebbles at random over a lawn to estimate the pond's share.
+  - id: monte-carlo-estimation-m2t
+    kind: meaning_to_term
+    conceptId: monte-carlo-estimation
+    front: "Scattering random points in a square and counting how many land inside a quarter circle to approximate π is an example of _____."
+    back: "Monte Carlo estimation"
+  - id: monte-carlo-estimation-cloze
+    kind: cloze
+    conceptId: monte-carlo-estimation
+    front: "To make a Monte Carlo estimate 10 times more accurate, you need about _____ times as many samples."
+    back: "100 (the error shrinks like 1/√n)"
+
+questions:
+  # ===========================================================================
+  # random-variable (glossary)
+  # ===========================================================================
+  - id: random-variable-mcq-1
+    type: mcq
+    conceptIds: [random-variable]
+    quickCheck: true
+    prompt: "You flip a coin three times and let X be the number of heads. Which statement about X is right?"
+    options:
+      - text: "X is always 1.5, because that is the average number of heads"
+        explanation: "1.5 is X's mean, but X itself never equals 1.5: each set of three flips gives a whole number of heads."
+      - text: "X is a random variable whose possible values are 0, 1, 2 and 3"
+        explanation: "Correct. X attaches a number to each outcome of the flips; which value you get is decided by chance."
+      - text: "X is a probability, so it must lie between 0 and 1"
+        explanation: "X counts heads, so it can be 2 or 3. The probabilities of its values, such as P(X = 3) = 1/8, are what lie between 0 and 1."
+      - text: "X is not random once you know the coin is fair"
+        explanation: "Knowing the coin is fair tells you the probabilities of each value, not which value the next three flips will give."
+    correctIndex: 1
+  - id: random-variable-recall
+    type: recall_term
+    conceptIds: [random-variable]
+    prompt: "What do we call a quantity whose numeric value is decided by chance, such as the sum shown by two dice, usually written as a capital letter like X?"
+    acceptedAnswers: ["random variables"]
+
+  # ===========================================================================
+  # probability-distribution
+  # ===========================================================================
+  - id: probability-distribution-mcq-1
+    type: mcq
+    conceptIds: [probability-distribution]
+    quickCheck: true
+    prompt: "A weather model outputs three probabilities for tomorrow: sun, cloud and rain. Which output is a valid probability distribution?"
+    options:
+      - text: "sun 0.6, cloud 0.3, rain 0.3"
+        explanation: "These add up to 1.2. A distribution's probabilities must add up to exactly 1."
+      - text: "sun 0.7, cloud 0.5, rain -0.2"
+        explanation: "They add up to 1, but a probability can never be negative."
+      - text: "sun 0.5, cloud 0.3, rain 0.2"
+        explanation: "Correct. Every value is between 0 and 1 and together they add up to 1, covering all outcomes."
+      - text: "sun 0.5, cloud 0.3"
+        explanation: "Rain is missing, and the two given values add up to only 0.8. A distribution covers every possible outcome."
+    correctIndex: 2
+  - id: probability-distribution-mcq-2
+    type: mcq
+    conceptIds: [probability-distribution]
+    prompt: "A continuous density curve reaches a height of 2.5 at its peak. What does this tell you?"
+    options:
+      - text: "Nothing is wrong: a density is probability per unit, so it can exceed 1 as long as the total area under the curve is 1"
+        explanation: "Correct. A tall, narrow curve can have a peak above 1. Probabilities come from areas under the curve, and those never exceed 1."
+      - text: "The curve is invalid, because probabilities cannot exceed 1"
+        explanation: "Heights of a density curve are not probabilities. Only areas under it are, and the total area must be 1."
+      - text: "The value at the peak has a 250% chance of occurring"
+        explanation: "For continuous values, any single exact value has probability 0. The height measures how densely probability is packed there."
+      - text: "The curve must be a discrete distribution instead"
+        explanation: "Discrete distributions list probabilities, which cannot exceed 1. A density height above 1 is a feature of continuous distributions."
+    correctIndex: 0
+  - id: probability-distribution-recall
+    type: recall_term
+    conceptIds: [probability-distribution]
+    prompt: "What is the name for a complete description of how likely each possible value of a random variable is, with all the probabilities adding up to 1?"
+    acceptedAnswers: ["distribution", "probability distributions"]
+  - id: probability-distribution-scenario
+    type: scenario
+    conceptIds: [probability-distribution]
+    prompt: "An image classifier produces raw scores for three classes: cat 2.0, dog 1.0, fox -1.0. A teammate wants to report them to users as chances. What has to happen first?"
+    options:
+      - text: "Nothing: report the scores directly as chances"
+        explanation: "One score is negative and the scores do not add up to 1, so they are not probabilities."
+      - text: "Report only the largest score, 2.0, as the chance it is a cat"
+        explanation: "2.0 is not a valid probability at all, since probabilities cannot exceed 1."
+      - text: "Divide each score by 3, the number of classes"
+        explanation: "That gives 0.67, 0.33 and -0.33: still a negative value, and the total is still not 1."
+      - text: "Turn the scores into a probability distribution: non-negative values that add up to 1"
+        explanation: "Correct. Only then can each number be read as a chance. Module 8's softmax function does exactly this conversion."
+    correctIndex: 3
+  - id: probability-distribution-explain
+    type: explain
+    conceptIds: [probability-distribution]
+    prompt: "Explain what a probability distribution is, how discrete and continuous distributions differ, and give one place distributions appear in machine learning."
+    modelAnswer: "A probability distribution says how likely each possible value of a random variable is, and all the probabilities together add up to 1. For a discrete variable it lists a probability for each value, like the chance of each sum of two dice. For a continuous variable it is a density curve: the probability of a range is the area under the curve, single exact values have probability 0, and the curve's height can exceed 1. A classifier's output, such as cat 0.7, dog 0.2, fox 0.1, is a distribution over the classes."
+    rubric:
+      - "Says a distribution gives the probability of every possible value and that these add up to 1"
+      - "Describes the discrete case as a list of probabilities, one per value"
+      - "Describes the continuous case as a density where probability is area under the curve (single values have probability 0, or the height can exceed 1)"
+      - "Gives an ML example, such as a classifier's output over classes or a language model's next-word probabilities"
+
+  # ===========================================================================
+  # mean
+  # ===========================================================================
+  - id: mean-mcq-1
+    type: mcq
+    conceptIds: [mean]
+    quickCheck: true
+    prompt: "The expected value of a fair six-sided die is 3.5. What does that mean?"
+    options:
+      - text: "3.5 is the most likely single roll"
+        explanation: "No roll can show 3.5, and all six faces are equally likely. 'Expected' here does not mean 'most likely'."
+      - text: "Half the rolls will be exactly 3.5"
+        explanation: "No roll is ever 3.5. Each roll shows a whole number from 1 to 6."
+      - text: "The die is slightly unfair toward 3 and 4"
+        explanation: "A fair die gives every face probability 1/6. The mean just happens to fall between faces."
+      - text: "The average of many rolls will settle close to 3.5"
+        explanation: "Correct. The mean is the long-run average: each face times its probability, (1 + ... + 6)/6 = 3.5."
+    correctIndex: 3
+  - id: mean-mcq-2
+    type: mcq
+    conceptIds: [mean]
+    prompt: "A raffle ticket wins 50 points with probability 0.1 and nothing otherwise. What is the expected value of one ticket?"
+    options:
+      - text: "25 points, halfway between 0 and 50"
+        explanation: "That would be right only if both outcomes were equally likely. Winning has probability 0.1, so it counts for much less."
+      - text: "5 points"
+        explanation: "Correct. 0.1 × 50 + 0.9 × 0 = 5: each value is weighted by its probability."
+      - text: "50 points, because that is the only prize"
+        explanation: "The prize is 50, but you win it only 10% of the time; most tickets pay nothing."
+      - text: "0 points, because most tickets lose"
+        explanation: "0 is the most common result, but the occasional 50-point win raises the long-run average above 0."
+    correctIndex: 1
+  - id: mean-recall
+    type: recall_term
+    conceptIds: [mean]
+    prompt: "What is the name for the sum of a list of values divided by how many there are, or, for a random variable, the probability-weighted average of its values?"
+    acceptedAnswers: ["the mean", "expected value", "average"]
+  - id: mean-scenario
+    type: scenario
+    conceptIds: [mean]
+    prompt: "A game studio wants to know the average number of points a player earns per game under a new scoring rule. The rule involves so much randomness that working out the exact probabilities is impractical, but games can be simulated cheaply. What should they do?"
+    options:
+      - text: "Simulate many games and take the mean of the points; with more games, the sample mean settles toward the expected value"
+        explanation: "Correct. The law of large numbers says the average over many trials approaches the true expected value."
+      - text: "Simulate one game and use its score"
+        explanation: "One game is a single random result. It could be unusually high or low, so it is a poor estimate of the average."
+      - text: "Take the midpoint between the lowest and highest possible scores"
+        explanation: "The midpoint ignores how likely each score is. The mean weights each value by its probability."
+      - text: "Use the most common score from a few games"
+        explanation: "The most common value (the mode) can differ a lot from the mean, especially if rare big scores exist."
+    correctIndex: 0
+  - id: mean-explain
+    type: explain
+    conceptIds: [mean]
+    prompt: "Explain what the mean is for a list of data and for a random variable, how the two are connected, and one weakness of the mean."
+    modelAnswer: "For a list of data, the mean is the sum of the values divided by how many there are. For a random variable, the mean or expected value is a weighted average: each possible value times its probability, added up; a fair die's is 3.5. The two connect through the law of large numbers: the average of many trials gets closer and closer to the expected value. A weakness is that a single extreme value can drag the mean far from where most of the data sits, while the median resists this."
+    rubric:
+      - "Defines the sample mean as the sum of the values divided by their count"
+      - "Defines the expected value as each value times its probability, summed (a probability-weighted average)"
+      - "Connects them: the average of many trials approaches the expected value (law of large numbers)"
+      - "Names a weakness: sensitive to outliers or extreme values, or the mean need not be a possible or typical value"
+
+  # ===========================================================================
+  # variance
+  # ===========================================================================
+  - id: variance-mcq-1
+    type: mcq
+    conceptIds: [variance]
+    quickCheck: true
+    prompt: "Both lists have a mean of 10. Which has the larger variance?"
+    options:
+      - text: "2, 6, 14, 18"
+        explanation: "Correct. Its values sit 4 to 8 away from the mean, while the other list's sit only 1 away, so its squared distances are far larger."
+      - text: "9, 10, 10, 11"
+        explanation: "These values hug the mean (distances of 0 or 1), so its variance is small: 2/4 = 0.5."
+      - text: "They have the same variance, because the means are equal"
+        explanation: "Equal means say nothing about spread. Variance measures how far values sit from the mean."
+      - text: "It cannot be decided without knowing the units"
+        explanation: "Both lists are in the same units, and the first is clearly more spread out around the same centre."
+    correctIndex: 0
+  - id: variance-mcq-2
+    type: mcq
+    conceptIds: [variance]
+    prompt: "What is the variance (dividing by n) of the values 3, 5, 7?"
+    options:
+      - text: "0, because the deviations -2, 0 and 2 cancel out"
+        explanation: "The plain deviations do sum to 0, which is exactly why variance squares them first."
+      - text: "2, the typical distance from the mean"
+        explanation: "2 is close to the standard deviation (about 1.63), not the variance, which averages squared distances."
+      - text: "8/3, about 2.67"
+        explanation: "Correct. Mean 5; squared deviations 4, 0, 4; sum 8; divided by 3 gives about 2.67."
+      - text: "8"
+        explanation: "8 is the sum of the squared deviations. Variance then divides by how many values there are."
+    correctIndex: 2
+  - id: variance-recall
+    type: recall_term
+    conceptIds: [variance]
+    prompt: "What is the name for the average of the squared distances of values from their mean?"
+    acceptedAnswers: []
+  - id: variance-scenario
+    type: scenario
+    conceptIds: [variance]
+    prompt: "Two delivery companies both average 30 minutes per delivery. You need deliveries that arrive reliably close to the promised time. Which statistic best tells the companies apart?"
+    options:
+      - text: "The mean delivery time"
+        explanation: "Both means are 30 minutes, so the mean cannot separate them."
+      - text: "The variance of delivery times"
+        explanation: "Correct. Variance measures how spread out the times are around the mean; lower variance means more predictable deliveries."
+      - text: "The largest delivery time ever recorded"
+        explanation: "One extreme delivery says little about typical spread and can be a one-off fluke."
+      - text: "The number of deliveries each company made"
+        explanation: "How much data you have does not tell you how consistent the deliveries are."
+    correctIndex: 1
+  - id: variance-explain
+    type: explain
+    conceptIds: [variance]
+    prompt: "Explain what variance measures, how it is computed, and why the deviations are squared."
+    modelAnswer: "Variance measures how spread out values are around their mean; it is 0 when every value is identical. To compute it, subtract the mean from each value, square those deviations, and average the squares. Squaring is needed because the plain deviations always add up to zero, positives cancelling negatives, and it also makes large misses count much more than small ones. The result is in squared units, which is why the standard deviation, its square root, is often reported instead."
+    rubric:
+      - "Says variance measures spread around the mean (0 means all values are equal)"
+      - "Gives the steps: subtract the mean, square each deviation, average the squares"
+      - "Explains that plain deviations sum to zero, so squaring stops them cancelling"
+      - "Notes that squaring weights big deviations more, or that the result is in squared units"
+
+  # ===========================================================================
+  # standard-deviation
+  # ===========================================================================
+  - id: standard-deviation-mcq-1
+    type: mcq
+    conceptIds: [standard-deviation]
+    quickCheck: true
+    prompt: "Heights in a class have a mean of 160 cm and a standard deviation of 8 cm. Which reading is right?"
+    options:
+      - text: "Every student is between 152 cm and 168 cm"
+        explanation: "The SD is a typical distance, not a hard limit. Some students will be further than 8 cm from the mean."
+      - text: "A typical student's height is roughly 8 cm away from 160 cm"
+        explanation: "Correct. The SD measures the typical distance from the mean, in the same units as the data."
+      - text: "The variance is 8 square centimetres"
+        explanation: "The variance is the SD squared: 64 square centimetres."
+      - text: "8% of students are taller than average"
+        explanation: "The SD is a distance in centimetres, not a percentage of students."
+    correctIndex: 1
+  - id: standard-deviation-mcq-2
+    type: mcq
+    conceptIds: [standard-deviation, variance]
+    prompt: "A report gives daily commute times as 'mean 40 minutes, variance 100'. Why is the standard deviation, 10 minutes, usually easier to interpret?"
+    options:
+      - text: "Because the SD is always smaller than the variance"
+        explanation: "Not always: for a variance below 1, the SD is larger (variance 0.25 gives SD 0.5). Size is not the point."
+      - text: "Because the SD ignores extreme commutes"
+        explanation: "The SD uses every value, extreme ones included; it is built from the same squared deviations as the variance."
+      - text: "Because the variance measures the average, not the spread"
+        explanation: "Both measure spread. They differ in units, not in what they describe."
+      - text: "Because it undoes the squaring: the SD is in minutes, like the mean, while the variance is in square minutes"
+        explanation: "Correct. Taking the square root fixes variance's squared units, so the spread can be compared directly with the 40-minute mean."
+    correctIndex: 3
+  - id: standard-deviation-recall
+    type: recall_term
+    conceptIds: [standard-deviation]
+    prompt: "What is the name for the square root of the variance, which measures the typical distance from the mean in the data's own units?"
+    acceptedAnswers: []
+  - id: standard-deviation-scenario
+    type: scenario
+    conceptIds: [standard-deviation]
+    prompt: "A model uses two features: annual income (values in the tens of thousands) and number of children (0 to 5). Distances between examples are dominated by income. What is the standard fix?"
+    options:
+      - text: "Drop the number-of-children feature"
+        explanation: "That throws information away instead of making the two features comparable."
+      - text: "Square both features"
+        explanation: "Squaring makes the gap in scale even bigger."
+      - text: "Standardize each feature: subtract its mean and divide by its standard deviation"
+        explanation: "Correct. Each feature becomes z-scores with mean 0 and SD 1, so a one-SD change counts the same for income as for children."
+      - text: "Divide income by the number of children"
+        explanation: "That creates a new, oddly behaved feature (and divides by zero for families with no children); it does not fix the scales."
+    correctIndex: 2
+  - id: standard-deviation-explain
+    type: explain
+    conceptIds: [standard-deviation]
+    prompt: "Explain what the standard deviation is, why we use it instead of the variance, and what a z-score is."
+    modelAnswer: "The standard deviation is the square root of the variance, and it measures the typical distance of values from the mean. Variance squares every deviation, so it comes out in squared units such as square minutes; taking the square root brings the spread back to the data's own units, so it can be compared directly with the mean. A z-score is (value minus mean) divided by the SD: how many standard deviations a value lies from the mean. Converting a feature to z-scores, called standardizing, gives it mean 0 and SD 1."
+    rubric:
+      - "Says the SD is the square root of the variance and measures typical distance from the mean"
+      - "Explains the reason: variance is in squared units, the SD is back in the data's units"
+      - "Defines the z-score as (value minus mean) divided by the SD"
+      - "Mentions standardizing features (mean 0, SD 1) or that the SD is not a hard limit on where values fall"
+
+  # ===========================================================================
+  # gaussian-distribution
+  # ===========================================================================
+  - id: gaussian-distribution-mcq-1
+    type: mcq
+    conceptIds: [gaussian-distribution]
+    quickCheck: true
+    prompt: "Reaction times in a test are roughly Gaussian with mean 250 ms and standard deviation 20 ms (made-up numbers). About what share of reaction times fall between 210 ms and 290 ms?"
+    options:
+      - text: "About 68%"
+        explanation: "68% is the share within 1 SD (230 to 270 ms). 210 to 290 ms spans 2 SDs on each side."
+      - text: "About 99.7%"
+        explanation: "99.7% is the share within 3 SDs (190 to 310 ms)."
+      - text: "About 95%"
+        explanation: "Correct. 210 and 290 are each 40 ms, or 2 SDs, from the mean, and about 95% of a Gaussian lies within 2 SDs."
+      - text: "About 50%"
+        explanation: "50% of values lie below the mean. The range here covers both sides of the mean, 2 SDs wide each."
+    correctIndex: 2
+  - id: gaussian-distribution-mcq-2
+    type: mcq
+    conceptIds: [gaussian-distribution]
+    prompt: "A paper writes that noise is drawn from N(0, 9). What is the standard deviation of the noise?"
+    options:
+      - text: "3"
+        explanation: "Correct. The notation N(μ, σ²) lists the variance second, so σ² = 9 and σ = 3."
+      - text: "9"
+        explanation: "9 is the variance. N(μ, σ²) gives the variance, not the standard deviation."
+      - text: "0"
+        explanation: "0 is the mean, the centre of the bell. The spread comes from the second number."
+      - text: "81"
+        explanation: "That squares the variance again. The SD is the square root of 9."
+    correctIndex: 0
+  - id: gaussian-distribution-recall
+    type: recall_term
+    conceptIds: [gaussian-distribution]
+    prompt: "What is the name of the symmetric, bell-shaped distribution described entirely by its mean and standard deviation?"
+    acceptedAnswers: ["normal", "gaussian distribution", "normal distribution"]
+  - id: gaussian-distribution-scenario
+    type: scenario
+    conceptIds: [gaussian-distribution]
+    prompt: "An analyst sees that customer incomes have a long tail of a few very high earners, with most incomes bunched low. She plans to say '95% of customers earn within 2 SDs of the mean'. What is the problem?"
+    options:
+      - text: "No problem: the 68-95-99.7 rule holds for any data"
+        explanation: "The rule is specific to Gaussian data. Lopsided data can put a very different share within 2 SDs."
+      - text: "She should use 3 SDs instead of 2"
+        explanation: "Changing the number of SDs does not help; the issue is applying a Gaussian rule to non-Gaussian data."
+      - text: "The mean of incomes cannot be computed"
+        explanation: "The mean can be computed for any list of numbers; it is just pulled up by the high earners."
+      - text: "The 68-95-99.7 rule assumes a symmetric bell shape, and this lopsided data is not Gaussian"
+        explanation: "Correct. Incomes are a classic example of skewed data. She should check the actual share or use a different summary, such as the median."
+    correctIndex: 3
+  - id: gaussian-distribution-explain
+    type: explain
+    conceptIds: [gaussian-distribution]
+    prompt: "Explain what the Gaussian distribution is, how its two numbers set its shape, the 68-95-99.7 rule, and why it shows up so often."
+    modelAnswer: "The Gaussian, or normal, distribution is a symmetric bell-shaped curve where values cluster around the mean and become rarer further away. Its mean places the peak and its standard deviation sets how wide and flat the bell is. About 68% of values fall within 1 SD of the mean, 95% within 2 and 99.7% within 3. It is common because sums of many small independent random effects tend toward a bell shape (the central limit theorem), and in ML it is used for weight initialization, noise in diffusion models and as the error assumption behind mean squared error."
+    rubric:
+      - "Describes a symmetric bell shape with values clustered around the mean"
+      - "Says the mean sets the centre and the standard deviation sets the width"
+      - "States the 68-95-99.7 rule for 1, 2 and 3 standard deviations"
+      - "Explains why it is common: many small independent effects add up to a bell (central limit theorem), or gives an ML use"
+
+  # ===========================================================================
+  # outlier (glossary)
+  # ===========================================================================
+  - id: outlier-mcq-1
+    type: mcq
+    conceptIds: [outlier]
+    quickCheck: true
+    prompt: "A dataset of adult heights contains one value of 1,750 cm. What is the best first step?"
+    options:
+      - text: "Keep it unchanged, because every data point is valuable"
+        explanation: "A 17.5-metre adult is impossible, so leaving it in would distort the mean and SD with a known error."
+      - text: "Investigate it: it is almost certainly a typo (perhaps 175 cm) and should be fixed or removed"
+        explanation: "Correct. Outliers should be investigated; this one is clearly an entry error, so correcting or removing it is right."
+      - text: "Delete every value more than 1 SD from the mean"
+        explanation: "About a third of perfectly normal Gaussian data lies beyond 1 SD, so this would throw away lots of real data."
+      - text: "Replace all heights with the mean"
+        explanation: "That destroys all the information in the data, and the mean is itself distorted by the outlier."
+    correctIndex: 1
+  - id: outlier-recall
+    type: recall_term
+    conceptIds: [outlier]
+    prompt: "What is the term for a data point that lies unusually far from the rest of the data, whether from an error or a genuine rare event?"
+    acceptedAnswers: []
+
+  # ===========================================================================
+  # correlation
+  # ===========================================================================
+  - id: correlation-mcq-1
+    type: mcq
+    conceptIds: [correlation]
+    quickCheck: true
+    prompt: "Across many towns, the number of firefighters sent to fires correlates strongly with the amount of fire damage. What can you conclude?"
+    options:
+      - text: "Firefighters cause fire damage, so fewer should be sent"
+        explanation: "Correlation alone cannot show cause. Here a third factor, the size of the fire, drives both."
+      - text: "There is no real relationship, since correlation is meaningless"
+        explanation: "The relationship is real: the two do rise together. It just does not tell you why."
+      - text: "Fire damage causes firefighters to appear"
+        explanation: "This also claims a cause from a correlation. Bigger fires bring both more damage and more firefighters."
+      - text: "The two rise together, but correlation alone does not say why; a third factor, fire size, likely drives both"
+        explanation: "Correct. Correlation does not imply causation, and fire size is a confounder behind both numbers."
+    correctIndex: 3
+  - id: correlation-mcq-2
+    type: mcq
+    conceptIds: [correlation]
+    prompt: "How is Pearson correlation related to cosine similarity from Module 1?"
+    options:
+      - text: "They are the same: correlation is the cosine similarity of the raw values"
+        explanation: "Not quite. Without subtracting the means, two all-positive lists like heights and weights always score high, whether or not they move together."
+      - text: "Correlation is the cosine similarity of the two variables after subtracting each one's mean"
+        explanation: "Correct. Centring both lists, then measuring how closely the deviation vectors point the same way, gives exactly Pearson's r."
+      - text: "Correlation is the Euclidean distance between the two variables"
+        explanation: "Distance grows as values differ; correlation measures moving together and lies between -1 and 1."
+      - text: "Correlation is the dot product of the two variables, without dividing by anything"
+        explanation: "A raw dot product depends on the scale and units. Correlation divides by both lengths (the standard deviations) to land between -1 and 1."
+    correctIndex: 1
+  - id: correlation-recall
+    type: recall_term
+    conceptIds: [correlation]
+    prompt: "What is the name for the number from -1 to 1 that measures how strongly two variables move together in a straight-line pattern?"
+    acceptedAnswers: ["pearson correlation", "correlation coefficient"]
+  - id: correlation-scenario
+    type: scenario
+    conceptIds: [correlation]
+    prompt: "Building a model to predict house prices, you find that two features, floor area in square metres and floor area in square feet, have a correlation of 1.0. What does this tell you?"
+    options:
+      - text: "They carry the same information, so one of them is redundant"
+        explanation: "Correct. A correlation of 1 means one is an exact straight-line function of the other; keeping both adds nothing."
+      - text: "Floor area causes house prices"
+        explanation: "This correlation is between the two features, not with price, and correlation never proves cause anyway."
+      - text: "Both features must be removed"
+        explanation: "Floor area is likely very useful. Only the duplicate needs removing."
+      - text: "The correlation is an error, since 1.0 is impossible"
+        explanation: "1.0 is possible whenever one variable is an exact straight-line function of the other, as with a unit conversion."
+    correctIndex: 0
+  - id: correlation-explain
+    type: explain
+    conceptIds: [correlation]
+    prompt: "Explain what correlation measures, how it is computed, and two ways it can mislead."
+    modelAnswer: "Correlation measures how strongly two variables move together in a straight-line pattern, from -1 (one falls as the other rises) through 0 (no straight-line relationship) to +1 (they rise together perfectly). It is the covariance, the average product of the two variables' deviations from their means, divided by both standard deviations; equivalently, the cosine similarity of the centred data. It can mislead because it does not imply causation, since a hidden third variable can drive both, and because it only detects straight lines: y = x² on symmetric data has correlation 0."
+    rubric:
+      - "Says it measures straight-line co-movement on a scale from -1 to 1, with the meaning of the sign"
+      - "Describes the computation: covariance divided by both standard deviations, or cosine similarity of mean-centred data"
+      - "States that correlation does not imply causation (for example, a confounder can drive both)"
+      - "Notes that zero correlation does not mean no relationship, since only linear patterns are detected (or that outliers can distort it)"
+
+  # ===========================================================================
+  # phi-coefficient (glossary)
+  # ===========================================================================
+  - id: phi-coefficient-mcq-1
+    type: mcq
+    conceptIds: [phi-coefficient]
+    quickCheck: true
+    prompt: "You want one number for how strongly 'clicked an ad (yes/no)' is associated with 'bought the product (yes/no)'. Which measure fits?"
+    options:
+      - text: "The mean of the two variables"
+        explanation: "A mean summarises one variable at a time. It says nothing about whether the two go together."
+      - text: "The variance of the clicks"
+        explanation: "Variance describes the spread of one variable, not an association between two."
+      - text: "The phi coefficient"
+        explanation: "Correct. Phi measures the association between two binary variables on a -1 to 1 scale; it is the correlation of 0/1 data."
+      - text: "The standard deviation of the purchases"
+        explanation: "Like variance, this describes only one variable on its own."
+    correctIndex: 2
+  - id: phi-coefficient-recall
+    type: recall_term
+    conceptIds: [phi-coefficient]
+    prompt: "What measure, computed from a 2 × 2 table of counts, gives the correlation between two binary (yes/no) variables?"
+    acceptedAnswers: ["phi", "phi coefficient"]
+
+  # ===========================================================================
+  # conditional-probability
+  # ===========================================================================
+  - id: conditional-probability-mcq-1
+    type: mcq
+    conceptIds: [conditional-probability]
+    quickCheck: true
+    prompt: "You roll a fair die and are told the result is even. What is the probability that it is a 6?"
+    options:
+      - text: "1/3"
+        explanation: "Correct. Knowing the result is even leaves three equally likely outcomes (2, 4, 6), and one of them is 6."
+      - text: "1/6"
+        explanation: "That is the probability before you learned anything. Being told 'even' rules out 1, 3 and 5."
+      - text: "1/2"
+        explanation: "1/2 is the probability of rolling an even number at all, not of a 6 once you know it is even."
+      - text: "1/12"
+        explanation: "That multiplies 1/6 by 1/2. Conditioning divides by the probability of what you learned instead."
+    correctIndex: 0
+  - id: conditional-probability-mcq-2
+    type: mcq
+    conceptIds: [conditional-probability]
+    prompt: "In a school, 30% of students play a sport, and 12% both play a sport and are in the band. What is P(band | plays a sport)?"
+    options:
+      - text: "12%"
+        explanation: "12% is P(band and sport), measured over all students. The question restricts attention to the sport players."
+      - text: "3.6%"
+        explanation: "That multiplies 12% by 30%. Conditional probability divides by P(sport) instead."
+      - text: "40%"
+        explanation: "Correct. P(band | sport) = P(band and sport) / P(sport) = 0.12 / 0.30 = 0.4."
+      - text: "It cannot be found without knowing the total number of students"
+        explanation: "Percentages are enough: the formula only needs the two probabilities, not the head count."
+    correctIndex: 2
+  - id: conditional-probability-recall
+    type: recall_term
+    conceptIds: [conditional-probability]
+    prompt: "What is the name for the probability of event A once event B is known to have happened, written P(A | B)?"
+    acceptedAnswers: []
+  - id: conditional-probability-scenario
+    type: scenario
+    conceptIds: [conditional-probability]
+    prompt: "A teammate reads that 70% of spam emails contain the word 'free' and concludes that an email containing 'free' is 70% likely to be spam. What has gone wrong?"
+    options:
+      - text: "Nothing: the two statements say the same thing"
+        explanation: "They do not. The first is about spam emails; the second is about emails containing 'free', a different group."
+      - text: "They swapped the condition: P(free | spam) is not P(spam | free)"
+        explanation: "Correct. If many normal emails also say 'free', the chance an email with 'free' is spam could be much lower than 70%."
+      - text: "The 70% should be squared, because two events are involved"
+        explanation: "Squaring has no basis here. The issue is which event is given, not how to combine them."
+      - text: "Spam and 'free' must be independent, so the answer is 50%"
+        explanation: "If they were independent, P(free | spam) would equal P(free), and there is no reason to expect 50% either way."
+    correctIndex: 1
+  - id: conditional-probability-explain
+    type: explain
+    conceptIds: [conditional-probability]
+    prompt: "Explain what conditional probability is, how to compute it, why P(A | B) usually differs from P(B | A), and what independence means."
+    modelAnswer: "Conditional probability P(A | B) is the probability of A once we know B happened. We compute it as P(A and B) divided by P(B): among the outcomes where B happens, the share that also has A. The order matters because the two divide by different things; for example, P(face card | king) is 1 but P(king | face card) is only 1/3. A and B are independent when knowing B does not change the probability of A, so P(A | B) = P(A)."
+    rubric:
+      - "Defines P(A | B) as the probability of A given that B is known to have happened"
+      - "Gives the formula P(A and B) / P(B), or the idea of restricting to cases where B happens"
+      - "Explains with an example or reason that P(A | B) and P(B | A) are generally different"
+      - "Defines independence as P(A | B) = P(A): learning B tells nothing about A"
+
+  # ===========================================================================
+  # bayes-rule
+  # ===========================================================================
+  - id: bayes-rule-mcq-1
+    type: mcq
+    conceptIds: [bayes-rule]
+    quickCheck: true
+    prompt: "A test for a rare condition is very accurate, yet most people who test positive turn out not to have the condition. How does Bayes' rule explain this?"
+    options:
+      - text: "The test must be faulty, because an accurate test cannot give mostly wrong positives"
+        explanation: "An accurate test can still give mostly false positives when the condition is rare enough. That is the point of the puzzle."
+      - text: "Bayes' rule only works for common conditions"
+        explanation: "Bayes' rule works for any probabilities. It is precisely what reveals the effect of rarity."
+      - text: "Positive results are random, so they carry no information"
+        explanation: "A positive result does raise the probability of having the condition, just not as far as intuition suggests."
+      - text: "Healthy people vastly outnumber sick ones, so even a small false-alarm rate among them outweighs the true positives"
+        explanation: "Correct. Bayes' rule weighs how well each explanation fits the evidence by how common it was to begin with."
+    correctIndex: 3
+  - id: bayes-rule-mcq-2
+    type: mcq
+    conceptIds: [bayes-rule]
+    prompt: "Made-up rates: 2% of people have a condition; a test is positive for 95% of those who have it and for 10% of those who don't. Of 1,000 people, about what share of those who test positive have the condition?"
+    options:
+      - text: "About 95%"
+        explanation: "95% is P(positive | condition), the test's hit rate. The question asks the reverse, P(condition | positive)."
+      - text: "About 16%"
+        explanation: "Correct. 20 have it and 19 test positive; 980 don't and 98 test positive. 19 of the 117 positives is about 16%."
+      - text: "About 2%"
+        explanation: "2% is the prior, before testing. A positive result raises it, here to about 16%."
+      - text: "About 90%"
+        explanation: "This seems to come from 100% minus the 10% false-alarm rate, which ignores how many healthy people there are."
+    correctIndex: 1
+  - id: bayes-rule-recall
+    type: recall_term
+    conceptIds: [bayes-rule]
+    prompt: "What is the name of the formula P(A | B) = P(B | A) P(A) / P(B), used to reverse a conditional probability?"
+    acceptedAnswers: ["bayes rule", "bayes theorem", "bayes' theorem"]
+  - id: bayes-rule-scenario
+    type: scenario
+    conceptIds: [bayes-rule]
+    prompt: "A fraud model flags 99% of fraudulent transactions and wrongly flags 1% of legitimate ones. Fraud is 1 in 10,000 transactions (made-up rates). A manager says a flagged transaction is 99% likely to be fraud. How should the real chance be worked out?"
+    options:
+      - text: "Accept 99%, since the model catches 99% of fraud"
+        explanation: "99% is P(flag | fraud). The manager needs P(fraud | flag), which depends on how rare fraud is."
+      - text: "Use 1%, the false-alarm rate"
+        explanation: "The false-alarm rate is P(flag | legitimate). On its own it does not give P(fraud | flag)."
+      - text: "Apply Bayes' rule with the base rate: it comes out near 1%, because false alarms on legitimate transactions vastly outnumber real fraud"
+        explanation: "Correct. Per million transactions: 99 frauds flagged versus about 9,999 false alarms, so only about 1% of flags are fraud."
+      - text: "Compute the correlation between flags and fraud"
+        explanation: "A correlation summarises association in one number but does not give the probability that a flagged transaction is fraud."
+    correctIndex: 2
+  - id: bayes-rule-explain
+    type: explain
+    conceptIds: [bayes-rule]
+    prompt: "Explain what Bayes' rule does, where it comes from, and why base rates matter, using the screening-test example or your own."
+    modelAnswer: "Bayes' rule reverses a conditional probability: P(A | B) = P(B | A) P(A) / P(B). It comes straight from the definition of conditional probability, since P(A and B) equals both P(A | B) P(B) and P(B | A) P(A). It updates a prior P(A) using the likelihood P(B | A), and divides by P(B), the total chance of the evidence across all explanations. Base rates matter because when A is rare, false positives from the much larger not-A group can outnumber true positives: with a 1% disease rate, 90% detection and 5% false positives, only about 15% of positives are actually sick."
+    rubric:
+      - "States that Bayes' rule turns P(B | A) into P(A | B), with the formula or in words"
+      - "Explains its origin: both orderings of the multiplication rule equal P(A and B)"
+      - "Identifies the prior P(A) and that the denominator counts every way the evidence can happen"
+      - "Explains the base-rate effect: for a rare condition, false positives can outnumber true positives, with an example"
+
+  # ===========================================================================
+  # prior-and-posterior
+  # ===========================================================================
+  - id: prior-and-posterior-mcq-1
+    type: mcq
+    conceptIds: [prior-and-posterior]
+    quickCheck: true
+    prompt: "You think there is a 20% chance your friend is home. Then you see their car in the driveway and revise this to 75%. Which is which?"
+    options:
+      - text: "20% is the posterior and 75% is the prior"
+        explanation: "Backwards. The prior is the belief before the evidence (the car), the posterior the belief after."
+      - text: "20% is the prior and 75% is the posterior"
+        explanation: "Correct. The prior is your belief before seeing the car; the posterior is the updated belief after seeing it."
+      - text: "Both are priors, because neither is certain"
+        explanation: "Prior and posterior are about timing relative to the evidence, not about certainty."
+      - text: "75% is the likelihood of the car being there"
+        explanation: "The likelihood would be P(car in driveway | friend home), a different quantity from your updated belief that they are home."
+    correctIndex: 1
+  - id: prior-and-posterior-mcq-2
+    type: mcq
+    conceptIds: [prior-and-posterior]
+    prompt: "A bag holds three coins: one with heads on both sides and two fair coins. You pick one at random, flip it, and get heads. What is the posterior probability that you picked the two-headed coin?"
+    options:
+      - text: "1/3, because one of the three coins is two-headed"
+        explanation: "1/3 is the prior. The heads result is evidence, and it favours the two-headed coin."
+      - text: "2/3"
+        explanation: "This overweights the evidence. Both fair coins can also produce heads, and together they are twice as common."
+      - text: "1, because the two-headed coin always lands heads"
+        explanation: "Fair coins also land heads half the time, so heads does not prove which coin you hold."
+      - text: "1/2"
+        explanation: "Correct. Likelihood × prior: two-headed 1 × 1/3 = 1/3; fair 0.5 × 2/3 = 1/3. The two are equal, so each posterior is 1/2."
+    correctIndex: 3
+  - id: prior-and-posterior-recall
+    type: recall_term
+    conceptIds: [prior-and-posterior]
+    prompt: "In Bayes' rule, what are the names for the probability of a hypothesis before seeing the evidence and the updated probability after seeing it?"
+    acceptedAnswers: ["prior and posterior", "prior, posterior", "prior then posterior"]
+  - id: prior-and-posterior-scenario
+    type: scenario
+    conceptIds: [prior-and-posterior]
+    prompt: "A disease affects 1 in 1,000 people overall, but 1 in 20 among patients with a particular cluster of symptoms. A patient with that cluster is about to take a test. Which number should serve as the prior?"
+    options:
+      - text: "1 in 20: the prior is the best belief just before the new evidence, given everything already known"
+        explanation: "Correct. The symptoms are already known, so the belief just before the test already reflects them."
+      - text: "1 in 1,000, because priors must always use the whole population"
+        explanation: "The prior is relative to the new evidence. Ignoring the symptoms already known would throw away information."
+      - text: "The test result, because it comes first"
+        explanation: "The test result is the new evidence. The prior is the belief before seeing it."
+      - text: "50%, to be fair to both possibilities"
+        explanation: "A flat 50% ignores the known base rates and would badly overstate the chance of disease."
+    correctIndex: 0
+  - id: prior-and-posterior-explain
+    type: explain
+    conceptIds: [prior-and-posterior]
+    prompt: "Explain what a prior and a posterior are, how they are connected, and how much the prior matters as evidence piles up."
+    modelAnswer: "The prior is the probability of a hypothesis before seeing a piece of evidence; the posterior is its probability after. Bayes' rule connects them: the posterior is proportional to the likelihood times the prior, rescaled so all hypotheses add to 1. With each new piece of evidence, the posterior becomes the next prior. With little evidence the prior has a big influence, but as evidence accumulates the data dominates and different reasonable priors end up agreeing."
+    rubric:
+      - "Defines the prior as the belief before the evidence and the posterior as the belief after"
+      - "Says Bayes' rule connects them: posterior proportional to likelihood times prior"
+      - "Explains that each posterior becomes the prior for the next piece of evidence"
+      - "Notes that the prior matters most with little data and is outweighed as data accumulates"
+
+  # ===========================================================================
+  # likelihood
+  # ===========================================================================
+  - id: likelihood-mcq-1
+    type: mcq
+    conceptIds: [likelihood]
+    quickCheck: true
+    prompt: "A detective asks of each suspect: 'If this person did it, how likely would these exact clues be?' What is she computing for each suspect?"
+    options:
+      - text: "The probability that the suspect is guilty"
+        explanation: "Not on its own: that is the posterior, which would also need how plausible each suspect was beforehand."
+      - text: "The prior probability of each suspect"
+        explanation: "The prior is how plausible a suspect was before the clues. Here she scores how well each suspect explains the clues."
+      - text: "The likelihood of each suspect, given the fixed clues"
+        explanation: "Correct. The clues stay fixed and each hypothesis is scored by how well it predicts them; that is the likelihood."
+      - text: "The variance of the clues"
+        explanation: "Variance measures spread in a set of numbers. Nothing here measures spread."
+    correctIndex: 2
+  - id: likelihood-mcq-2
+    type: mcq
+    conceptIds: [likelihood]
+    prompt: "After 7 heads in 10 flips, L(0.7) ≈ 0.0022 and L(0.5) ≈ 0.001. What can you correctly conclude?"
+    options:
+      - text: "A heads-probability of 0.7 explains these flips about twice as well as a fair coin"
+        explanation: "Correct. Likelihoods are for comparison: the ratio of about 2.3 is what is meaningful."
+      - text: "There is a 0.22% chance that the heads-probability is 0.7"
+        explanation: "A likelihood is not the probability of the hypothesis. That would need a prior and Bayes' rule."
+      - text: "The coin is definitely biased, because 0.0022 is larger than 0.001"
+        explanation: "A fair coin produces 7 heads in 10 flips fairly often. A modest likelihood ratio is weak evidence, not proof."
+      - text: "The numbers are wrong, because likelihoods over all θ must add up to 1"
+        explanation: "Likelihoods across hypotheses need not add up to 1; they are not a probability distribution over θ."
+    correctIndex: 0
+  - id: likelihood-recall
+    type: recall_term
+    conceptIds: [likelihood]
+    prompt: "What is the name for P(data | θ) viewed as a function of the parameter θ, with the observed data held fixed?"
+    acceptedAnswers: ["likelihood function"]
+  - id: likelihood-scenario
+    type: scenario
+    conceptIds: [likelihood]
+    prompt: "A defective batch came from one of three machines, each with a known defect rate. Each machine made the same number of batches, so none is favoured beforehand. Which quantity should you compare across the machines to find the most plausible source?"
+    options:
+      - text: "The prior probability of each machine"
+        explanation: "The priors are all equal here, so comparing them cannot tell the machines apart."
+      - text: "The variance of the three defect rates"
+        explanation: "That is one number about the machines as a group; it does not score each machine against the evidence."
+      - text: "The correlation between the machines' outputs"
+        explanation: "Correlation measures whether two variables move together, not which machine best explains this batch."
+      - text: "The likelihood: how probable the observed defects are under each machine's defect rate"
+        explanation: "Correct. With equal priors, the posterior ranking is the same as the likelihood ranking."
+    correctIndex: 3
+  - id: likelihood-explain
+    type: explain
+    conceptIds: [likelihood]
+    prompt: "Explain what likelihood is, how it differs from probability, and why the likelihood of independent data is usually handled with logarithms."
+    modelAnswer: "The likelihood is P(data | θ) read as a function of the hypothesis or parameter θ while the observed data stays fixed: a score of how well each θ explains what actually happened. The same expression is a probability when θ is fixed and the data varies; then the values add up to 1. As a likelihood they need not add up to 1, and only comparisons between hypotheses are meaningful, so a high likelihood is not the probability that the hypothesis is true. For independent data the likelihood is a product of many probabilities, which gets vanishingly small, so we take logs to turn it into a sum."
+    rubric:
+      - "Defines likelihood as P(data | θ) with the data fixed and θ varying"
+      - "Contrasts with probability: same expression, but only probability over data adds up to 1"
+      - "Says likelihood is not the probability that the hypothesis is true (needs a prior)"
+      - "Explains that independent data gives a product of probabilities, which gets tiny, so logs turn it into a sum"
+
+  # ===========================================================================
+  # bayesian-inference
+  # ===========================================================================
+  - id: bayesian-inference-mcq-1
+    type: mcq
+    conceptIds: [bayesian-inference]
+    quickCheck: true
+    prompt: "What does Bayesian inference produce after seeing data about an unknown quantity?"
+    options:
+      - text: "One single best value, with no measure of uncertainty"
+        explanation: "That describes maximum likelihood estimation. Bayesian inference keeps a full posterior distribution."
+      - text: "A posterior distribution: updated beliefs about every possible value, including how uncertain they still are"
+        explanation: "Correct. Bayesian inference turns a prior into a posterior, which shows both the best guesses and the remaining uncertainty."
+      - text: "The prior, unchanged, since beliefs should not be swayed by data"
+        explanation: "The whole point is to update the prior with evidence."
+      - text: "A proof of which hypothesis is true"
+        explanation: "Posteriors can become very confident but remain probabilities, open to change with new evidence."
+    correctIndex: 1
+  - id: bayesian-inference-mcq-2
+    type: mcq
+    conceptIds: [bayesian-inference, bayes-rule]
+    prompt: "A patient tests positive twice on independent tests. After the first, the probability of disease rose from 1% to 15.4%. How does Bayesian inference handle the second positive result?"
+    options:
+      - text: "It starts again from 1%, since each test should be judged separately"
+        explanation: "Starting from 1% ignores what the first test already showed. Bayesian updates build on the latest posterior."
+      - text: "It adds the two results: 15.4% + 15.4% = 30.8%"
+        explanation: "Probabilities from successive updates are not added. Each update is a fresh application of Bayes' rule."
+      - text: "It applies Bayes' rule again, using 15.4% as the new prior, which gives about 77%"
+        explanation: "Correct. Bayesian inference is Bayes' rule applied repeatedly: each posterior becomes the next prior."
+      - text: "It keeps 15.4%, because a repeated result adds no information"
+        explanation: "An independent second positive is new evidence and raises the probability substantially."
+    correctIndex: 2
+  - id: bayesian-inference-recall
+    type: recall_term
+    conceptIds: [bayesian-inference]
+    prompt: "What is the name for the approach to learning from data that starts with a prior over unknowns and repeatedly updates it into a posterior with Bayes' rule?"
+    acceptedAnswers: ["bayesian updating", "bayesian statistics"]
+  - id: bayesian-inference-scenario
+    type: scenario
+    conceptIds: [bayesian-inference]
+    prompt: "A hospital is estimating a new treatment's success rate from only 6 patients. Doctors have useful knowledge from similar treatments, and decision-makers need to know how uncertain the estimate is. Which approach fits best?"
+    options:
+      - text: "Bayesian inference: encode the doctors' knowledge as a prior and report the posterior distribution of the success rate"
+        explanation: "Correct. With so little data, a sensible prior adds real information, and the posterior shows the remaining uncertainty."
+      - text: "Maximum likelihood estimation, reporting the single best value as if it were certain"
+        explanation: "With 6 patients the single best value can be far off (5 of 6 gives 0.83), and it hides the uncertainty decision-makers asked for."
+      - text: "Compute the correlation between patients' ages and outcomes"
+        explanation: "That answers a different question and, with 6 patients, would be very unreliable."
+      - text: "Ignore the data and use the doctors' guess"
+        explanation: "The data, though small, is real evidence. Bayesian inference combines both instead of choosing one."
+    correctIndex: 0
+  - id: bayesian-inference-explain
+    type: explain
+    conceptIds: [bayesian-inference]
+    prompt: "Explain how Bayesian inference works, what it outputs, and why it is often hard to use for large models."
+    modelAnswer: "Bayesian inference treats unknown quantities as having probability distributions. It starts with a prior, then uses Bayes' rule, posterior proportional to likelihood times prior, to update it each time evidence arrives; each posterior becomes the next prior. It outputs a whole posterior distribution rather than one value, so it shows uncertainty, and predictions can average over all plausible values. With little data the prior matters a lot; with lots of data the posterior approaches the maximum likelihood answer. It is hard for big models because the normalizing term requires adding up over every possible parameter setting, so approximations such as Monte Carlo sampling are needed."
+    rubric:
+      - "Describes starting from a prior and updating with Bayes' rule (posterior proportional to likelihood times prior)"
+      - "Explains repeated updating: each posterior becomes the next prior"
+      - "Says the output is a full posterior distribution that expresses uncertainty, unlike a single point estimate"
+      - "Explains the computational cost (summing over all parameter values) and that approximations like sampling are used"
+
+  # ===========================================================================
+  # logarithm
+  # ===========================================================================
+  - id: logarithm-mcq-1
+    type: mcq
+    conceptIds: [logarithm]
+    quickCheck: true
+    prompt: "What is log₂(32)?"
+    options:
+      - text: "16"
+        explanation: "That is 32 divided by 2. A logarithm asks how many times you multiply 2 by itself to reach 32."
+      - text: "6"
+        explanation: "2⁶ is 64, not 32."
+      - text: "0.0625"
+        explanation: "That is 2/32. A logarithm is a power, not a ratio."
+      - text: "5"
+        explanation: "Correct. 2 × 2 × 2 × 2 × 2 = 32, so 2⁵ = 32 and log₂(32) = 5."
+    correctIndex: 3
+  - id: logarithm-mcq-2
+    type: mcq
+    conceptIds: [logarithm]
+    prompt: "Why do ML programs add up log-probabilities instead of multiplying the probabilities of thousands of data points?"
+    options:
+      - text: "The product of thousands of small probabilities rounds to 0 on a computer, while the sum of their logs stays an ordinary number, and the maximum is in the same place"
+        explanation: "Correct. Logs turn the product into a sum that does not underflow, and since log keeps order, maximizing either picks the same answer."
+      - text: "Logs make the probabilities larger than 1, which is more accurate"
+        explanation: "Logs of probabilities are zero or negative, never above 0. The point is avoiding underflow, not making numbers bigger."
+      - text: "Multiplying probabilities is mathematically wrong for independent data"
+        explanation: "Multiplying is exactly right for independent data. The problem is purely numerical: the product gets too tiny to store."
+      - text: "Logs remove the need to know the probabilities at all"
+        explanation: "You still need each probability; you just take its log before combining."
+    correctIndex: 0
+  - id: logarithm-recall
+    type: recall_term
+    conceptIds: [logarithm]
+    prompt: "What is the name for the power you must raise a base to in order to get a given number, such as 3 for 1000 in base 10?"
+    acceptedAnswers: ["log", "logarithm"]
+  - id: logarithm-scenario
+    type: scenario
+    conceptIds: [logarithm]
+    prompt: "You want to plot dataset sizes for several models, ranging from 100 examples to 10 billion. On an ordinary axis, every point but the largest is squashed against zero. What should you do?"
+    options:
+      - text: "Drop the largest dataset from the chart"
+        explanation: "That hides real data, and the next-largest point would squash the rest in the same way."
+      - text: "Use a log-scale axis, so each step up multiplies by 10 and every size gets readable space"
+        explanation: "Correct. On a log scale, 100, 1,000, ... 10 billion are evenly spaced, so a range of many powers of ten fits on one chart."
+      - text: "Subtract the mean size from every value"
+        explanation: "Centring shifts the points but leaves the huge range unchanged, so they stay squashed."
+      - text: "Plot the square of each size"
+        explanation: "Squaring stretches the range even further, making the squashing worse."
+    correctIndex: 1
+  - id: logarithm-explain
+    type: explain
+    conceptIds: [logarithm]
+    prompt: "Explain what a logarithm is, its key rules, and two reasons machine learning relies on logs."
+    modelAnswer: "The logarithm of x in base b is the power b must be raised to in order to give x, so log₁₀(1000) = 3. Its key rule is that it turns products into sums, log(ab) = log a + log b; the log of 1 is 0, logs of numbers between 0 and 1 are negative, and log 0 is undefined. It also keeps order, so a quantity and its log peak in the same place. ML relies on logs because products of many probabilities underflow to zero while sums of log-probabilities do not, and because losses such as cross-entropy are built from minus the log of probabilities. Log scales also let huge ranges fit on one chart."
+    rubric:
+      - "Defines the logarithm as the power a base must be raised to in order to give the number, with an example"
+      - "States that logs turn multiplication into addition"
+      - "Notes that logs keep order (same maximum) or that logs of probabilities are negative"
+      - "Gives an ML reason: avoiding underflow in products of probabilities, log-based losses like cross-entropy, or log-scale plots"
+
+  # ===========================================================================
+  # maximum-likelihood-estimation
+  # ===========================================================================
+  - id: maximum-likelihood-estimation-mcq-1
+    type: mcq
+    conceptIds: [maximum-likelihood-estimation]
+    quickCheck: true
+    prompt: "A coin lands heads 7 times in 10 flips. What heads-probability does maximum likelihood estimation pick, and why?"
+    options:
+      - text: "0.7, because that value makes the observed flips more probable than any other value does"
+        explanation: "Correct. MLE picks the parameter under which the data actually seen is most probable, here the fraction of heads."
+      - text: "0.5, because most coins are fair"
+        explanation: "Using a belief about coins in general would be a prior. MLE uses only the observed data."
+      - text: "1.0, because heads came up most often"
+        explanation: "A heads-probability of 1 would make the 3 tails impossible, so the observed data would have probability 0."
+      - text: "It cannot choose without knowing the true probability"
+        explanation: "MLE is designed for exactly this situation: estimating an unknown parameter from data."
+    correctIndex: 0
+  - id: maximum-likelihood-estimation-mcq-2
+    type: mcq
+    conceptIds: [maximum-likelihood-estimation, logarithm]
+    prompt: "MLE usually maximizes the log of the likelihood instead of the likelihood itself. Why does this give the same answer?"
+    options:
+      - text: "Because the log of a likelihood is always 1"
+        explanation: "Log-likelihoods are usually large negative numbers. Their exact values change; only the location of the peak stays put."
+      - text: "Because logs make every parameter value equally likely"
+        explanation: "Taking logs does not flatten the comparison; better parameters still score higher."
+      - text: "Because the log keeps order: whichever parameter gives the biggest likelihood also gives the biggest log-likelihood"
+        explanation: "Correct. The log is an increasing function, so the peak does not move, while products become easier-to-handle sums."
+      - text: "It doesn't: the log version gives a slightly different, more accurate answer"
+        explanation: "The answer is identical. The log changes only the arithmetic, turning a product into a sum, not where the maximum is."
+    correctIndex: 2
+  - id: maximum-likelihood-estimation-recall
+    type: recall_term
+    conceptIds: [maximum-likelihood-estimation]
+    prompt: "What is the name of the method that chooses a model's parameters to make the observed data as probable as possible, and is equivalent to minimizing the negative log-likelihood?"
+    acceptedAnswers: ["MLE", "maximum likelihood"]
+  - id: maximum-likelihood-estimation-scenario
+    type: scenario
+    conceptIds: [maximum-likelihood-estimation]
+    prompt: "A spam filter estimates, by maximum likelihood, how often each word appears in spam. The word 'zebra' has appeared in 0 of the 50 spam emails seen so far, so its estimate is exactly 0, and the filter now rules out spam for any email containing 'zebra'. What is the best fix?"
+    options:
+      - text: "Run the maximum likelihood calculation again for more iterations"
+        explanation: "The calculation is already correct for this data. Repeating it gives the same 0."
+      - text: "Switch from probabilities to log-probabilities"
+        explanation: "The log of 0 is minus infinity, so this makes the problem worse, not better."
+      - text: "Delete the word 'zebra' from every email"
+        explanation: "That hides the symptom for one word; any other unseen word has the same problem."
+      - text: "Add a prior, such as pretending each word has been seen a few times, so no estimate is exactly 0"
+        explanation: "Correct. MLE overfits small data; a prior (as in Bayesian or MAP estimation) keeps unseen events possible."
+    correctIndex: 3
+  - id: maximum-likelihood-estimation-explain
+    type: explain
+    conceptIds: [maximum-likelihood-estimation]
+    prompt: "Explain what maximum likelihood estimation does, why it works with logs, how it connects to training loss, and one weakness."
+    modelAnswer: "MLE picks the parameter values under which the observed data is most probable: it maximizes the likelihood. For independent data the likelihood is a product, so it maximizes the sum of log-probabilities instead; the log keeps order, so the peak is the same, and sums avoid underflow. Flipping the sign gives the negative log-likelihood, which training minimizes; for a classifier this is the cross-entropy loss, and with Gaussian errors it becomes mean squared error. A weakness is that with little data it overfits, such as estimating a heads-probability of 1 after three heads, and it gives a single value with no uncertainty, which a prior can fix."
+    rubric:
+      - "Says MLE chooses parameters that maximize the probability of the observed data (the likelihood)"
+      - "Explains using the log-likelihood: same maximum because log keeps order, and products become sums"
+      - "Connects to training: minimizing negative log-likelihood, which is cross-entropy for classifiers"
+      - "Names a weakness: overfitting small data (e.g. probability 1 after three heads) or no uncertainty, fixable with a prior"
+
+  # ===========================================================================
+  # information-entropy
+  # ===========================================================================
+  - id: information-entropy-mcq-1
+    type: mcq
+    conceptIds: [information-entropy]
+    quickCheck: true
+    prompt: "Which coin has the highest entropy?"
+    options:
+      - text: "A coin that always lands heads"
+        explanation: "The outcome is certain, so there is no uncertainty at all: entropy 0."
+      - text: "A fair coin, heads half the time"
+        explanation: "Correct. Both outcomes are equally likely, which is the most uncertain a coin can be: 1 bit."
+      - text: "A coin that lands heads 90% of the time"
+        explanation: "You can usually predict heads, so the uncertainty is lower: about 0.47 bits."
+      - text: "They all have the same entropy, since each has two sides"
+        explanation: "Entropy depends on the probabilities, not just the number of outcomes."
+    correctIndex: 1
+  - id: information-entropy-mcq-2
+    type: mcq
+    conceptIds: [information-entropy]
+    prompt: "A model outputs probabilities over 4 classes. Which output has the highest entropy, and what is it?"
+    options:
+      - text: "(1, 0, 0, 0), at 2 bits"
+        explanation: "One class is certain here, so the entropy is 0 bits, the lowest possible."
+      - text: "(0.7, 0.1, 0.1, 0.1), at 2 bits"
+        explanation: "This leans strongly toward one class, so it is less uncertain than an even split, and its entropy is below 2 bits."
+      - text: "(0.5, 0.5, 0, 0), at 2 bits"
+        explanation: "This is a fair choice between only two classes: 1 bit."
+      - text: "(0.25, 0.25, 0.25, 0.25), at 2 bits"
+        explanation: "Correct. All four equally likely is the maximum for 4 outcomes: log₂ 4 = 2 bits."
+    correctIndex: 3
+  - id: information-entropy-recall
+    type: recall_term
+    conceptIds: [information-entropy]
+    prompt: "What is the name for the average surprise of a probability distribution's outcomes, which is 1 bit for a fair coin and 0 for a certain outcome?"
+    acceptedAnswers: ["entropy", "shannon entropy"]
+  - id: information-entropy-scenario
+    type: scenario
+    conceptIds: [information-entropy]
+    prompt: "You can afford to have humans label only 1,000 more images, and you want to pick the images your classifier is most unsure about. You have its predicted class probabilities for each image but not the true labels. What should you rank the images by?"
+    options:
+      - text: "The KL divergence between the prediction and the true label"
+        explanation: "That needs the true labels, which are exactly what you don't have yet."
+      - text: "The mean of the predicted probabilities"
+        explanation: "For every image the probabilities add up to 1, so their mean is the same (1 divided by the number of classes) and ranks nothing."
+      - text: "The entropy of the predicted distribution, highest first"
+        explanation: "Correct. High entropy means the probabilities are spread out, so the model is unsure; those images are the most informative to label."
+      - text: "The image's file size"
+        explanation: "File size reflects image content and compression, not the model's uncertainty."
+    correctIndex: 2
+  - id: information-entropy-explain
+    type: explain
+    conceptIds: [information-entropy]
+    prompt: "Explain what information entropy measures, how it is computed, its range, and how it connects to machine learning."
+    modelAnswer: "Entropy measures how uncertain a probability distribution is: the average surprise of its outcomes. An outcome with probability p has surprise minus log₂ p bits, so rare outcomes are more surprising, and entropy is the probability-weighted average, H = minus the sum of p log₂ p. It is 0 when one outcome is certain and largest, log₂ n bits, when all n outcomes are equally likely; a fair coin has 1 bit. In ML, cross-entropy, the standard classification loss, builds on it; a model's output entropy shows how confident it is; and decision trees pick splits that reduce entropy."
+    rubric:
+      - "Says entropy measures the uncertainty, or average surprise, of a distribution"
+      - "Gives the computation: surprise is minus log of the probability, averaged with the probabilities as weights"
+      - "States the range: 0 for a certain outcome, maximum (log₂ n) for equally likely outcomes, with an example such as a fair coin's 1 bit"
+      - "Connects to ML: cross-entropy loss, model confidence, decision-tree splits or policy entropy"
+
+  # ===========================================================================
+  # kl-divergence
+  # ===========================================================================
+  - id: kl-divergence-mcq-1
+    type: mcq
+    conceptIds: [kl-divergence]
+    quickCheck: true
+    prompt: "Which statement about KL divergence is true?"
+    options:
+      - text: "It is a distance, so comparing P with Q gives the same value as comparing Q with P"
+        explanation: "KL divergence is not symmetric. For a fair coin P and a 90/10 coin Q, the two directions give about 0.74 and 0.53 bits."
+      - text: "It can be negative when the model is better than the truth"
+        explanation: "KL divergence is never negative. Its smallest value, 0, means the two distributions match."
+      - text: "It is 0 when the two distributions match, and grows the more they disagree"
+        explanation: "Correct. It measures the extra average surprise from using the wrong distribution, which is zero only when nothing is wrong."
+      - text: "It compares two single numbers, such as two means"
+        explanation: "It compares two whole probability distributions, outcome by outcome."
+    correctIndex: 2
+  - id: kl-divergence-mcq-2
+    type: mcq
+    conceptIds: [kl-divergence, information-entropy]
+    prompt: "How does KL divergence relate to information entropy?"
+    options:
+      - text: "It is the extra surprise beyond P's own entropy: cross-entropy H(P, Q) minus the entropy H(P)"
+        explanation: "Correct. Entropy is the unavoidable surprise of P; KL divergence is the additional surprise caused by expecting Q instead."
+      - text: "It is the entropy of Q minus the entropy of P"
+        explanation: "That can even be negative (fair coin P with 1 bit, 90/10 coin Q with 0.47 bits), while KL divergence never is. It compares outcome by outcome, not just total uncertainty."
+      - text: "It is just another name for the entropy of P"
+        explanation: "Entropy describes one distribution; KL divergence needs two and is 0 when they match, whatever P's entropy is."
+      - text: "They are unrelated: entropy is about uncertainty, KL about distance"
+        explanation: "KL divergence is built from the same log-surprise as entropy, and it is not a true distance anyway."
+    correctIndex: 0
+  - id: kl-divergence-recall
+    type: recall_term
+    conceptIds: [kl-divergence]
+    prompt: "What is the name of the non-symmetric measure of how much an approximating distribution Q differs from a reference distribution P, defined as the sum of P(x) log(P(x)/Q(x))?"
+    acceptedAnswers: ["KL", "Kullback-Leibler divergence", "relative entropy"]
+  - id: kl-divergence-scenario
+    type: scenario
+    conceptIds: [kl-divergence]
+    prompt: "A team is fine-tuning a language model with a reward signal and notices it starts producing strange text that games the reward. They want to keep its output probabilities close to those of the original model. What should they add to the training objective?"
+    options:
+      - text: "A bonus for higher entropy of the new model's outputs"
+        explanation: "Entropy describes only the new model's own uncertainty; it does not compare it with the original model at all."
+      - text: "A penalty on the KL divergence between the new model's output distribution and the original model's"
+        explanation: "Correct. KL divergence measures how far the new distribution has drifted from the original, so penalizing it keeps the model close. RLHF (Module 23) does this."
+      - text: "A penalty on the correlation between the two models' outputs"
+        explanation: "Penalizing correlation would push the models apart, the opposite of the goal."
+      - text: "A larger reward for every output"
+        explanation: "Raising rewards does nothing to stop drift and may make reward-gaming worse."
+    correctIndex: 1
+  - id: kl-divergence-explain
+    type: explain
+    conceptIds: [kl-divergence]
+    prompt: "Explain what KL divergence measures, how it relates to entropy and cross-entropy, why it is not a distance, and one place it is used in machine learning."
+    modelAnswer: "KL divergence measures how different an approximating distribution Q is from a reference distribution P: the average extra surprise from expecting Q when outcomes really follow P, the sum of P(x) log(P(x)/Q(x)). It equals the cross-entropy H(P, Q) minus the entropy H(P), so with P fixed, minimizing cross-entropy minimizes KL. It is never negative and is 0 only when P equals Q, but it is not symmetric, so it is not a true distance, and it becomes infinite if Q gives zero probability to something P allows. It is used in VAEs to pull encoded distributions toward a standard Gaussian and in RLHF to keep a fine-tuned model close to the original."
+    rubric:
+      - "Says it measures how one distribution differs from another, as the extra average surprise from using Q instead of P"
+      - "States the relation KL = cross-entropy minus entropy of P, or that minimizing cross-entropy minimizes KL when P is fixed"
+      - "Explains it is not a distance because it is asymmetric (and notes it is non-negative, 0 only when equal)"
+      - "Gives an ML use such as VAEs, RLHF penalties or distillation"
+
+  # ===========================================================================
+  # monte-carlo-estimation
+  # ===========================================================================
+  - id: monte-carlo-estimation-mcq-1
+    type: mcq
+    conceptIds: [monte-carlo-estimation]
+    quickCheck: true
+    prompt: "What is the core idea of Monte Carlo estimation?"
+    options:
+      - text: "Try random settings until you find the best one"
+        explanation: "That is random search, a way to find a good option. Monte Carlo estimates an average or probability."
+      - text: "Compute the exact answer by listing every possible outcome"
+        explanation: "That is exact calculation, which Monte Carlo is designed to avoid when there are too many outcomes."
+      - text: "Use a single very careful trial instead of many rough ones"
+        explanation: "One trial is one random result. Monte Carlo's strength comes from averaging many trials."
+      - text: "Run many random trials and average the results to approximate a quantity that is hard to compute exactly"
+        explanation: "Correct. The average of many random samples approaches the true expected value as the number of trials grows."
+    correctIndex: 3
+  - id: monte-carlo-estimation-mcq-2
+    type: mcq
+    conceptIds: [monte-carlo-estimation]
+    prompt: "A Monte Carlo estimate from 1,000 samples has a typical error of about 0.04. Roughly how many samples would bring the typical error down to about 0.01?"
+    options:
+      - text: "4,000"
+        explanation: "4 times the samples halves the error (√4 = 2), giving about 0.02, not 0.01."
+      - text: "16,000"
+        explanation: "Correct. The error shrinks like 1/√n, so 4 times smaller error needs 4² = 16 times more samples."
+      - text: "2,000"
+        explanation: "Doubling the samples cuts the error only by a factor of √2, to about 0.028."
+      - text: "1,000,000"
+        explanation: "That is 1,000 times more samples, which would cut the error about 32-fold, far more than needed."
+    correctIndex: 1
+  - id: monte-carlo-estimation-recall
+    type: recall_term
+    conceptIds: [monte-carlo-estimation]
+    prompt: "What is the name for approximating an expected value or probability by averaging the results of many random trials?"
+    acceptedAnswers: ["monte carlo", "monte carlo method", "monte carlo simulation"]
+  - id: monte-carlo-estimation-scenario
+    type: scenario
+    conceptIds: [monte-carlo-estimation]
+    prompt: "A project has 40 tasks, each with an uncertain duration described by a distribution, and some tasks wait on others. You need the probability that the whole project finishes within 6 months. The exact math is unmanageable. What should you do?"
+    options:
+      - text: "Simulate the project thousands of times with randomly drawn durations and count the fraction of runs that finish in time"
+        explanation: "Correct. That fraction is a Monte Carlo estimate of the probability, and it handles the dependencies naturally."
+      - text: "Add up each task's average duration and compare the total with 6 months"
+        explanation: "That gives one typical total, not a probability, and averages mislead when tasks wait on each other."
+      - text: "Use the single longest task's duration"
+        explanation: "One task ignores the other 39 and all the uncertainty."
+      - text: "Compute the correlation between task durations"
+        explanation: "Correlation describes how pairs of durations move together; it does not give the chance of finishing on time."
+    correctIndex: 0
+  - id: monte-carlo-estimation-explain
+    type: explain
+    conceptIds: [monte-carlo-estimation]
+    prompt: "Explain how Monte Carlo estimation works, why it works, how its accuracy improves with more samples, and one use in machine learning."
+    modelAnswer: "Monte Carlo estimation approximates an expected value, or a probability, by drawing many random samples from the distribution, computing the quantity for each, and averaging. It works because of the law of large numbers: the sample mean approaches the true expected value as the number of samples grows. The estimate is itself random, and its typical error shrinks like one over the square root of the number of samples, so 100 times more samples gives 10 times more accuracy; samples must also be unbiased. In ML, the loss on a random mini-batch is a Monte Carlo estimate of the average loss over the whole dataset, and RL estimates returns by averaging over episodes."
+    rubric:
+      - "Describes the method: draw random samples, compute the quantity for each, average"
+      - "Explains why it works: the law of large numbers (sample mean approaches the expected value)"
+      - "States that the error shrinks like 1/√n (100 times more samples for 10 times more accuracy), or that the estimate is random and approximate"
+      - "Gives an ML use: mini-batch loss estimates, RL returns, estimating KL divergence, or sampling Bayesian posteriors"

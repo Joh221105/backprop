@@ -113,3 +113,15 @@ One line per judgment call. Newest at the bottom of each phase.
 - Theme and font size apply via `data-theme` and the root font size; font size 80% to 160%.
 - The review queue skips items whose concept is no longer in the content (progress kept untouched), so content changes can't stall a session.
 - An automated test checks WCAG AA contrast for every text/background token pair in both themes (4.5:1), and status/focus graphics (3:1).
+
+## Phase 4: Content batch 1 (Part 1: Math toolkit)
+
+- Module 2 order: `chain-rule` moved right after `derivative`. Module 3 order: `logarithm` moved before `maximum-likelihood-estimation`.
+- Module 2: all 7 concepts core; hard: `chain-rule` (PRD), `derivative` (first calculus idea, needs a no-math layer), `gradient` (steepest ascent, directional derivative as a second layer).
+- Module 3: 16 of 19 core (glossary: `random-variable`, `outlier`, `phi-coefficient`); hard: the PRD's four plus `bayes-rule` and `likelihood` (classic confusions).
+- Part 1 runs well above the ~60% core target because every Part 1 idea is a foundation; later Parts should run lower to bring the course average down.
+- Module 2 uses one running example (a one-weight model with loss (2w - 8)^2) across derivative, chain rule, partial derivative and gradient; the foggy-hill anchor analogy is used throughout.
+- "slope" and "partial" are accepted recall answers, not aliases, so auto-linking doesn't hijack everyday uses of the words.
+- `information-entropy` is `source: added`: the only "Entropy" note in the learner's notes describes policy entropy (Module 23) and will be used there.
+- One notes correction in Module 3: MLE finds the parameter value that makes the observed data most probable (an estimate), not "the exact parameter".
+- Validator fix: duplicate-option detection now ignores only case, spacing and trailing sentence punctuation, so "-4" and "4" are different options (it previously stripped signs).

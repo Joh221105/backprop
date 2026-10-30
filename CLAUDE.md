@@ -18,7 +18,8 @@ Backprop is a local, offline study app for AI/ML/CV concepts. **docs/PRD.md is t
   - Daily auto-backup to `data/backups/`, keeping 7.
   - Flag button and flagged-content page.
   - Automated WCAG AA contrast test. `npm run e2e` now also covers Phase 3 features.
-- **Next: Phase 4, content batches.** One Part per batch, in curriculum order (Part 6 any time before Part 7). Part 1 still needs Modules 2 and 3. After each batch: validator green, an independent fact-check pass, a short batch report, then the learner spot-checks about 10% before the next batch.
+- **Phase 4 batch 1 (Part 1: Math toolkit): done, awaiting the learner's spot-check.** Modules 1-3 written (40 concepts).
+- **Next: Phase 4 batch 2 (Part 2: ML foundations), after the spot-check.** One Part per batch, in curriculum order (Part 6 any time before Part 7). After each batch: validator green, an independent fact-check pass, a short batch report, then the learner spot-checks about 10% before the next batch.
 - The full curriculum map (659 planned ids) and all 20 term-collision groups are in `content/`.
 - `source-notes/` holds the learner's original notes, unedited: `tech_and_ml_notes.md`, `computer_vision_glossary.md`, `extra_terms.tsv`. Never modify them. Copy entries verbatim into `notesOriginal` (TSV entries as `Term: note`), and apply the PRD's Accuracy corrections through `notesCorrection`.
 
@@ -43,6 +44,7 @@ Backprop is a local, offline study app for AI/ML/CV concepts. **docs/PRD.md is t
 | `npm run validate:broken` | Run the validator on the deliberately broken fixture (should FAIL) |
 | `npm run validate -- --dir <path>` | Validate any content folder. `--quiet` hides warnings |
 | `npm run schema` | Regenerate `content/schema/*.json` for editor autocomplete after changing `src/schema/content.ts` |
+| `npm run report` | Content batch report: counts per module, notes corrections, collision coverage, forward mentions |
 | `npm run seed` | Validate content and create an empty `data/progress.db` (never overwrites) |
 | `npm run check` | typecheck + test + validate. Run this before finishing any task |
 

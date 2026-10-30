@@ -1,0 +1,1150 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 2: Calculus for learning (Part 1: Math toolkit).
+# The learner has just finished vectors and matrices and has never met calculus.
+# Everything is motivated by learning: a model has adjustable numbers (weights),
+# a loss scores how wrong it is, and calculus says which way to nudge each weight.
+# Anchor analogy: the hiker on a foggy hill (content/analogies.json).
+# Running example: a tiny model predicts w * x; one training example has x = 2 and
+# the right answer 8, so its squared error is L(w) = (2w - 8)^2 (made-up numbers).
+# Lessons: (1) one input: functions, slopes and chains; (2) many inputs and the
+# lowest point.
+
+moduleId: math-calculus
+
+lessons:
+  - id: math-calculus-1
+    moduleId: math-calculus
+    title: "Slopes: how outputs respond to inputs"
+    order: 1
+    conceptIds: [function, derivative, chain-rule]
+  - id: math-calculus-2
+    moduleId: math-calculus
+    title: "Many inputs and the lowest point"
+    order: 2
+    conceptIds: [partial-derivative, gradient, local-vs-global-minimum, convex-function]
+
+concepts:
+  # ===========================================================================
+  # Lesson 1: Slopes: how outputs respond to inputs
+  # ===========================================================================
+  - id: function
+    term: "Function"
+    aliases: ["mathematical function"]
+    lessonId: math-calculus-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [vector, linear-transformation]
+    related: [model, parameters, loss-function, activation-function]
+    compareWith: [linear-transformation]
+    bridges:
+      - conceptId: linear-transformation
+        relation: extends
+        sentence: "You have already met one kind of function: a linear transformation takes a vector in and gives exactly one vector out. A function is the general idea, with no requirement to keep lines straight."
+      - conceptId: vector
+        relation: extends
+        sentence: "A function's input and output can be single numbers or whole vectors, such as a flat's (size, rooms) going in and one predicted rent coming out."
+    definition: "A rule that takes an input and gives back exactly one output, such as f(x) = x², which turns 3 into 9. Machine learning models are functions, and so are the scores that say how wrong they are."
+    analogy: "A vending machine: press a button (the input) and exactly one item drops out (the output). Press the same button again and you get the same item. Two buttons may sell the same snack, but one button never gives you two different snacks."
+    analogyLimit: "Real machines jam or run out; a mathematical function never fails and always gives the same output for the same input. And a function can take a whole vector of inputs at once, like pressing many buttons together and getting one answer."
+    simpleExplanation: null
+    deepExplanation: |
+      A **function** is written like $f(x) = x^2$. Here $f$ is the function's name, $x$ is the input,
+      and $x^2$ is the rule. $f(3)$ means "the output when the input is 3", which is 9.
+
+      The one firm rule: **each input gives exactly one output**. Two inputs may share an output
+      ($f(3) = f(-3) = 9$), but one input may never give two.
+
+      You can draw a one-input function as a **graph**: plot the point $(x, f(x))$ for every input
+      $x$ and you get a curve. For $x^2$ it is a U-shaped valley.
+
+      Inputs and outputs can be vectors. $f(x, y) = x^2 + y^2$ takes two numbers and returns one. A
+      linear transformation from Module 1 takes a vector and returns a vector.
+
+      Functions can be **chained**: feed one function's output into another, written $g(f(x))$.
+      This matters later in this lesson.
+
+      **Why ML cares.** A **model** is a function from an input (say, a flat's size) to a prediction
+      (its rent). It contains adjustable numbers called **weights**, like the weight matrix from Module 1.
+      A **loss function** (Module 5) is a second function that scores how wrong the predictions are.
+      With the training data held fixed, the loss depends only on the weights, so it is a function of
+      the weights. Training means searching for weights that make that output small. Calculus is the
+      math of how a function's output changes when its input changes, which is exactly what that
+      search needs.
+    example: |
+      A tiny model predicts $\text{prediction} = w \times x$, with one weight $w$. One training example
+      has input $x = 2$ and right answer 8 (made-up numbers). Squaring the miss gives an error score:
+
+      $$L(w) = (2w - 8)^2$$
+
+      This is a function of the weight alone:
+
+      - $L(3) = (6 - 8)^2 = 4$
+      - $L(4) = (8 - 8)^2 = 0$, a perfect fit
+      - $L(5) = (10 - 8)^2 = 4$
+
+      Two weights (3 and 5) share the output 4, which is allowed. This $L(w)$ is the running example
+      for the rest of the module.
+    confusions: "A math function is not the same as a programming function: code can return different results on different calls (a random number, the current time), while a math function always maps the same input to the same output. Also, 'one output per input' does not forbid two inputs sharing an output: x² sends 3 and -3 both to 9."
+    visual:
+      kind: diagram
+      spec: "Left: a box labelled f with an arrow in labelled 'x = 3' and an arrow out labelled 'f(x) = 9'. Right: the graph of y = x² from x = -4 to 4, with the points (3, 9) and (-3, 9) marked to show two inputs sharing one output."
+
+  - id: derivative
+    term: "Derivative"
+    aliases: ["rate of change", "first derivative"]
+    lessonId: math-calculus-1
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [function]
+    related: [gradient-descent, loss-function, learning-rate, image-gradient, sobel-scharr]
+    compareWith: [gradient, partial-derivative]
+    bridges:
+      - conceptId: function
+        relation: extends
+        sentence: "A derivative is a fact about a function: at each input, it says how fast the output changes as that input changes."
+    definition: "How fast a function's output changes as its input changes, at one particular input: the slope of its graph there. The derivative of x² at x = 3 is 6."
+    analogy: "A hiker stands on a hillside in thick fog. They cannot see the valley, but they can feel the ground under their boots: whether it tilts up or down ahead of them, and how steeply. That reading of the tilt at the exact spot where they stand is the derivative."
+    analogyLimit: "A real hillside can be explored in any direction; a derivative is for a function with one input, like a hiker allowed only to walk forward or back along one path. And the reading holds only where they stand: a few steps on, the tilt may be different."
+    simpleExplanation: |
+      The derivative answers one question: if I nudge the input a tiny bit, how much does the output
+      move, and which way? A positive derivative means the output rises when the input rises; a
+      negative one means it falls; zero means the graph is flat at that spot. The size says how steep
+      it is: a derivative of 6 means the output moves about 6 times as much as the nudge. For learning,
+      this tells a model which way to adjust a weight to make its error smaller.
+    deepExplanation: |
+      **Slope from two points.** For a straight line, the slope is rise over run: how much the output
+      goes up divided by how much the input went across. A curve has no single slope, so measure it
+      between the input $x$ and a nearby input $x + h$, where $h$ is a small step:
+
+      $$\frac{f(x + h) - f(x)}{h}$$
+
+      **Shrink the step.** As $h$ gets closer and closer to 0, this ratio settles on one number: the
+      **derivative** at $x$, written $f'(x)$ ("f prime of x") or $\frac{df}{dx}$:
+
+      $$f'(x) = \lim_{h \to 0} \frac{f(x + h) - f(x)}{h}$$
+
+      $\lim_{h \to 0}$ means "the value the ratio approaches as $h$ shrinks toward 0". Geometrically it
+      is the slope of the **tangent line**, the straight line that just touches the curve at that point.
+
+      For $f(x) = x^2$ at $x = 3$: with $h = 1$ the ratio is $(16 - 9)/1 = 7$; with $h = 0.1$ it is
+      $(9.61 - 9)/0.1 = 6.1$; with $h = 0.01$ it is $6.01$. It closes in on 6. In general
+      $(x + h)^2 - x^2 = 2xh + h^2$, so the ratio is $2x + h$, which approaches $2x$.
+
+      **Rules instead of limits.** You rarely compute limits by hand. A few rules cover most cases:
+
+      - the **power rule**: the derivative of $x^n$ is $n x^{n-1}$ (so $x^2$ gives $2x$, and $x^3$ gives $3x^2$);
+      - a constant on its own has derivative 0, and constant multipliers carry through ($5x^2$ gives $10x$);
+      - the derivative of a sum is the sum of the derivatives.
+
+      **Using it.** For a small step $h$, $f(x + h) \approx f(x) + f'(x)\,h$: the derivative predicts
+      how the output will change. So to make a function smaller, step the input the opposite way to
+      the sign of the derivative. That is the seed of gradient descent (Module 5).
+
+      **Edge case.** A function has no derivative at a sharp corner. $|x|$ (the absolute value) has
+      slope -1 on the left of 0 and +1 on the right, so at 0 there is no single slope. ReLU, a common
+      neural network function (Module 8), has such a corner; software just uses a fixed value there.
+    example: |
+      Running example: $L(w) = (2w - 8)^2$. Multiplying out gives $L(w) = 4w^2 - 32w + 64$, and the
+      rules give
+
+      $$L'(w) = 8w - 32$$
+
+      - At $w = 3$: $L'(3) = -8$. Negative, so increasing $w$ lowers the error.
+      - At $w = 5$: $L'(5) = 8$. Positive, so decreasing $w$ lowers the error.
+      - At $w = 4$: $L'(4) = 0$. Flat: the bottom, where the error is 0.
+
+      Check the prediction at $w = 3$ with a nudge of $h = 0.1$: the derivative predicts
+      $L(3.1) \approx 4 + (-8)(0.1) = 3.2$. The true value is $(6.2 - 8)^2 = 3.24$. Close, and closer
+      still for smaller nudges.
+    confusions: "The derivative is the slope, not the value: at x = 3, x² has value 9 but slope 6. A derivative of 0 means flat, not zero output (x² + 5 has slope 0 at x = 0 but value 5). 'The derivative of x²' can mean the whole new function 2x or its value at one point, such as 6 at x = 3; context tells you which. Unrelated to 'derivatives' in finance."
+    visual:
+      kind: interactive
+      spec: "The curve y = x² with a draggable point. A tangent line touches the curve at the point and the live slope (2x) is shown. A second, draggable point at x + h draws the secant line; as h shrinks, the secant swings onto the tangent and its slope approaches the derivative."
+
+  - id: chain-rule
+    term: "Chain rule"
+    aliases: []
+    lessonId: math-calculus-1
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [function, derivative]
+    related: [backpropagation, forward-pass, vanishing-gradient, exploding-gradient, partial-derivative]
+    compareWith: [backpropagation]
+    bridges:
+      - conceptId: derivative
+        relation: extends
+        sentence: "The chain rule extends the derivative to functions built from steps: the derivative of the whole chain is the derivatives of the steps multiplied together."
+      - conceptId: function
+        relation: extends
+        sentence: "It applies whenever functions are chained, one function's output becoming the next one's input, as in g(f(x))."
+      - conceptId: linear-transformation
+        relation: extends
+        sentence: "In Module 1, applying one linear transformation after another multiplied their matrices. The chain rule is the same pattern for slopes: chaining functions multiplies their derivatives."
+    definition: "The rule for the derivative of a chain of functions, where one function's output feeds the next: multiply the derivatives of the links. If y depends on u and u depends on x, then dy/dx = dy/du × du/dx."
+    analogy: "Three gears in a row. If gear B turns 3 times for each turn of gear A, and gear C turns 2 times for each turn of gear B, then C turns 3 × 2 = 6 times for each turn of A. Rates along a chain multiply."
+    analogyLimit: "A gear ratio is the same at every moment. In a curved function, each link's rate depends on where you are, so each derivative must be measured at the current value flowing through that link. And gears form a single line, while networks branch; when one input reaches the output along several paths, the paths' contributions are added."
+    simpleExplanation: |
+      Many functions are built as a chain: one function's output becomes the next one's input. The
+      chain rule says how strongly the final output responds to a nudge at the very start: take how
+      strongly each link responds to a nudge from the link before it, and multiply those together. If
+      the first link triples every small nudge and the second link doubles it, a nudge at the start
+      comes out six times bigger at the end. A neural network is a long chain of steps ending in its
+      error score, and this is how it works out how each weight affects that error.
+    deepExplanation: |
+      **The rule.** Suppose $y = f(g(x))$: first $g$ turns $x$ into an in-between value $u = g(x)$,
+      then $f$ turns $u$ into $y$. The chain rule says
+
+      $$\frac{dy}{dx} = \frac{dy}{du} \cdot \frac{du}{dx} = f'(g(x)) \cdot g'(x)$$
+
+      $\frac{du}{dx}$ is how fast the inner function's output $u$ changes with $x$. $\frac{dy}{du}$ is
+      how fast the outer function's output $y$ changes with $u$. Crucially, the outer derivative is
+      measured at the in-between value $u = g(x)$, not at $x$.
+
+      **Why it works.** Nudge $x$ by a small $h$. Then $u$ moves by about $g'(x)\,h$. That change in
+      $u$ is itself a nudge to $f$, so $y$ moves by about $f'(u)$ times it: $f'(u)\,g'(x)\,h$. Divide
+      by $h$ and you have the rule. (In the $\frac{dy}{du} \cdot \frac{du}{dx}$ notation the $du$'s seem
+      to cancel like fractions. That is a handy memory aid, not a proof.)
+
+      **Running example.** $L(w) = (2w - 8)^2$ is a chain: inner $u = 2w - 8$, outer $L = u^2$. So
+      $\frac{du}{dw} = 2$ and $\frac{dL}{du} = 2u$. At $w = 3$: $u = -2$, so
+      $\frac{dL}{dw} = 2(-2) \cdot 2 = -8$, the same answer as multiplying the square out by hand.
+
+      **Longer chains** multiply every link: if $x \to u \to v \to y$, then
+      $\frac{dy}{dx} = \frac{dy}{dv} \cdot \frac{dv}{du} \cdot \frac{du}{dx}$. In practice you first run
+      the chain forward to get each in-between value, then multiply the link derivatives working back
+      from the output. That backward sweep is the idea behind **backpropagation** (Module 8).
+
+      **Branches.** When $x$ affects $y$ through several paths, you compute each path's product and
+      add them. With many inputs this uses partial derivatives, coming in the next lesson.
+
+      **Edge cases.** A product of many numbers below 1 shrinks toward 0, and a product of many numbers
+      above 1 blows up. In deep networks these are the vanishing and exploding gradient problems
+      (Module 8). In many dimensions each link's "derivative" becomes a matrix, and the chain rule
+      becomes literally matrix multiplication, as with chained linear transformations.
+    example: |
+      Treat the running example as three links: weight $w$ → prediction $p = 2w$ → miss
+      $e = p - 8$ → error $L = e^2$.
+
+      At $w = 3$, run forward: $p = 6$, $e = -2$, $L = 4$. Then multiply the link derivatives:
+
+      - $\frac{dp}{dw} = 2$
+      - $\frac{de}{dp} = 1$
+      - $\frac{dL}{de} = 2e = -4$
+
+      $\frac{dL}{dw} = (-4) \times 1 \times 2 = -8$. Raising $w$ a little lowers the error.
+
+      A second check: $y = (3x + 1)^2$ at $x = 1$. Inner $u = 3x + 1 = 4$ with $\frac{du}{dx} = 3$;
+      outer $\frac{dy}{du} = 2u = 8$; so $\frac{dy}{dx} = 24$. Numerically: $y(1) = 16$ and
+      $y(1.01) = 4.03^2 = 16.2409$, a change of $0.2409$ for a nudge of $0.01$, about 24.
+    confusions: "Along a chain, derivatives multiply; they are added only when one input reaches the output through separate paths. A common slip is measuring the outer derivative at the original input: for (2w - 8)² at w = 3, use 2u with u = -2, not w = 3. The chain rule is the math; backpropagation is the algorithm that applies it efficiently to a whole network."
+    visual:
+      kind: diagram
+      spec: "A row of boxes: w → [×2] → p → [−8] → e → [square] → L, with the forward values at w = 3 (6, −2, 4) written above the arrows and the link derivatives (2, 1, −4) written below. A backward arrow underneath multiplies them: (−4) × 1 × 2 = −8."
+
+  # ===========================================================================
+  # Lesson 2: Many inputs and the lowest point
+  # ===========================================================================
+  - id: partial-derivative
+    term: "Partial derivative"
+    aliases: ["partial derivatives"]
+    lessonId: math-calculus-2
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [function, derivative]
+    related: [chain-rule, parameters, gradient-descent]
+    compareWith: [derivative, gradient]
+    bridges:
+      - conceptId: derivative
+        relation: extends
+        sentence: "A partial derivative is an ordinary derivative taken for a function with several inputs: change one input, freeze all the others."
+      - conceptId: vector
+        relation: extends
+        sentence: "A function whose input is a vector, such as a model's whole list of weights, has one partial derivative per entry of that vector."
+    definition: "For a function with several inputs, the derivative with respect to one input while all the others are held fixed. It says how the output responds to nudging just that input."
+    analogy: "The hiker on the foggy hill tests the ground in two fixed directions. Stepping only east, the ground drops a little; stepping only north, it rises steeply. Each one-direction reading, taken while not moving in the other direction, is a partial derivative."
+    analogyLimit: "A hillside has two directions to test; a model's loss can have millions of weights, each with its own partial derivative. And each reading only describes one direction: to know the best way to move, the readings must be combined, which is the next concept."
+    simpleExplanation: null
+    deepExplanation: |
+      A function like $f(x, y)$ has two inputs, so "how fast does it change?" has more than one
+      answer: it depends which input you change. A **partial derivative** picks one input and freezes
+      the rest.
+
+      It is written with a curly d: $\frac{\partial f}{\partial x}$, read "the partial derivative of
+      $f$ with respect to $x$". The symbol $\partial$ just signals that other inputs exist and are
+      being held still.
+
+      **How to compute one:**
+
+      1. Pick the input you care about, say $x$.
+      2. Treat every other input as a fixed number, a constant.
+      3. Take an ordinary derivative with the usual rules.
+
+      For $f(x, y) = x^2 y + 3y$:
+
+      - $\frac{\partial f}{\partial x} = 2xy$. Here $y$ is a constant multiplier, and $3y$ is a constant with derivative 0.
+      - $\frac{\partial f}{\partial y} = x^2 + 3$. Here $x^2$ is the constant multiplier.
+
+      At the point $(2, 1)$ these are $4$ and $7$: nudging $x$ moves $f$ about 4 times the nudge,
+      nudging $y$ about 7 times.
+
+      Notice that $2xy$ still contains $y$. The answer for one input depends on where the frozen
+      inputs are frozen.
+
+      **Why ML cares.** A model's loss depends on all of its weights at once. The partial derivative
+      with respect to one weight says how the loss would change if only that weight were nudged. A
+      model needs one of these numbers for every weight, and the next concept bundles them into a
+      single vector.
+    example: |
+      Give the running example a second weight, a bias $b$: the model predicts $2w + b$ for the input
+      $x = 2$, and the right answer is 8, so
+
+      $$L(w, b) = (2w + b - 8)^2$$
+
+      Using the chain rule with inner part $u = 2w + b - 8$:
+
+      - $\frac{\partial L}{\partial w} = 2u \cdot 2 = 4(2w + b - 8)$ (with $b$ frozen, $u$ grows by 2 per unit of $w$)
+      - $\frac{\partial L}{\partial b} = 2u \cdot 1 = 2(2w + b - 8)$ (with $w$ frozen, $u$ grows by 1 per unit of $b$)
+
+      At $w = 3,\ b = 1$: $u = -1$ and $L = 1$, so $\frac{\partial L}{\partial w} = -4$ and
+      $\frac{\partial L}{\partial b} = -2$. Raising either weight alone would lower the loss, and
+      raising $w$ helps about twice as fast.
+    confusions: "'Partial' does not mean approximate or half-finished: it is an exact derivative with respect to one input. Its value depends on where the other inputs are held (2xy changes with y). One partial derivative is a single number about a single input; the gradient, next, is the vector of all of them."
+    visual:
+      kind: diagram
+      spec: "A 3D surface z = f(x, y) shaped like a hill. A vertical slice parallel to the x-axis cuts a curve through the point (2, 1) with its tangent line labelled ∂f/∂x; a second slice parallel to the y-axis cuts another curve with its tangent labelled ∂f/∂y."
+
+  - id: gradient
+    term: "Gradient"
+    aliases: ["gradient vector"]
+    lessonId: math-calculus-2
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [vector, vector-norm, dot-product, partial-derivative]
+    related: [gradient-descent, learning-rate, loss-function, backpropagation, image-gradient]
+    compareWith: [derivative, partial-derivative, image-gradient]
+    bridges:
+      - conceptId: partial-derivative
+        relation: extends
+        sentence: "The gradient collects every partial derivative of a function into one list: one entry per input."
+      - conceptId: vector
+        relation: extends
+        sentence: "That list is a vector, so it can be drawn as an arrow: its direction is the steepest way uphill and its length (norm) is how steep."
+      - conceptId: dot-product
+        relation: extends
+        sentence: "The slope in any direction is the dot product of the gradient with a unit vector pointing that way, which is why the gradient's own direction is the steepest."
+    definition: "The vector of all of a function's partial derivatives, one entry per input. It points in the direction in which the function increases fastest, and its length says how steep that increase is."
+    analogy: "On the foggy hill, the gradient is an arrow painted on the ground at the hiker's feet, pointing straight up the steepest slope; the steeper the ground, the longer the arrow. A hiker who wants to get down walks the opposite way."
+    analogyLimit: "A hill has two inputs (east and north), so the arrow lies flat on the ground. A model's loss can depend on millions of weights, so its gradient is an arrow with millions of entries that no one can picture. And the arrow describes only the ground right underfoot: walk too far along it and the slope may have changed."
+    disambiguation: "This is the calculus gradient used to train models: the vector of partial derivatives of a function such as the loss, with one entry per weight. The image gradient (Module 14) applies the same idea to an image's brightness as a function of pixel position, giving at each pixel an arrow toward where the image gets brighter fastest; it is used to find edges. Same math, different inputs: pixel positions there, model weights here."
+    simpleExplanation: |
+      The gradient gathers all of a function's partial derivatives into one vector, one entry per
+      input. Read as an arrow, it points in the direction where the output rises fastest, and the
+      longer the arrow, the steeper the rise. To make an error score smaller, a model moves its
+      weights a small step in the opposite direction, straight downhill. When every entry is zero,
+      the ground is flat in every direction: the model may have reached a bottom.
+    deepExplanation: |
+      **Definition.** For a function $f$ of $n$ inputs $x_1, \dots, x_n$, the gradient is
+
+      $$\nabla f = \left( \frac{\partial f}{\partial x_1}, \frac{\partial f}{\partial x_2}, \dots, \frac{\partial f}{\partial x_n} \right)$$
+
+      The symbol $\nabla$ is called "nabla" (or "del"); $\nabla f$ is read "the gradient of f". It has
+      exactly as many entries as $f$ has inputs, and it changes from point to point.
+
+      **Why it points uphill.** Pick any direction as a unit vector $\mathbf{u}$ (length 1). The slope
+      of $f$ if you step that way, called the **directional derivative**, is a dot product:
+
+      $$\text{slope in direction } \mathbf{u} = \nabla f \cdot \mathbf{u}$$
+
+      From Module 1, a dot product with a unit vector is largest when the two point the same way. So:
+
+      - stepping **along** $\nabla f$ gives the steepest climb, with slope $\lVert \nabla f \rVert$ (the gradient's length);
+      - stepping **against** it gives the steepest descent, with slope $-\lVert \nabla f \rVert$;
+      - stepping **at right angles** to it gives slope 0: you walk along a level path, a contour line.
+
+      **Zero gradient.** If every entry is 0, no direction goes up or down to first order. That happens
+      at minimums, but also at maximums and at **saddle points**, which go up in some directions and
+      down in others, like the middle of a horse's saddle.
+
+      **Why ML cares.** Put all of a model's weights in one vector $\mathbf{w}$ and let $L(\mathbf{w})$
+      be its loss. $\nabla L$ says, for every weight at once, how the loss responds. **Gradient descent**
+      (Module 5) repeats one step: $\mathbf{w} \leftarrow \mathbf{w} - \eta \nabla L(\mathbf{w})$, where
+      $\leftarrow$ means "replace with" and $\eta$ (eta) is a small positive step size called the
+      learning rate. Computing $\nabla L$ for millions of weights is the job of backpropagation, which
+      is the chain rule applied efficiently.
+
+      The gradient is local. It is the best direction for a small step from here, not a pointer to the
+      lowest point of the whole landscape.
+    example: |
+      **A bowl.** $f(x, y) = x^2 + y^2$ has $\nabla f = (2x, 2y)$. At $(3, 4)$ the gradient is $(6, 8)$,
+      with length $\sqrt{36 + 64} = 10$: the steepest slope there. It points away from the bottom at
+      $(0, 0)$, which is uphill. Step a little against it: $(3, 4) - 0.1 \times (6, 8) = (2.4, 3.2)$, and
+      $f$ drops from $25$ to $5.76 + 10.24 = 16$. The direction $(-0.8, 0.6)$ is at right angles to
+      the gradient: $6(-0.8) + 8(0.6) = 0$, so stepping that way starts out level, around the bowl.
+
+      **The running example.** For $L(w, b) = (2w + b - 8)^2$ at $w = 3,\ b = 1$, the partial
+      derivatives were $-4$ and $-2$, so $\nabla L = (-4, -2)$. Step against it with step size 0.1:
+      $w = 3 + 0.4 = 3.4$ and $b = 1 + 0.2 = 1.2$. Now $2(3.4) + 1.2 - 8 = 0$, so the loss falls from
+      1 to 0. Landing exactly on 0 is luck of these numbers; usually a step just makes the loss smaller.
+    confusions: "The gradient points uphill, toward increase; training moves against it. A derivative is one number for a one-input function, while a gradient is a vector for a many-input function (with one input, the gradient is just the derivative). The gradient lives in the space of inputs (the weights), and it is not the loss value. Not the image gradient of Module 14, which is about brightness across pixels."
+    visual:
+      kind: interactive
+      spec: "A contour map of f(x, y) = x² + y² (concentric circles). A draggable point shows the gradient arrow (2x, 2y) pointing outward and a dashed arrow pointing the opposite way labelled 'steepest descent'. A readout shows the gradient's entries and length; a button takes one descent step."
+
+  - id: local-vs-global-minimum
+    term: "Local vs global minimum"
+    aliases: ["local minimum", "global minimum", "local minima", "global minima"]
+    lessonId: math-calculus-2
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [derivative, gradient]
+    related: [gradient-descent, stochastic-gradient-descent, momentum, convergence, simulated-annealing]
+    compareWith: []
+    bridges:
+      - conceptId: derivative
+        relation: extends
+        sentence: "At the bottom of any dip the graph is flat, so the derivative is 0 at a local minimum and at the global one alike."
+      - conceptId: gradient
+        relation: extends
+        sentence: "With many inputs, the gradient is the zero vector at every minimum, so a method that follows the gradient downhill stops at whichever one it reaches first."
+    definition: "A global minimum is the lowest value a function takes anywhere. A local minimum is a point lower than everything right around it, but not necessarily the lowest overall."
+    analogy: "The hiker in fog walks downhill until every direction leads up, then stops in a hollow. That hollow is a local minimum. In the fog they cannot tell whether it is the deepest valley in the whole range (the global minimum) or just a small dip halfway down the mountain."
+    analogyLimit: "A real hiker could climb out and look around; a gradient-following method only knows the slope underfoot. And a model's loss landscape has millions of directions, which behaves differently from a mountain range: many flat spots there are saddle points rather than dips."
+    simpleExplanation: null
+    deepExplanation: |
+      **Definitions.** A point $x^*$ (read "x star") is a **global minimum** of $f$ if
+      $f(x^*) \le f(x)$ for every input $x$. It is a **local minimum** if $f(x^*) \le f(x)$ for every $x$
+      near $x^*$. Every global minimum is also a local one; the reverse is not true. A function can have
+      several global minimums, all equally low.
+
+      **What the slope says.** At the bottom of a smooth dip the graph is flat, so the derivative is 0
+      (with many inputs, the gradient is the zero vector). But a zero slope does not prove you are at a
+      minimum. It also happens at the top of a hump (a **maximum**), at a **saddle point** (up in some
+      directions, down in others) and at flat bends, such as $x^3$ at 0.
+
+      **Why it matters for learning.** Following the gradient downhill uses only local information.
+      It settles wherever the ground goes flat, so where it ends up depends on where it started. With
+      a bumpy loss, two training runs that start from different random weights can stop at different
+      places with different losses.
+
+      **In practice.** The losses of neural networks have many minimums and saddle points. Training
+      aims for a low enough point that also works on new data, not a proven global minimum. Research
+      on large networks suggests that many of their local minimums reach similar losses. Techniques
+      such as the randomness in stochastic gradient descent (Module 5) and momentum (Module 9) help
+      roll past small dips and flat stretches.
+    example: |
+      Take $f(x) = 3x^4 - 4x^3 - 12x^2 + 5$. Its derivative is
+      $f'(x) = 12x^3 - 12x^2 - 24x = 12x(x + 1)(x - 2)$, which is 0 at $x = -1$, $0$ and $2$.
+
+      - $f(-1) = 3 + 4 - 12 + 5 = 0$: a **local minimum**.
+      - $f(0) = 5$: a local **maximum**, the hump between the two dips.
+      - $f(2) = 48 - 32 - 48 + 5 = -27$: the **global minimum**.
+
+      A downhill walker starting at $x = -2$ sees $f'(-2) = -96$ (negative, so move right), rolls into
+      the dip at $x = -1$ and stops at a value of 0, never crossing the hump. One starting at $x = 1$
+      sees $f'(1) = -24$, also moves right, and reaches $x = 2$ with value $-27$. Same rule, different
+      starts, different answers.
+    confusions: "The minimum is a location (which weights), while the minimum value is how low the function gets there; papers mean both. A zero slope does not guarantee a minimum (maximums and saddle points are flat too). And a local minimum is not automatically bad: it may be almost as low as the global one."
+    visual:
+      kind: diagram
+      spec: "The graph of f(x) = 3x⁴ − 4x³ − 12x² + 5 from x = −2 to 3. The dip at (−1, 0) labelled 'local minimum', the hump at (0, 5) labelled 'local maximum', and the deeper dip at (2, −27) labelled 'global minimum'. Two small hiker icons start at x = −2 and x = 1 with arrows rolling into different dips."
+
+  - id: convex-function
+    term: "Convex function"
+    aliases: ["convexity"]
+    lessonId: math-calculus-2
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [function, derivative, local-vs-global-minimum]
+    related: [linear-regression, logistic-regression, mean-squared-error, gradient-descent, support-vector-machine]
+    compareWith: []
+    bridges:
+      - conceptId: local-vs-global-minimum
+        relation: extends
+        sentence: "Convex functions are the shapes where the local-versus-global worry disappears: every local minimum is a global minimum."
+      - conceptId: derivative
+        relation: extends
+        sentence: "For a smooth one-input function, convex means the derivative never decreases as you move right: the slope keeps tilting further upward, or stays the same."
+    definition: "A function whose graph is bowl-shaped, with no bumps: the straight line between any two points on the graph never dips below the graph. Any local minimum of a convex function is also a global minimum."
+    analogy: "A single smooth bowl-shaped valley with no hollows, ledges or second dips. Wherever the hiker starts, walking downhill leads to the bottom, so the fog no longer matters."
+    analogyLimit: "A bowl has one lowest point, but a convex function can have a flat bottom with many equally low points, or no lowest point at all: a straight line sloping down forever is convex. And a convex 'bowl' can have millions of directions."
+    simpleExplanation: null
+    deepExplanation: |
+      **The chord test.** Pick any two points on the graph and join them with a straight line (a
+      **chord**). The function is **convex** if every such chord lies on or above the graph. In symbols,
+      for any inputs $a$ and $b$ and any $t$ between 0 and 1:
+
+      $$f(t\,a + (1 - t)\,b) \le t\,f(a) + (1 - t)\,f(b)$$
+
+      The left side is the function at a point between $a$ and $b$; the right side is the chord's
+      height at that same point. ($t$ just slides the point from $b$ at $t = 0$ to $a$ at $t = 1$.)
+
+      **The slope test.** For a smooth one-input function, convex means the derivative never decreases
+      as $x$ increases. Equivalently, the derivative of the derivative (the **second derivative**) is
+      never negative: $x^2$ has second derivative 2.
+
+      **Examples.** Convex: $x^2$, $|x|$ (corners are allowed), any straight line, and the bowl
+      $x^2 + y^2$. Not convex: $x^3$, and any curve with two separate dips.
+
+      **Why it matters.** In a convex function, every local minimum is a global minimum. So walking
+      downhill with small enough steps reaches the lowest value from any start. (If the function is
+      **strictly** convex, with no flat stretches, there is at most one minimum point.)
+
+      **In ML.** Some classic models have convex losses in their weights, for example linear regression
+      with mean squared error and logistic regression (Module 6). Neural network losses are generally
+      **not** convex: stacking layers with bends between them creates many hills, dips and saddle
+      points. They still train well in practice, but without the convex guarantee.
+    example: |
+      **Passes the chord test.** $f(x) = x^2$ with $a = -1$ and $b = 3$: $f(-1) = 1$ and $f(3) = 9$.
+      Halfway between ($t = 0.5$, so $x = 1$), the chord's height is $(1 + 9) / 2 = 5$, while
+      $f(1) = 1$. The graph is below the chord, as convexity requires.
+
+      **Fails it.** The previous concept's $f(x) = 3x^4 - 4x^3 - 12x^2 + 5$, with $a = -1$ (value 0) and
+      $b = 2$ (value -27). The point $x = 0$ lies between them ($t = 2/3$). The chord's height there is
+      $\tfrac{2}{3}(0) + \tfrac{1}{3}(-27) = -9$, but $f(0) = 5$, far above the chord. Not convex, which
+      is exactly why it could trap a downhill walker in a local minimum.
+    confusions: "Convex is the bowl shape (it would hold water), concave is the dome; a convex lens bulges outward, which can make the words feel backwards. Convex does not promise a single minimum point (a flat bottom has many) or any minimum at all. And neural network losses are generally not convex, even though training them usually works."
+    visual:
+      kind: diagram
+      spec: "Two panels. Left: y = x² with a chord from (−1, 1) to (3, 9) drawn above the curve, labelled 'convex: chord above the graph'. Right: the two-dip curve 3x⁴ − 4x³ − 12x² + 5 with a chord from (−1, 0) to (2, −27) that passes below the hump at (0, 5), labelled 'not convex'."
+
+flashcards:
+  # --- function -------------------------------------------------------------
+  - id: function-t2m
+    kind: term_to_meaning
+    conceptId: function
+    front: "Function (math)"
+    back: |
+      A rule that gives exactly one output for each input, such as f(x) = x² (3 → 9). A model is a
+      function from input to prediction; with the data fixed, its loss is a function of its weights.
+
+      *Analogy:* a vending machine: one button, one item, every time.
+  - id: function-m2t
+    kind: meaning_to_term
+    conceptId: function
+    front: "_____: a rule that turns each input into exactly one output, such as x² turning 3 into 9."
+    back: "Function"
+  - id: compare-function-linear-transformation
+    kind: compare
+    pairIds: [function, linear-transformation]
+    front: "Function vs linear transformation: what is the difference?"
+    back: |
+      A **function** is any rule giving one output per input, such as $x^2$. A **linear transformation**
+      is a special kind of function on vectors that keeps lines straight and the origin fixed, so it can
+      be written as a matrix. Every linear transformation is a function; $x^2$ is a function that is not linear.
+
+  # --- derivative -----------------------------------------------------------
+  - id: derivative-t2m
+    kind: term_to_meaning
+    conceptId: derivative
+    front: "Derivative"
+    back: |
+      How fast a function's output changes as its input changes, at one point: the slope of the graph
+      there. Sign = direction, size = steepness. The derivative of x² at 3 is 6.
+
+      *Analogy:* the hiker in fog feeling how steeply the ground tilts underfoot.
+  - id: derivative-m2t
+    kind: meaning_to_term
+    conceptId: derivative
+    front: "The _____ of a one-input function at a point is the slope of its graph there: how much the output moves per small nudge of the input."
+    back: "Derivative"
+  - id: derivative-cloze
+    kind: cloze
+    conceptId: derivative
+    front: "By the power rule, the derivative of $x^n$ is _____."
+    back: '$n x^{n-1}$ (so $x^2$ gives $2x$, and $x^3$ gives $3x^2$)'
+  - id: compare-derivative-gradient
+    kind: compare
+    pairIds: [derivative, gradient]
+    front: "Derivative vs gradient: what is the difference?"
+    back: |
+      A **derivative** is one number: the slope of a function with one input. A **gradient** is a
+      vector: one partial derivative per input of a many-input function, pointing in the direction of
+      steepest increase. With a single input, the gradient is just the derivative.
+  - id: compare-derivative-partial-derivative
+    kind: compare
+    pairIds: [derivative, partial-derivative]
+    front: "Derivative vs partial derivative: what is the difference?"
+    back: |
+      A **derivative** is the slope of a function with one input. A **partial derivative** is the same
+      idea for a function with several inputs: change one input, hold the others fixed. Same rules,
+      just with the frozen inputs treated as constants.
+
+  # --- chain-rule -----------------------------------------------------------
+  - id: chain-rule-t2m
+    kind: term_to_meaning
+    conceptId: chain-rule
+    front: "Chain rule"
+    back: |
+      The derivative of a chain of functions is the product of the links' derivatives:
+      dy/dx = dy/du × du/dx, with each link measured at its current value.
+
+      *Analogy:* gears in a row: 3 turns per turn, then 2 turns per turn, gives 6 overall.
+  - id: chain-rule-m2t
+    kind: meaning_to_term
+    conceptId: chain-rule
+    front: "The _____ says that when one function feeds into another, the derivative of the whole is the derivatives of the parts multiplied together."
+    back: "Chain rule"
+  - id: chain-rule-cloze
+    kind: cloze
+    conceptId: chain-rule
+    front: "For $y = f(g(x))$, the outer derivative $f'$ must be measured at _____, not at $x$."
+    back: 'the in-between value $u = g(x)$'
+  - id: compare-backpropagation-chain-rule
+    kind: compare
+    pairIds: [backpropagation, chain-rule]
+    front: "Chain rule vs backpropagation: what is the difference?"
+    back: |
+      The **chain rule** is a math rule: derivatives along a chain of functions multiply. **Backpropagation**
+      (Module 8) is the algorithm that applies it to a whole neural network efficiently, sweeping
+      backward from the loss and reusing shared pieces to get every weight's derivative in one pass.
+
+  # --- partial-derivative ---------------------------------------------------
+  - id: partial-derivative-t2m
+    kind: term_to_meaning
+    conceptId: partial-derivative
+    front: "Partial derivative"
+    back: |
+      For a function of several inputs, the derivative with respect to one input while the others are
+      held fixed, written ∂f/∂x. For f(x, y) = x²y, ∂f/∂x = 2xy.
+
+      *Analogy:* the hiker testing the slope stepping only east, or only north.
+  - id: partial-derivative-m2t
+    kind: meaning_to_term
+    conceptId: partial-derivative
+    front: "A _____, written with a curly ∂, measures how a many-input function changes when one input is nudged and all the others are frozen."
+    back: "Partial derivative"
+  - id: compare-gradient-partial-derivative
+    kind: compare
+    pairIds: [gradient, partial-derivative]
+    front: "Partial derivative vs gradient: what is the difference?"
+    back: |
+      A **partial derivative** is one number: the slope along one input with the others frozen. The
+      **gradient** is the vector of all of them, one per input. As an arrow, it points in the steepest
+      uphill direction, which no single partial derivative can tell you.
+
+  # --- gradient -------------------------------------------------------------
+  - id: gradient-t2m
+    kind: term_to_meaning
+    conceptId: gradient
+    front: "Gradient (calculus)"
+    back: |
+      The vector of all of a function's partial derivatives. It points in the direction of steepest
+      increase, and its length is how steep. Training steps the weights the opposite way, downhill.
+
+      *Analogy:* an arrow on the ground at the hiker's feet pointing straight up the steepest slope.
+  - id: gradient-m2t
+    kind: meaning_to_term
+    conceptId: gradient
+    front: "The _____ of a many-input function is the vector of its partial derivatives; it points in the direction of steepest increase."
+    back: "Gradient"
+  - id: gradient-cloze
+    kind: cloze
+    conceptId: gradient
+    front: "To decrease a loss as fast as possible with a small step, move the weights _____ the gradient."
+    back: "opposite to (against) the gradient points uphill"
+  - id: compare-gradient-image-gradient
+    kind: compare
+    pairIds: [gradient, image-gradient]
+    front: "Gradient (calculus, training) vs image gradient: what is the difference?"
+    back: |
+      The **gradient** used in training is the vector of partial derivatives of the loss with respect
+      to the weights; it says how to change the weights. The **image gradient** (Module 14) is the same
+      math applied to brightness as a function of pixel position; it shows where an image changes
+      sharply, such as at edges.
+
+  # --- local-vs-global-minimum ----------------------------------------------
+  - id: local-vs-global-minimum-t2m
+    kind: term_to_meaning
+    conceptId: local-vs-global-minimum
+    front: "Local vs global minimum"
+    back: |
+      A **global minimum** is the lowest value anywhere. A **local minimum** is lower than everything
+      nearby but maybe not the lowest overall. Both have zero slope, so downhill methods can stop at either.
+
+      *Analogy:* the hiker in fog stops in a hollow, unsure if it is the deepest valley.
+  - id: local-vs-global-minimum-m2t
+    kind: meaning_to_term
+    conceptId: local-vs-global-minimum
+    front: "A _____ is lower than every nearby point but may not be the lowest overall; a _____ is the lowest point anywhere."
+    back: "Local minimum; global minimum"
+
+  # --- convex-function ------------------------------------------------------
+  - id: convex-function-t2m
+    kind: term_to_meaning
+    conceptId: convex-function
+    front: "Convex function"
+    back: |
+      A bowl-shaped function: the straight line between any two points on its graph never dips below
+      the graph. Every local minimum is a global minimum.
+
+      *Analogy:* a single smooth valley with no hollows; downhill always leads to the bottom.
+  - id: convex-function-m2t
+    kind: meaning_to_term
+    conceptId: convex-function
+    front: "A _____ is bowl-shaped: every chord between two points on its graph lies on or above the graph, so it has no false bottoms."
+    back: "Convex function"
+  - id: convex-function-cloze
+    kind: cloze
+    conceptId: convex-function
+    front: "Neural network losses are generally _____, so training has no guarantee of reaching the global minimum."
+    back: "not convex (non-convex)"
+
+questions:
+  # ===========================================================================
+  # function
+  # ===========================================================================
+  - id: function-mcq-1
+    type: mcq
+    conceptIds: [function]
+    quickCheck: true
+    prompt: "Which of these rules is NOT a function?"
+    options:
+      - text: "f(x) = x², which sends both 3 and -3 to 9"
+        explanation: "This is a function. Two inputs may share an output; what is forbidden is one input with two outputs."
+      - text: "A rule that sends the input 4 to both 2 and -2"
+        explanation: "Correct. One input with two outputs breaks the one rule of functions. (The square root function avoids this by returning only 2.)"
+      - text: "A rule that sends every input to 7"
+        explanation: "This is a function, a constant one. Each input still gets exactly one output, which happens to be the same every time."
+      - text: "A model that turns a flat's (size, rooms) vector into one predicted rent"
+        explanation: "This is a function with a vector input: each flat goes in and exactly one prediction comes out."
+    correctIndex: 1
+  - id: function-mcq-2
+    type: mcq
+    conceptIds: [function]
+    prompt: "In Module 1, multiplying a 3-number vector by a 2 × 3 matrix gave a 2-number vector. How does that relate to functions?"
+    options:
+      - text: "It is not a function, because its input is a vector rather than a single number"
+        explanation: "Functions can take vectors in and give vectors out. Each input vector still gets exactly one output vector."
+      - text: "It is a function only if the matrix is square"
+        explanation: "Shape does not matter for being a function. A non-square matrix maps between spaces of different sizes, but still gives one output per input."
+      - text: "It shows that every function can be written as a matrix"
+        explanation: "Only linear transformations can. x² is a function, but no matrix computes it, because it bends straight lines."
+      - text: "It is a function from 3-number vectors to 2-number vectors; linear transformations are one special kind of function"
+        explanation: "Correct. Matrix multiplication gives exactly one output vector per input, so it is a function, and a well-behaved one that keeps lines straight."
+    correctIndex: 3
+  - id: function-recall
+    type: recall_term
+    conceptIds: [function]
+    prompt: "What is the mathematical name for a rule that turns each input into exactly one output?"
+    acceptedAnswers: []
+  - id: function-scenario
+    type: scenario
+    conceptIds: [function]
+    prompt: "A tiny model predicts w × x. With the training data held fixed, you compute its total error for several values of the weight w and plot the results. What are you looking at?"
+    options:
+      - text: "The error as a function of the weight: each value of w goes in, one error score comes out"
+        explanation: "Correct. With the data fixed, the error depends only on w, so it is a function of w. Training searches this function for a low point."
+      - text: "The error as a function of the input data x"
+        explanation: "The data was held fixed. The thing you varied was the weight, so the plot shows how the error depends on w."
+      - text: "The weight as a function of the error"
+        explanation: "That reverses input and output, and it would not even be a function: two different weights can give the same error, so one error value would point to two weights."
+      - text: "A single vector that replaces the model"
+        explanation: "Your list of results is a table of input-output pairs sampled from one function. It describes the error landscape; it does not replace the model."
+    correctIndex: 0
+  - id: function-explain
+    type: explain
+    conceptIds: [function]
+    prompt: "Explain what a function is, and describe two places where functions show up when training a model."
+    modelAnswer: "A function is a rule that gives exactly one output for each input, like x² turning 3 into 9; two inputs can share an output, but one input never gives two. Inputs and outputs can be vectors, and a linear transformation is one kind of function. A model is a function from an input to a prediction, containing adjustable numbers called weights. With the training data held fixed, the loss that scores the model's mistakes is a function of the weights, and training searches for weights that make it small."
+    rubric:
+      - "Says each input gives exactly one output (and that two inputs may share an output)"
+      - "Notes inputs and outputs can be vectors, e.g. a linear transformation is a function"
+      - "Says a model is a function from input to prediction, with adjustable weights inside"
+      - "Explains that with the data fixed, the loss is a function of the weights, and training looks for weights that make it small"
+
+  # ===========================================================================
+  # derivative
+  # ===========================================================================
+  - id: derivative-mcq-1
+    type: mcq
+    conceptIds: [derivative]
+    quickCheck: true
+    prompt: "A model's error depends on one weight w. At the current value of w, the derivative of the error with respect to w is -8. What does that tell you?"
+    options:
+      - text: "The error is currently -8"
+        explanation: "The derivative is the slope, not the value. The error itself could be 4 or 400; -8 says how it is changing."
+      - text: "Increasing w a little would increase the error"
+        explanation: "That would be a positive derivative. A negative derivative means the output falls as the input rises."
+      - text: "Increasing w a little would decrease the error, by about 8 times the size of the nudge"
+        explanation: "Correct. The sign gives the direction (negative: up in w, down in error) and the size gives the rate, about 8 per unit."
+      - text: "The weight should be set to -8"
+        explanation: "The derivative is a rate of change, not a target value for the weight. It says which way to move, not where to land."
+    correctIndex: 2
+  - id: derivative-mcq-2
+    type: mcq
+    conceptIds: [derivative]
+    prompt: "For f(x) = x², what is the derivative at x = 3?"
+    options:
+      - text: "6"
+        explanation: "Correct. The derivative of x² is 2x, and 2 × 3 = 6. The slope between 3 and 3.01 is 6.01, closing in on 6."
+      - text: "9"
+        explanation: "9 is the value f(3), the height of the graph. The derivative is its slope at that point."
+      - text: "2"
+        explanation: "2 is the exponent brought down by the power rule, but you still multiply by x: the derivative is 2x, which is 6 at x = 3."
+      - text: "3"
+        explanation: "3 is the input itself. The derivative asks how fast the output changes there, which is 2x = 6."
+    correctIndex: 0
+  - id: derivative-recall
+    type: recall_term
+    conceptIds: [derivative]
+    prompt: "What calculus quantity tells you how fast a one-input function's output changes as its input is nudged, at one particular point?"
+    acceptedAnswers: ["slope", "the derivative"]
+  - id: derivative-scenario
+    type: scenario
+    conceptIds: [derivative]
+    prompt: "You can compute a model's error for any value of one weight, but you have no formula for the derivative. You want to know which way to move the weight from w = 2 to lower the error. What is a sensible quick check?"
+    options:
+      - text: "Compute the error at w = 2 and see whether it is positive"
+        explanation: "The error's value says how wrong the model is, not which way it changes. You need a slope, which takes two nearby points."
+      - text: "Compare the error at w = 0 and w = 100"
+        explanation: "Those points are far from w = 2, and the curve can bend in between. A derivative is about the slope right where you are."
+      - text: "Move the weight straight to wherever the error is 0"
+        explanation: "You do not know where that is; finding it is the whole goal. The slope is what tells you which way to start."
+      - text: "Compute the error at w = 2 and at w = 2.001, then divide the change by 0.001"
+        explanation: "Correct. This rise-over-run with a tiny step approximates the derivative. If it is negative, increase w; if positive, decrease it."
+    correctIndex: 3
+  - id: derivative-explain
+    type: explain
+    conceptIds: [derivative]
+    prompt: "Explain what a derivative is, how it can be found from a small nudge, and why it is useful for training a model."
+    modelAnswer: "The derivative of a function at a point is the slope of its graph there: how fast the output changes per unit change in the input. Its sign says whether the output goes up or down as the input increases, and its size says how steeply. You can estimate it by nudging the input by a small step h and dividing the change in output by h; as h shrinks, this ratio settles on the derivative. It is a slope, not a value: x² at 3 has value 9 but derivative 6. In training, the derivative of the error with respect to a weight says which way to move that weight: against the sign of the derivative."
+    rubric:
+      - "Says the derivative is the slope at one point: how fast the output changes as the input changes"
+      - "Explains that the sign gives the direction and the size gives the steepness"
+      - "Describes the nudge ratio (f(x + h) − f(x)) / h, with h shrinking toward 0"
+      - "Distinguishes slope from value, e.g. x² at 3 has value 9 but slope 6"
+      - "Says training moves a weight opposite to the sign of the error's derivative to reduce the error"
+
+  # ===========================================================================
+  # chain-rule
+  # ===========================================================================
+  - id: chain-rule-mcq-1
+    type: mcq
+    conceptIds: [chain-rule]
+    quickCheck: true
+    prompt: "A value passes through two steps. The first step makes any small nudge 3 times bigger. The second step makes any small nudge it receives half as big. A small nudge at the start changes the final output by about how much?"
+    options:
+      - text: "3.5 times the nudge"
+        explanation: "That adds the two rates. Along a chain, the rates multiply: the second step halves whatever the first step produced."
+      - text: "1.5 times the nudge"
+        explanation: "Correct. The nudge is tripled, then halved: 3 × 0.5 = 1.5."
+      - text: "6 times the nudge"
+        explanation: "That would be 3 × 2, as if the second step doubled the nudge. It halves it, so multiply by 0.5."
+      - text: "0.5 times the nudge, because only the last step produces the output"
+        explanation: "The last step acts on what the first step passes along, so both steps count. The overall rate is the product of the two."
+    correctIndex: 1
+  - id: chain-rule-mcq-2
+    type: mcq
+    conceptIds: [chain-rule]
+    prompt: 'The error is $L = u^2$, where $u = 2w - 8$. Using the chain rule, what is $\frac{dL}{dw}$ at $w = 3$?'
+    options:
+      - text: "12"
+        explanation: "This measures the outer derivative 2u at w = 3 instead of at u = 2(3) − 8 = −2. The outer link must be measured at its own input."
+      - text: "-4"
+        explanation: "This is only the outer link, dL/du = 2u = −4. You still have to multiply by the inner link du/dw = 2."
+      - text: "-8"
+        explanation: "Correct. At w = 3, u = −2, so dL/du = 2u = −4 and du/dw = 2. Multiply: −4 × 2 = −8, matching L'(w) = 8w − 32 at w = 3."
+      - text: "-2"
+        explanation: "−2 is the in-between value u = 2(3) − 8 at w = 3. It is where the outer derivative is measured, not the derivative itself."
+    correctIndex: 2
+  - id: chain-rule-mcq-3
+    type: mcq
+    conceptIds: [chain-rule]
+    prompt: "In Module 1, applying one linear transformation and then another gave a single transformation whose matrix is the product of the two matrices. What is the matching idea for derivatives?"
+    options:
+      - text: "Chaining two functions adds their derivatives"
+        explanation: "Chained matrices multiply, and so do chained derivatives. Adding is what happens when an input reaches the output along two separate paths."
+      - text: "Chaining two functions gives a function with no derivative"
+        explanation: "A chain of smooth functions is smooth, and the chain rule gives its derivative directly."
+      - text: "The derivative of the chain is the derivative of the last function only"
+        explanation: "The first function changes what the last one receives, so its rate counts too."
+      - text: "Chaining two functions multiplies their derivatives, each measured at its own current input"
+        explanation: "Correct. That is the chain rule. In many dimensions each derivative becomes a matrix, and the rule literally becomes matrix multiplication."
+    correctIndex: 3
+  - id: chain-rule-recall
+    type: recall_term
+    conceptIds: [chain-rule]
+    prompt: "Which calculus rule says that when one function feeds into another, the derivative of the combination is the product of the two derivatives?"
+    acceptedAnswers: []
+  - id: chain-rule-scenario
+    type: scenario
+    conceptIds: [chain-rule]
+    prompt: "A network computes its error through a chain of 50 steps. At each step, the derivative of the step's output with respect to its input is about 0.5. What happens to the derivative of the error with respect to the first step's input?"
+    options:
+      - text: "It becomes tiny: the chain rule multiplies 50 factors of 0.5, giving about 0.000000000000001"
+        explanation: "Correct. 0.5 multiplied by itself 50 times is about 8.9 × 10⁻¹⁶. Early steps barely affect the computed slope, which is the vanishing gradient problem of Module 8."
+      - text: "It is 25, because the chain rule adds the 50 factors"
+        explanation: "Along a chain the factors multiply, not add. Adding is only for separate paths from input to output."
+      - text: "It stays 0.5, because every step has the same derivative"
+        explanation: "Each step scales what it receives, so the halvings compound: 0.5 × 0.5 × … fifty times."
+      - text: "It cannot be computed, because the chain rule only handles two functions"
+        explanation: "The chain rule works for chains of any length: multiply every link's derivative."
+    correctIndex: 0
+  - id: chain-rule-explain
+    type: explain
+    conceptIds: [chain-rule]
+    prompt: "Explain the chain rule: when it applies, how it works, one common mistake, and why it matters for neural networks."
+    modelAnswer: "The chain rule applies when functions are chained, so one function's output is the next one's input. The derivative of the whole chain is the product of the links' derivatives: dy/dx = dy/du × du/dx. Each link's derivative must be measured at the value actually flowing into it, so the outer derivative is taken at u = g(x), not at x; forgetting this, or adding instead of multiplying, are common mistakes. A neural network is a long chain of steps ending in the loss, so the chain rule is how we get the derivative of the loss with respect to every weight; backpropagation applies it efficiently, working backward from the loss. Because it multiplies many factors, long chains can make derivatives vanish or explode."
+    rubric:
+      - "Says it applies to chained functions, where one function's output feeds the next"
+      - "Says the derivatives of the links are multiplied, not added (dy/dx = dy/du × du/dx)"
+      - "Notes each link's derivative is measured at its own current input (e.g. the outer at u = g(x), not at x)"
+      - "Explains a network is a chain ending in the loss, so the chain rule gives each weight's effect on the loss (via backpropagation)"
+      - "Mentions that multiplying many small or large factors can make the result vanish or explode"
+
+  # ===========================================================================
+  # partial-derivative
+  # ===========================================================================
+  - id: partial-derivative-mcq-1
+    type: mcq
+    conceptIds: [partial-derivative]
+    quickCheck: true
+    prompt: "A loss depends on two weights, w₁ and w₂. What does the partial derivative of the loss with respect to w₁ measure?"
+    options:
+      - text: "How the loss changes when both weights are nudged together by the same amount"
+        explanation: "That mixes two inputs. A partial derivative changes only one input at a time."
+      - text: "The loss value when w₂ is set to zero"
+        explanation: "A partial derivative is a slope, not a value, and the other weight is held at its current value, not set to zero."
+      - text: "Half of the ordinary derivative, because only part of the inputs is used"
+        explanation: "'Partial' means one input at a time, not a fraction. The result is an exact slope, not a half of anything."
+      - text: "How the loss changes when only w₁ is nudged and w₂ is held fixed"
+        explanation: "Correct. Freeze every other input, then take an ordinary derivative with respect to the one you care about."
+    correctIndex: 3
+  - id: partial-derivative-mcq-2
+    type: mcq
+    conceptIds: [partial-derivative]
+    prompt: 'For $f(x, y) = x^2 y + 3y$, what is $\frac{\partial f}{\partial x}$ at the point $(2, 1)$?'
+    options:
+      - text: "7"
+        explanation: "7 is the partial derivative with respect to y (x² + 3 = 7). It also happens to be f's value at (2, 1)."
+      - text: "4"
+        explanation: "Correct. Treating y as a constant, ∂f/∂x = 2xy (the 3y term is a constant, so it vanishes). At (2, 1): 2 × 2 × 1 = 4."
+      - text: "2"
+        explanation: "This drops the x from 2xy. With y frozen at 1, x² y changes like x², whose slope at x = 2 is 4."
+      - text: "0, because y is held fixed"
+        explanation: "Holding y fixed makes it a constant multiplier, but x still varies. Only the 3y term contributes 0; x² y does not."
+    correctIndex: 1
+  - id: partial-derivative-recall
+    type: recall_term
+    conceptIds: [partial-derivative]
+    prompt: "For a function with several inputs, what do we call the derivative with respect to one input while the others are held fixed?"
+    acceptedAnswers: ["partial"]
+  - id: partial-derivative-scenario
+    type: scenario
+    conceptIds: [partial-derivative]
+    prompt: "A house-price model has two weights: one for size and one for age. You want to know how much the error would change if you adjusted only the size weight, leaving the age weight where it is. Which quantity do you need?"
+    options:
+      - text: "The derivative of the error with respect to the age weight"
+        explanation: "That measures the effect of the other weight. You want the one you plan to change."
+      - text: "The length of the gradient"
+        explanation: "The gradient's length mixes both weights into one steepness. It does not isolate the size weight."
+      - text: "The partial derivative of the error with respect to the size weight"
+        explanation: "Correct. It measures exactly this: the change in error from nudging the size weight with the age weight frozen."
+      - text: "The current value of the error"
+        explanation: "The value says how wrong the model is now, not how it would change if the size weight moved."
+    correctIndex: 2
+  - id: partial-derivative-explain
+    type: explain
+    conceptIds: [partial-derivative]
+    prompt: "Explain what a partial derivative is, how you compute one, and why a model needs one per weight."
+    modelAnswer: "For a function with several inputs, a partial derivative is the derivative with respect to one input while all the others are held fixed. To compute it, treat the other inputs as constants and apply the ordinary derivative rules; for x²y, the partial derivative with respect to x is 2xy. Its value depends on where the frozen inputs are held, which is why 2xy still contains y. A model's loss depends on all its weights at once, so it needs one partial derivative per weight to know how nudging each weight alone would change the loss. Collected together, these form the gradient."
+    rubric:
+      - "Says it is the derivative with respect to one input while all others are held fixed"
+      - "Describes the method: treat the other inputs as constants and use the ordinary rules"
+      - "Notes the result can depend on the values of the frozen inputs (e.g. 2xy depends on y)"
+      - "Explains each weight gets its own partial derivative, saying how the loss responds to that weight alone, and together they form the gradient"
+
+  # ===========================================================================
+  # gradient
+  # ===========================================================================
+  - id: gradient-mcq-1
+    type: mcq
+    conceptIds: [gradient]
+    quickCheck: true
+    prompt: "You compute the gradient of a loss at the current weights. To lower the loss as fast as possible with a small step, which way should you move the weights?"
+    options:
+      - text: "Opposite to the gradient"
+        explanation: "Correct. The gradient points in the direction of steepest increase, so the steepest decrease is straight the other way."
+      - text: "In the direction of the gradient"
+        explanation: "That is the steepest way uphill: the loss would rise as fast as possible."
+      - text: "At a right angle to the gradient"
+        explanation: "Moving at right angles keeps you on a level path, so the loss barely changes at first."
+      - text: "Toward the point where every weight is zero"
+        explanation: "Nothing says the lowest loss is at zero weights. The gradient tells you the downhill direction from where you are."
+    correctIndex: 0
+  - id: gradient-mcq-2
+    type: mcq
+    conceptIds: [gradient]
+    prompt: "For f(x, y) = x² + y², the gradient at (3, 4) is the vector (6, 8), whose length (norm) is 10. What does that length tell you?"
+    options:
+      - text: "The function's value at (3, 4)"
+        explanation: "The value is 9 + 16 = 25. The gradient describes how the function changes, not how high it is."
+      - text: "The distance from (3, 4) to the bottom of the bowl at (0, 0)"
+        explanation: "That distance is 5. The gradient's length is a steepness, not a distance."
+      - text: "How steep the climb is in the steepest direction: about 10 units of rise per unit of step"
+        explanation: "Correct. The gradient is a vector; its direction is the steepest way up and its norm is the slope that way."
+      - text: "The number of inputs the function has"
+        explanation: "That is the gradient's number of entries (its dimensions), which is 2. The length is a different thing."
+    correctIndex: 2
+  - id: gradient-recall
+    type: recall_term
+    conceptIds: [gradient]
+    prompt: "What is the vector of all of a function's partial derivatives called, the arrow that points in the direction of steepest increase?"
+    acceptedAnswers: ["the gradient", "nabla f", "grad"]
+  - id: gradient-scenario
+    type: scenario
+    conceptIds: [gradient]
+    prompt: "A model's loss depends on three weights. At the current weights, the gradient is (0.5, -2, 0). With a small step, how should you change the weights to lower the loss fastest?"
+    options:
+      - text: "Increase weight 1, decrease weight 2, leave weight 3"
+        explanation: "That moves along the gradient, the steepest way up. The loss would rise."
+      - text: "Decrease weight 1 a little, increase weight 2 more, leave weight 3 for now"
+        explanation: "Correct. Step against the gradient: subtract a small multiple of (0.5, −2, 0). Weight 2 moves most because its entry is largest; weight 3's entry is 0, so it stays."
+      - text: "Change only weight 2, because its entry is the largest"
+        explanation: "Weight 2 matters most, but weight 1 also lowers the loss when decreased. The steepest direction uses every nonzero entry."
+      - text: "Stop: the third entry is 0, so the weights are at a minimum"
+        explanation: "A flat point needs every entry to be 0. Here two entries are not, so the loss can still go down."
+    correctIndex: 1
+  - id: gradient-explain
+    type: explain
+    conceptIds: [gradient]
+    prompt: "Explain what the gradient of a loss is, what its direction and length mean, and how training uses it."
+    modelAnswer: "The gradient is the vector of all the partial derivatives of a function, one entry per input; for a loss, one entry per weight. Read as an arrow, it points in the direction in which the loss increases fastest, because the slope in any direction is the dot product of the gradient with that direction. Its length is the slope in that steepest direction. Training moves the weights a small step opposite to the gradient, the steepest way downhill, and repeats; this is gradient descent. Where the gradient is the zero vector the ground is flat, which can be a minimum but also a maximum or a saddle point."
+    rubric:
+      - "Says it is the vector of partial derivatives, one entry per input (per weight)"
+      - "Says it points in the direction of steepest increase"
+      - "Says its length (norm) is how steep the increase is in that direction"
+      - "Explains training steps the weights opposite to the gradient (gradient descent) to lower the loss"
+      - "Notes a zero gradient means a flat point, which may be a minimum, maximum or saddle point"
+
+  # ===========================================================================
+  # local-vs-global-minimum
+  # ===========================================================================
+  - id: local-vs-global-minimum-mcq-1
+    type: mcq
+    conceptIds: [local-vs-global-minimum]
+    quickCheck: true
+    prompt: "A hiker in fog walks downhill until every direction leads up, then stops. What can they be sure of?"
+    options:
+      - text: "They are at the lowest point of the whole landscape"
+        explanation: "They only know their immediate surroundings. A deeper valley could lie beyond the next ridge."
+      - text: "The ground is flat everywhere for miles around"
+        explanation: "The ground is flat only right where they stand; nearby it rises, and further away it may fall again."
+      - text: "They are at a local minimum: lower than everything nearby, but maybe not the lowest overall"
+        explanation: "Correct. Every direction rising means a local minimum. Whether it is the global one cannot be told from here."
+      - text: "They are at a maximum, because the slope is zero there"
+        explanation: "The slope is zero at maximums too, but here every direction goes up, which makes it a low point, not a peak."
+    correctIndex: 2
+  - id: local-vs-global-minimum-mcq-2
+    type: mcq
+    conceptIds: [local-vs-global-minimum]
+    prompt: "For f(x) = 3x⁴ − 4x³ − 12x² + 5, the derivative is 0 at x = −1, x = 0 and x = 2. Why doesn't 'the derivative is 0' tell you where the global minimum is?"
+    options:
+      - text: "Because the derivative is only defined at the global minimum"
+        explanation: "The derivative is defined everywhere on this smooth curve. Zero is just one of the values it takes."
+      - text: "Because the derivative is 0 only at maximums"
+        explanation: "The derivative is 0 at the bottoms of dips as well as the tops of humps. Here it is 0 at both."
+      - text: "Because the derivative measures the function's value, not its slope"
+        explanation: "It is the other way round: the derivative is the slope. That is exactly why it cannot compare how low two dips are."
+      - text: "Because zero slope only means flat: x = 0 is a hump (value 5), x = −1 is a local minimum (value 0), and only x = 2 is the global minimum (value −27)"
+        explanation: "Correct. The derivative finds the flat points; you still have to compare their values (and check what kind of point each is)."
+    correctIndex: 3
+  - id: local-vs-global-minimum-recall
+    type: recall_term
+    conceptIds: [local-vs-global-minimum]
+    prompt: "What is the name for a point lower than everything right around it, but not necessarily the lowest value of the whole function?"
+    acceptedAnswers: ["local min", "a local minimum"]
+  - id: local-vs-global-minimum-scenario
+    type: scenario
+    conceptIds: [local-vs-global-minimum]
+    prompt: "Two training runs use the same model, data and settings except for their random starting weights. Both stop improving, one at a loss of 0.9 and the other at 0.3 (made-up numbers). What best explains the difference?"
+    options:
+      - text: "The loss must be convex, so both runs found the same minimum"
+        explanation: "If they had found the same minimum, they would have the same loss. Different final losses mean different stopping points."
+      - text: "The runs started in different places and settled into different low points; the 0.9 run stopped in a worse local minimum or flat region"
+        explanation: "Correct. Downhill methods only feel the local slope, so where they stop depends on where they start."
+      - text: "The 0.3 run found the global minimum, so the best possible loss is 0.3"
+        explanation: "Nothing guarantees that. A third run might go lower; you cannot confirm a global minimum from the slope alone."
+      - text: "In the 0.9 run, the weights followed the gradient uphill"
+        explanation: "Training steps against the gradient, downhill. Both runs went down; they just ended in different places."
+    correctIndex: 1
+  - id: local-vs-global-minimum-explain
+    type: explain
+    conceptIds: [local-vs-global-minimum]
+    prompt: "Explain the difference between a local and a global minimum, and why it matters when training a model by following the gradient."
+    modelAnswer: "A global minimum is the lowest value a function takes anywhere; a local minimum is only lower than the points around it. At both, the slope is zero (the gradient is the zero vector), but zero slope also happens at maximums and saddle points, so slope alone cannot tell them apart. Following the gradient downhill uses only local information, so training stops at whichever low point it reaches, which depends on the starting weights. Neural network losses have many local minimums, so training aims for a low enough point rather than a guaranteed global one."
+    rubric:
+      - "Defines global as the lowest anywhere and local as lowest only among nearby points"
+      - "Notes the slope or gradient is zero at both, so it cannot tell them apart (and is also zero at maximums or saddle points)"
+      - "Explains that gradient-following uses only local slope, so where it stops depends on the starting point"
+      - "Says neural network losses have many minimums, so training aims for a good low point, not a guaranteed global one"
+
+  # ===========================================================================
+  # convex-function
+  # ===========================================================================
+  - id: convex-function-mcq-1
+    type: mcq
+    conceptIds: [convex-function]
+    quickCheck: true
+    prompt: "Why is it good news when a loss is a convex function of the weights?"
+    options:
+      - text: "Every local minimum is also a global minimum, so walking downhill cannot get trapped in a worse dip"
+        explanation: "Correct. A convex function has no false bottoms, so wherever a downhill walk settles is as low as the function gets."
+      - text: "Its lowest value is always exactly zero"
+        explanation: "Convexity is about shape, not height. A convex loss can bottom out at any value."
+      - text: "Its slope is the same everywhere"
+        explanation: "That describes a straight line. A convex function like x² has a slope that keeps increasing."
+      - text: "It has many local minimums to choose from"
+        explanation: "The opposite: any local minimum it has is already a global one, so there are no worse dips to choose between."
+    correctIndex: 0
+  - id: convex-function-mcq-2
+    type: mcq
+    conceptIds: [convex-function]
+    prompt: "Which of these functions is NOT convex?"
+    options:
+      - text: "f(x) = x²"
+        explanation: "A simple bowl: every chord lies above the graph, so it is convex."
+      - text: "f(x) = |x|, which has a sharp corner at 0"
+        explanation: "Convex functions may have corners. Every chord of this V shape lies on or above the graph."
+      - text: "f(x) = 2x + 1, a straight line"
+        explanation: "Every chord lies exactly on the line, which satisfies 'on or above', so a straight line counts as convex."
+      - text: "f(x) = x⁴ − 2x², which dips at x = −1 and x = 1 with a bump at 0"
+        explanation: "Correct. The chord from (−1, −1) to (1, −1) runs at height −1, but f(0) = 0 sits above it. Two separate dips break convexity."
+    correctIndex: 3
+  - id: convex-function-recall
+    type: recall_term
+    conceptIds: [convex-function]
+    prompt: "What do we call a bowl-shaped function, one where the straight line between any two points on its graph never dips below the graph?"
+    acceptedAnswers: ["convex"]
+  - id: convex-function-scenario
+    type: scenario
+    conceptIds: [convex-function]
+    prompt: "You are choosing between two models. Model A is linear regression (it predicts with a weighted sum of the features) trained with mean squared error (the average squared miss). Model B is a deep neural network. A teammate worries that training might stop in a poor local minimum. For which model can you rule that out, and why?"
+    options:
+      - text: "Model B, because deep networks have convex losses"
+        explanation: "Deep network losses are generally not convex: their layers and bends create many hills, dips and saddle points."
+      - text: "Neither, because every loss has many local minimums"
+        explanation: "Not every loss: convex losses have no poor local minimums at all, and Model A's loss is convex."
+      - text: "Model A: its loss is convex in the weights, so any minimum gradient descent reaches is a global one"
+        explanation: "Correct. Linear regression with mean squared error has a bowl-shaped loss, so a downhill walk with small steps reaches the lowest value."
+      - text: "Both, because using enough training data makes any loss convex"
+        explanation: "More data does not make a neural network's loss convex; its shape comes from the model's layers and the bends between them."
+    correctIndex: 2
+  - id: convex-function-explain
+    type: explain
+    conceptIds: [convex-function]
+    prompt: "Explain what makes a function convex, why convexity is useful for training, and whether neural network losses are convex."
+    modelAnswer: "A function is convex if the straight line (chord) between any two points on its graph lies on or above the graph, which gives a bowl shape with no bumps; for a smooth one-input function this means the slope never decreases. The key consequence is that every local minimum is a global minimum, so walking downhill with small steps reaches the lowest value from any start. Losses such as linear regression with mean squared error are convex. Neural network losses are generally not convex, so training them has no such guarantee, although it usually works well in practice."
+    rubric:
+      - "States the chord test: the line between any two points on the graph lies on or above it (bowl shape)"
+      - "Mentions the slope view: for a smooth one-input function the slope never decreases"
+      - "Says every local minimum of a convex function is a global minimum, so downhill methods cannot get trapped"
+      - "Says some classic losses (e.g. linear regression with MSE) are convex but neural network losses generally are not"
