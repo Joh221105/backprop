@@ -14,8 +14,8 @@
 
 ```sh
 npm install
+npm start         # build and open http://localhost:5173 (works offline)
 npm run check     # typecheck + tests + content validation
-npm run seed      # create an empty progress store in ./data
 ```
 
 See [CLAUDE.md](CLAUDE.md) for all commands and how to add content.

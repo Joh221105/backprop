@@ -50,3 +50,41 @@ One line per judgment call. Newest at the bottom of each phase.
 - Maximum interval capped at 3 years.
 - "Mastered" = Review state with a scheduled interval of 21+ days; "weak" = 3+ lapses. Display only.
 - Answer matching, auto-backup and export/import are deferred to Phase 3 as the PRD phases specify.
+
+## Phase 2: Vertical slice
+
+- Wrote the full curriculum map up front: one planned id per curriculum-table entry (659 ids, more than the PRD's ~550 estimate), so every module can link forward by stable id.
+- Added planned ids the collision table needs but the curriculum table lacks: `os-kernel`, `cuda-kernel` (Module 26), `edge-thinning-nms` (14), `bottleneck-encoder-decoder` (10), `system-bottleneck` (30), `cluster-node` (31), `data-sharding`, `parameter-sharding` (9), `database-sharding` (31).
+- "Dimension invariant" is split into `size-invariance` and `permutation-invariance` per the accuracy correction.
+- All 20 collision groups declared now; groups also cover confusable sets (e.g. bandwidth/throughput/latency), each needing a compare card once written.
+- Modules 1 and 13 were written by parallel agents, then fact-checked by an independent agent that recomputed every answer key and number.
+- Notes from `extra_terms.tsv` are stored in `notesOriginal` as `Term: note` (tab replaced) to match the markdown notes.
+- Module 1 is 79% core and Module 13 69% core (above the ~60% course target) because they are foundations; later modules should run lower.
+- Module 1 hard concepts: `matrix-multiplication`, `linear-transformation`. Module 13: `histogram-equalization`.
+- Module 1 planned order changed: `bivariate` after `dimensions`; `projection` after `weight-matrix`. Module 13: `pixel-normalization` moved last.
+- Module 13's `bit-depth` builds on `numeric-precision` (Module 9) because Part 4 may not depend on Part 6's `bit-and-byte`.
+- Questions are tagged only with concepts they directly test; quick checks test exactly one concept.
+- Server: one Node process using plain `node:http` (no framework). In dev it mounts Vite as middleware, with hot reload on the same port; in production it serves `dist/web`.
+- The server validates content at startup and refuses to start on errors.
+- The browser gets the whole content bundle once (`/api/content`); queue, prompt choice and lesson checks are pure core functions run in the browser; every write goes through the server's progress service.
+- Hash routing (`#/lesson/...`) with a tiny hand-written router instead of a routing library.
+- System font stack (no web fonts); KaTeX CSS and fonts are bundled locally by Vite.
+- Forced every nested `katex` copy to the patched top-level version via npm `overrides` (npm audit advisory in older versions).
+- A study day starts at 4:00 local time.
+- Daily queue: overdue reviews, then today's reviews, then never-reviewed (new) items; interleaved so no two consecutive items share a lesson when avoidable; caps apply per study day.
+- Learn ahead: when nothing is due, a (re)learning item due within 20 minutes is shown early.
+- Prompt rotation: least recently used prompt kind, then least recently used prompt; once the interval exceeds 7 days, recall/explain kinds get a 30-day head start. History keeps the last 20 uses.
+- Lesson completion: each concept's first rating from that lesson's quick check or end-of-lesson check becomes its first review, at the time it was given (PRD). Later ratings in the same lesson are recorded but do not reschedule.
+- Unrated lesson concepts enter as new items due immediately.
+- Answers about already-scheduled concepts update their schedule in every context (quick check, lesson check, review, browse), since the PRD says every question feeds the SRS.
+- Free-browse ratings of unscheduled concepts are recorded but change nothing; "Add to reviews" schedules them.
+- A compare-pair item is created (as new, due now) once both of its concepts are scheduled.
+- In lessons, the suggested MCQ rating is saved automatically to keep the flow fast; the review session always shows rating buttons so the learner can override.
+- End-of-lesson check: round-robin across the lesson's concepts using questions other than quick checks, up to 8; quick checks only top up to the 5-question minimum; 1-2 questions from learned concepts of other lessons are mixed in. Phase 2 uses MCQ and scenario only.
+- "Next" in a lesson is locked until the concept's quick check is answered (PRD: "answered inline before moving on"); revisiting a completed lesson does not lock.
+- Term auto-linking: first mention of each other written concept per text block, whole words, longest match first; aliases under 3 characters and ambiguous (colliding) terms are not auto-linked; flashcard fronts and question prompts are never linked (would leak answers).
+- One-line `$$...$$` formulas are rewritten to fenced display math before rendering, so authors need not put fences on separate lines.
+- Visual registry keyed by concept id; unbuilt diagrams render nothing (no placeholders shown to the learner).
+- Dashboard retention = share of reviews of items in Review state in the last 30 days not rated Again.
+- Dev-only time travel shifts the server clock forward (dashboard panel in `npm run dev`); refused in production.
+- Browser end-to-end test (`npm run e2e`) drives installed Chrome/Edge over the DevTools protocol with Node's built-in WebSocket, so no test framework install is needed.

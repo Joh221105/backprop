@@ -42,4 +42,12 @@ export const MIGRATIONS: string[] = [
     data TEXT NOT NULL                        -- Settings JSON
   );
   `,
+
+  // 2: finished lessons
+  `
+  CREATE TABLE lesson_progress (
+    lesson_id TEXT PRIMARY KEY,
+    data      TEXT NOT NULL     -- LessonProgress JSON
+  );
+  `,
 ];

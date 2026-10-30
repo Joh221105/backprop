@@ -26,7 +26,7 @@ afterEach(() => {
 describe("progress store", () => {
   it("creates an empty store at the latest schema version", () => {
     store = openProgressStore(":memory:");
-    expect(store.schemaVersion()).toBe(1);
+    expect(store.schemaVersion()).toBe(2);
     expect(store.listReviewItems()).toEqual([]);
     expect(store.getSettings()).toEqual(DEFAULT_SETTINGS);
   });
@@ -113,7 +113,7 @@ describe("progress store", () => {
     store.close();
 
     store = openProgressStore(path); // migrations must not re-run or wipe data
-    expect(store.schemaVersion()).toBe(1);
+    expect(store.schemaVersion()).toBe(2);
     expect(store.getReviewItem("cosine-similarity")).not.toBeNull();
     expect(store.getSettings().newPerDay).toBe(5);
   });

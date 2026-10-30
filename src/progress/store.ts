@@ -12,8 +12,10 @@
 import { DatabaseSync } from "node:sqlite";
 import {
   Attempt,
+  type AttemptInput,
   DEFAULT_SETTINGS,
   Flag,
+  LessonProgress,
   ReviewItem,
   Settings,
   UserConcept,
@@ -29,8 +31,14 @@ export interface ProgressStore {
   listDueItems(now: Date): ReviewItem[];
 
   // Attempts (every answer given)
-  addAttempt(attempt: Attempt): void;
-  listAttempts(filter?: { conceptId?: string }): Attempt[];
+  addAttempt(attempt: AttemptInput): void;
+  /** Attempts in time order, optionally for one concept and/or since a time. */
+  listAttempts(filter?: { conceptId?: string; since?: Date }): Attempt[];
+
+  // Finished lessons
+  getLessonProgress(lessonId: string): LessonProgress | null;
+  putLessonProgress(progress: LessonProgress): void;
+  listLessonProgress(): LessonProgress[];
 
   // Learner-added concepts
   putUserConcept(concept: UserConcept): void;
@@ -45,6 +53,9 @@ export interface ProgressStore {
   // Settings
   getSettings(): Settings;
   updateSettings(patch: Partial<Settings>): Settings;
+
+  /** Run several writes atomically: all of them happen, or none. */
+  transaction<T>(fn: () => T): T;
 
   /** Schema version of the open database (for diagnostics and export). */
   schemaVersion(): number;
@@ -97,12 +108,36 @@ export function openProgressStore(path: string): ProgressStore {
       );
     },
     listAttempts(filter = {}) {
-      const rows = (
-        filter.conceptId
-          ? db.prepare("SELECT data FROM attempts WHERE concept_id = ? ORDER BY timestamp").all(filter.conceptId)
-          : db.prepare("SELECT data FROM attempts ORDER BY timestamp").all()
-      ) as unknown as Row[];
+      const where: string[] = [];
+      const params: string[] = [];
+      if (filter.conceptId) {
+        where.push("concept_id = ?");
+        params.push(filter.conceptId);
+      }
+      if (filter.since) {
+        where.push("timestamp >= ?");
+        params.push(filter.since.toISOString());
+      }
+      const sql = `SELECT data FROM attempts ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY timestamp`;
+      const rows = db.prepare(sql).all(...params) as unknown as Row[];
       return rows.map((r) => Attempt.parse(JSON.parse(r.data)));
+    },
+
+    // --- Finished lessons --------------------------------------------------------
+    getLessonProgress(lessonId) {
+      const row = db.prepare("SELECT data FROM lesson_progress WHERE lesson_id = ?").get(lessonId) as Row | undefined;
+      return row ? LessonProgress.parse(JSON.parse(row.data)) : null;
+    },
+    putLessonProgress(progress) {
+      const valid = LessonProgress.parse(progress);
+      db.prepare(
+        `INSERT INTO lesson_progress (lesson_id, data) VALUES (?, ?)
+         ON CONFLICT(lesson_id) DO UPDATE SET data = excluded.data`,
+      ).run(valid.lessonId, json(valid));
+    },
+    listLessonProgress() {
+      const rows = db.prepare("SELECT data FROM lesson_progress ORDER BY lesson_id").all() as unknown as Row[];
+      return rows.map((r) => LessonProgress.parse(JSON.parse(r.data)));
     },
 
     // --- Learner-added concepts ---------------------------------------------------
@@ -148,6 +183,18 @@ export function openProgressStore(path: string): ProgressStore {
          ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
       ).run(json(next));
       return next;
+    },
+
+    transaction(fn) {
+      db.exec("BEGIN");
+      try {
+        const result = fn();
+        db.exec("COMMIT");
+        return result;
+      } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
+      }
     },
 
     schemaVersion() {

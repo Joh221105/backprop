@@ -1,0 +1,90 @@
+import { useEffect, useState } from "react";
+import type { ContentBundle } from "../core/content/bundle.ts";
+import type { ProgressSnapshot } from "../server/service.ts";
+import { api } from "./api.ts";
+import { Sidebar } from "./components/Sidebar.tsx";
+import { BrowsePage } from "./pages/BrowsePage.tsx";
+import { ConceptPage } from "./pages/ConceptPage.tsx";
+import { Dashboard } from "./pages/Dashboard.tsx";
+import { LessonPage } from "./pages/LessonPage.tsx";
+import { ReviewPage } from "./pages/ReviewPage.tsx";
+import { href, type Route, useRoute } from "./router.ts";
+import { AppProvider } from "./state.tsx";
+
+export function App() {
+  const [loaded, setLoaded] = useState<{ content: ContentBundle; progress: ProgressSnapshot } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    Promise.all([api.content(), api.progress()])
+      .then(([content, progress]) => setLoaded({ content, progress }))
+      .catch((err: Error) => setError(err.message));
+  }, []);
+
+  if (error) return <div className="boot-message" role="alert">Could not load Backprop: {error}</div>;
+  if (!loaded) return <div className="boot-message">Loading…</div>;
+
+  return (
+    <AppProvider content={loaded.content} initialProgress={loaded.progress}>
+      <Shell />
+    </AppProvider>
+  );
+}
+
+function Shell() {
+  const route = useRoute();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // Close the mobile menu whenever the page changes.
+  useEffect(() => setMenuOpen(false), [route]);
+
+  return (
+    <div className="shell">
+      <a className="skip-link" href="#main">Skip to content</a>
+      <header className="topbar">
+        <button
+          className="menu-button"
+          aria-expanded={menuOpen}
+          aria-controls="sidebar"
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          Menu
+        </button>
+        <a className="brand" href={href.dashboard()}>Backprop</a>
+        <nav className="topnav" aria-label="Main">
+          <a href={href.dashboard()} aria-current={route.page === "dashboard" ? "page" : undefined}>Home</a>
+          <a href={href.review()} aria-current={route.page === "review" ? "page" : undefined}>Review</a>
+          <a href={href.cards()} aria-current={route.page === "cards" ? "page" : undefined}>Flashcards</a>
+        </nav>
+      </header>
+      <Sidebar id="sidebar" open={menuOpen} route={route} />
+      <main id="main" className="main" tabIndex={-1}>
+        <Page route={route} />
+      </main>
+    </div>
+  );
+}
+
+function Page({ route }: { route: Route }) {
+  switch (route.page) {
+    case "dashboard":
+      return <Dashboard />;
+    case "lesson":
+      return <LessonPage key={route.lessonId} lessonId={route.lessonId} step={route.step} />;
+    case "concept":
+      return <ConceptPage key={route.conceptId} conceptId={route.conceptId} />;
+    case "review":
+      return <ReviewPage />;
+    case "cards":
+      return <BrowsePage />;
+    case "not-found":
+      return (
+        <div className="page">
+          <h1>Page not found</h1>
+          <p>
+            Nothing lives at <code>{route.path}</code>. <a href={href.dashboard()}>Go home</a>.
+          </p>
+        </div>
+      );
+  }
+}

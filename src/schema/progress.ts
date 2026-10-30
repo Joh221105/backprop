@@ -68,11 +68,16 @@ export const ReviewItem = z.strictObject({
 });
 export type ReviewItem = z.infer<typeof ReviewItem>;
 
+export const AttemptContext = z.enum(["quick-check", "lesson-check", "review", "browse"]);
+export type AttemptContext = z.infer<typeof AttemptContext>;
+
 /** One answer to one question or flashcard. */
 export const Attempt = z.strictObject({
   id: z.string().min(1),
   questionOrCardId: Id,
   conceptId: z.string().min(1),
+  /** The review item this answer reviewed: the concept id or a compare-pair id. */
+  itemId: z.string().min(1).nullable().default(null),
   timestamp: z.iso.datetime(),
   /** What the learner did: chosen index, typed text, ticked rubric points... */
   response: z.unknown(),
@@ -80,8 +85,28 @@ export const Attempt = z.strictObject({
   autoResult: z.enum(["correct", "fuzzy", "wrong", "self-graded"]).nullable(),
   /** The rating actually saved, after any learner override. */
   ratingGiven: Rating,
+  /** Where the answer was given. */
+  context: AttemptContext.default("review"),
+  /**
+   * The review item's state just before this rating was applied, or null if
+   * the rating did not change any schedule (e.g. free browse of an unlearned concept).
+   */
+  stateBefore: ItemState.nullable().default(null),
 });
 export type Attempt = z.infer<typeof Attempt>;
+/** An Attempt as callers may write it: fields with defaults can be left out. */
+export type AttemptInput = z.input<typeof Attempt>;
+
+/** A finished lesson. Completing a lesson makes its concepts schedulable. */
+export const LessonProgress = z.strictObject({
+  lessonId: Id,
+  /** First completion. */
+  completedAt: z.iso.datetime(),
+  /** Latest end-of-lesson check score, 0 to 1. */
+  lastScore: z.number().min(0).max(1),
+  timesCompleted: z.number().int().min(1),
+});
+export type LessonProgress = z.infer<typeof LessonProgress>;
 
 /**
  * A concept the learner added from the app. Same shape as Concept, but only

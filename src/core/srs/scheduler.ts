@@ -47,12 +47,6 @@ export const DEFAULT_SCHEDULER_CONFIG: SchedulerConfig = {
   maximumIntervalDays: 365 * 3,
 };
 
-/** Interval (in days) at which an item is shown as "Mastered". Display only. */
-export const MASTERED_INTERVAL_DAYS = 21;
-
-/** Lapses at which a concept is flagged "weak". */
-export const WEAK_LAPSES = 3;
-
 export interface Scheduler {
   /**
    * A brand-new item, due immediately. `itemId` (a concept id or compare-pair
@@ -92,22 +86,8 @@ export async function createScheduler(config: Partial<SchedulerConfig> = {}): Pr
   };
 }
 
-// ---------------------------------------------------------------------------
-// Display helpers (they never change scheduling)
-// ---------------------------------------------------------------------------
-
-/** "Mastered" is a label for review items whose interval is 21 days or more. */
-export function isMastered(item: SchedulerState): boolean {
-  return item.state === "review" && item.scheduledDays >= MASTERED_INTERVAL_DAYS;
-}
-
-export function isWeak(item: SchedulerState): boolean {
-  return item.lapses >= WEAK_LAPSES;
-}
-
-export function isDue(item: SchedulerState, now: Date): boolean {
-  return new Date(item.due).getTime() <= now.getTime();
-}
+// Display helpers live in labels.ts (browser-safe); re-exported here for convenience.
+export { isDue, isMastered, isWeak, MASTERED_INTERVAL_DAYS, WEAK_LAPSES } from "./labels.ts";
 
 // ---------------------------------------------------------------------------
 // Translation between our state shape and the ts-fsrs card

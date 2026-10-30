@@ -27,7 +27,7 @@ import type {
   ValidationReport,
 } from "./types.ts";
 
-export type { Issue, RawFile, ValidateOptions, ValidationReport } from "./types.ts";
+export type { ContentIndex, Issue, RawFile, ValidateOptions, ValidationReport } from "./types.ts";
 
 /** Fixed file names at the content root. Module files live under modules/. */
 export const CURRICULUM_PATH = "curriculum.yaml";
@@ -36,6 +36,18 @@ export const ANALOGIES_PATH = "analogies.json";
 export const MODULES_DIR = "modules/";
 
 export function validateContent(files: RawFile[], options: ValidateOptions = {}): ValidationReport {
+  return validateAndIndex(files, options).report;
+}
+
+/**
+ * Same as validateContent, but also returns the index of everything that
+ * parsed, so the app can build its content bundle without parsing twice.
+ * `index` is null when curriculum.yaml is missing or invalid.
+ */
+export function validateAndIndex(
+  files: RawFile[],
+  options: ValidateOptions = {},
+): { report: ValidationReport; index: ContentIndex | null } {
   const issues: Issue[] = [];
 
   // --- Step 1: schema checks -------------------------------------------------
@@ -73,7 +85,7 @@ export function validateContent(files: RawFile[], options: ValidateOptions = {})
       });
     }
     // Without the curriculum map no cross-file check can run.
-    return buildReport(issues, files.length, null, options);
+    return { report: buildReport(issues, files.length, null, options), index: null };
   }
 
   // --- Step 2: index -----------------------------------------------------------
@@ -84,7 +96,7 @@ export function validateContent(files: RawFile[], options: ValidateOptions = {})
     issues.push(...check(index));
   }
 
-  return buildReport(issues, files.length, index, options);
+  return { report: buildReport(issues, files.length, index, options), index };
 }
 
 /** Parse one file with a schema, turning Zod errors into readable issues. */
