@@ -1,0 +1,135 @@
+Mixture of Experts (MoE)	Neural Network (NN) architecture, consists of multiple NN and a router assigns a weight to each NN depending on the input. Each NN's contribution to the output is proportional to the weights assigned to them.
+Dense MoE	Every NN receives the input, contribution is based on the weight assigned to them
+Sparse MoE	Top K (highest weight) NN receives the input, the other NN has 0 weight and no forward pass for those
+Gaussian Curve	Bell Curve/Normal Distribution
+Gaussian process (GP)	ML stat tool to create a probability distribution, allowing you to predict an output value along with an accurate measure of uncertainty for any given input
+Kernel/Covariance	how much 2 data points are related or similar to each other
+Bayesian Inference	A way of thinking. You hold a belief, evidence comes in and you update that belief based on the strength of your previous believe and the new evidence
+Offline Reinforcement Learning	learning only from a fixed, pre-collected dataset with no interaction with the environment 
+- information can get stale
+- used if exploration is costly (healthcare, robotics, driving)
+Policy	strategy an agent uses to decide what action to take given the situation
+• π(a∣s) -> given state (s), do action(a)
+Deterministic Policy	always pick the same action for a given state
+Stochastic Policy	do action A x% of the time when in state, do action B y% of the time in the same state
+- use if there are uncertainty or exploration is needed
+Value-based methods	Policy Training: learn how good each action is in each state, picks best action
+Policy-based methods	Policy Training: learn policy directly, rewarded for good action, penalize bad action
+Actor-critic methods	Policy training: a trained critic model predicts expected future reward to help the policy (actor) train faster. Actor/policy favors actions that critic scores highly
+Chess Example for Actor-critic methods	You are training a model to play chess
+
+The model wins a game after 40 moves, and in traditional RL, they get +1 reward, so the model believes all 40 moves were good (however it might not be the case)
+
+Instead, adding a critic, it looks at the move and the current board state and predicts if this move helps to win the game, and the actor gets rewarded/penalized 
+
+Need to train the critic to make these predictions as well at the same time using Temporal Difference (TD), comparing their future prediction to the actual event
+Bivariate	Involving two variables
+Feature Space	Similar to embedding space, except humans determine the axis on what we believe matters
+- largely replaced by learned embeddings where networks decide
+Decay Phase	The way that learning rate is reduced
+Cosine decay/Cosine annealing	slow learning rate decay at start and end, steep in middle
+- large raw corpus data are used in the beginning when LR is large, then more refined data when LR is smaller
+Linear decay	constant learning rate decay
+Inverse square root decay	fast early learning rate decay, then plateaus
+Annealing	general term for starting fast and then cooling/slowing down
+Simulated Annealing	more willing to accept bad moves early on in order to reach global minimum/maximum later on (unlike greedy algorithm)
+Dimension Invariant	a model or method whose behavior is not affected by the input size or ordering
+Federated Learning (FL)	Context: people want to work together to train a model, however they can't share data because it is confidential
+
+Solution: to train the model independently in parallel and send it to a central server where it combines into an improved model and sends it back
+Personalized FL (PFL)	Type of Federated Learning, sometimes the data used aren't applicable to everyone involved, so the collaborative training still exists, but allows the participants to specialize the model
+Reinforcement Learning with Verifiable Rewards (RLVR)	Context/Problem: regular RL requires a human to rate the output. Model can trick human to give answer they want to hear, and humans are expensive
+
+Solution: RLVR use an automatic checker to determine if the output is correct
+Decision Space	all possible actions/choices available to an agent at a given moment
+Entropy	how spread out or uncertain the model's choices are at a decision point. 
+
+High Entropy: many options with similar likelihood (uncertain, exploring)
+Low Entropy: confident and always chooses same option (certain, decided)
+Entropy Collapse	during training, the entropy drops very fast, so the model stops exploring very early
+Chain of Thought (CoT)	a prompt engineering technique, encourage LLMs to explain their reasonings and intermediate steps when responding to a prompt
+Computational trace	a record of LLM's chain of thought
+Trichotomic	dividing classification into 3 categories or parts (dichotomy = 2)
+Vision Language Models (VLMs)	model processing image and text, usually a vision encoder (ViT) turning images -> embeddings for a LLM
+Concept Bottleneck Models (CBMs)	forces model to use human-friendly concepts for an output (may sacrifice accuracy for interpretability
+K-means clustering	k # of clusters, assigns and label each point to its nearest k cluster centers (centroids), then it recomputes the centroid to the average position of all the points assigned to it 
+
+- Centroid has random start -> different convergence, run different seeds, keep best (lowest inertia -> metric to keep low)
+
+- Unsupervised
+Relaxation Algorithms	solve an easier problem and scale the solution to the harder version
+Salient Tokens	specific worlds/tokens that matter most for model's output (if it was changed/removed that would change the output)
+Concept Embedding Models (CEMs)	Better CBM, represents each concept with a vector instead of 1 scalar/number, allowing the model to capture more nuance while still being interpretable
+On Device Machine Learning (ODML)	running an AI model inference/sometimes training directly on phone or small device instead of sending to a server in the cloud
+World Model	model learns how environment behaves, agent can imagine what will happen if an action is taken before it happens
+NeRF	generates a 3D scene from 2D photos, can create new angles not in the original 2D photos
+SLAM	robot figuring out where it is and building a map of its surrounding in real time
+SIFT/ORB	match distinctive landmark points across multiple photos
+- Sift is slower but more accurate than ORB (ORB is better for real time)
+Photogrammetry	turning photos into 3D models of real world place/object
+Optimizer	algorithm that updates weights and biases during training
+Inductive Bias	Built in assumption of a model about the world before it sees any data
+Transfer Learning/Feature Extraction	Freeze a pre-trained model's existing layers so their weights do not change, and add new trainable layers (a new head) on top for your specific task.
+Fine Tuning	Type of transfer learning: you take a pre-trained model, unfreeze some or all of its original layers, and continue training them with a small learning rate to adapt the internal weights to your new data
+Learning rate warm up	starting with a very small LR, then increasing it to a set maximum before it switches to normal schedule (e.g., cosine decay)
+Adam/AdamW	Optimizer for gradient descent that uses momentum to determine the direction of each step, and a separate running average of squared gradients rescales the LR individually for each weight, at every single step 
+- converges smoothly (direct instead of zigzags to the min)
+
+- AdamW is a version of Adam that fixes an issue with the weight decay, now the more common version for transformer training
+Batch	a group of multiple examples processed together 
+
+- Example: if you are training image classifier, and batch size = 32, you send 32 images through the network
+Batch Normalization	keeps each layer's activation values consistent (centered, similarly scaled) → this leads to faster and more stable learning.
+
+- If activations aren't normalized, they can grow or shrink unpredictably across layers, which causes gradients to explode or shrink toward zero during backpropagation
+- Looking down a column, whats the average value of this feature across all of the inputs
+Activation Value	output of a nueron
+Layer Normalization	same as batch normalization but calculates across a single example's feature instead of a batch
+
+- looking across a row, for this input, what is the average of its own features
+Gradient Clipping	similar to outlier clipping, sets gradient to max/min threshold value if it surpasses the max threshold, or below the min threshold
+Xavier/Glorot Init	scales initial weight based on number of input/outputs for that layer
+Kaiming/He Init	scales initial weight to account for ReLU (which kills half of activation by setting it to 0s)
+Mixed Precision Training	using lower precision numbers (e.g., 16 bit floats) instead of 32-bit floats to speed up training and cut memory usage, while keeping a 32-bit master copy of weights if need to do sensitive operations
+Gradient Accumulation	Instead of updating weights after every mini-batch, you accumulate the sum of their gradients and then apply it after N mini-batches
+Bottleneck Layer	UNet. reduces the dimensionality of data before expanding it back (256 -> 64 -> 256 dimensions). lossy -> model has to keep most important
+Depthwise separable convolution	performs a spatial convolution on each channel of its input, independently, before mixing output channels via a pointwise convolution
+Residual/Skip Connection	adding the original input of the current layer block to the output of the current layer block, passes along the original features
+Importance of preserving input features in Residual connections	feature preservation (early layers)
+early layers looks at low level details -> lines, edges, colors, textures
+
+Deep/later layers looks at high level concepts (is this a dog, car, face, etc.)
+
+Imagine trying to recognize a person, you need to know what you are looking at is a face (deep layer), and also that the face has a mole (early layer)
+
+Combats gradient vanishing problem (before ResNets, people use Batch Normalization
+Tensor	general name for scalar, vector, matrix (differing only in their dimensions)
+Residual Network (RESNet)	uses residual/skip connections to help with training (helps with vanishing gradient problem)
+Positional Encoding	Adds position information to input embeddings. (model can tell "the dog bit the man" from "the man bit the dog")
+Reinforcement Learning with Human Feedback (RLHF)	getting human feedback on which output they prefer, the feedback is used to train a separate reward model to predict which outputs a human would prefer
+In Context Learning	ability of LLM to learn new tasks just from examples given in the prompt, without needing fine tuning or weight updates
+(Softmax) Temperature Sampling	controls randomness of a language model's text generation 
+- low temp: more deterministic, focus output
+- high temp: produces more diverse/creative output but more error prone
+Perplexity	how surprised a language model is of the upcoming text (high = very surprised)
+Flash Attention	attention that doesn't require repeatedly reading/writing an intermediate matrix created by standard attention
+BPE Tokenization	breaking text into subword tokens for a LM's vocabulary
+Proximal Policy Optimization (PPO)	algorithm on how to update policy weight if given a reward signal (limits amount policy updates based on reward), needs to train a critic to do this
+Group Relative Policy Optimization (GRPO)	PPO without a critic, uses a reward function to rank the completion of the algorithm to the same prompt, and takes the average
+Bounding Box	output of object detection with a class label (e.g., dog, cat, car, etc.) and a confidence level
+Anchor Boxes	pre-defined "guesses" or template boxes that give the AI a head start in object detection
+How do Anchor Boxes work?	divides image into grids, in each grid, AI places a few dimensions of anchor boxes (tall and thin for humans, wide and short for cars, etc.), then the ai model just has to adjust the anchor boxes to create the bounding boxes
+
+If a person was standing in front of a car (overlapping), the ai model can still detect the person using the tall box and the car using the wide box
+Contrastive Loss	loss function that rewards grouping similar things together or pushing dissimilar things apart. Punishes the opposite... (part of supervised learning), CLIP uses this for matching text to images ("dog smiling" to a picture of a happy dog)
+NVIDIA's Triton Inference Server	Orchestrator for hardware so that many AI models (built on different frameworks - pytorch, tensor, etc.) can run simultaneously, Allocates memories, scheduling processing pipelines, etc.
+Non-maximum supression (NMS)	object detection, model might draw many bounding boxes over a predicted object, sorts by confidence level. Checks the other boxes IOU with the highest confidence box, if there are significant overlap, delete the box with lower confidence
+ONNX (Open Neural Network Exchange)	exports ai models into .onnx files which can be opened in a bunch of different environments
+SSD (Solid State Drive)	holds long term data, where everything is stored
+Motherboard	Large circuit board in computers, infrastructure that receives power and then routes electrical paths to each component
+Graphics Card	contains GPU, VRAM, Cache, heatsink
+PCIe slots	found on the motherboard, physical ports for graphics card, sound cards, and storage devices, wired indirectly into the CPU
+DIMM Slots	wired directly into the CPU, for RAM because it needs to be accessed ASAP
+Vector database	database containing embedded data and the ability to search through the database for (e.g., ChromaDB)
+Dense search	semantic search, gives result based on the meanings of the words rather than the actual keywords (vector databases)
+Sparse Search	search that looks for exact keyword matches
