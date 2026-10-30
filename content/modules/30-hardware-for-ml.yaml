@@ -1,0 +1,1297 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 30: Hardware for ML (Part 7: ML systems and MLOps).
+# Part 7 builds on Parts 5 and 6: Module 26's GPU, VRAM, HBM, FLOPS and memory
+# wall, Module 28's bandwidth, and Module 9's mixed precision, DDP, model
+# parallelism and parameter sharding are prerequisites and bridges.
+# Anchor analogy: the restaurant kitchen (memory as the fridge, memory bandwidth
+# as the corridor from the fridge, cores as cooks).
+# Illustrative chip used throughout (same as Module 26's memory wall):
+# 100 TFLOPS peak, 2 TB/s memory bandwidth, so 50 FLOPs per byte to stay busy.
+
+moduleId: sys-hardware
+
+lessons:
+  - id: sys-hardware-1
+    moduleId: sys-hardware
+    title: "What limits speed: bottlenecks, bandwidth and the roofline"
+    order: 1
+    conceptIds: [system-bottleneck, memory-bandwidth, arithmetic-intensity, compute-vs-memory-bound, gpu-utilization]
+  - id: sys-hardware-2
+    moduleId: sys-hardware
+    title: "Choosing GPUs and making many work as one"
+    order: 2
+    conceptIds: [ml-hardware-priorities, gpu-interconnect, tensor-pipeline-parallelism, video-engines]
+
+concepts:
+  # ===========================================================================
+  # Lesson 1: What limits speed
+  # ===========================================================================
+  - id: system-bottleneck
+    term: "System bottleneck"
+    aliases: ["Bottleneck (system performance)", "performance bottleneck"]
+    lessonId: sys-hardware-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [throughput, memory-wall, gpu]
+    related: [bottleneck-layer, bottleneck-encoder-decoder, compute-vs-memory-bound, memory-bandwidth, gpu-utilization, video-encoding-decoding, latency]
+    compareWith: [bottleneck-layer]
+    bridges:
+      - conceptId: throughput
+        relation: extends
+        sentence: "Throughput is the rate a system actually delivers; a system bottleneck is the one stage that caps that rate, so the whole system can never go faster than its slowest part."
+      - conceptId: memory-wall
+        relation: extends
+        sentence: "The memory wall (Module 26) is one famous bottleneck, memory failing to feed the cores; the general idea applies to any stage, from disk and network to CPU preprocessing or the GPU itself."
+    definition: "The single slowest part of a system, which limits how fast the whole system can go. Speeding up anything else does not help until that part gets faster."
+    analogy: "A bottle pours only as fast as its narrow neck allows, however wide the body is. In a restaurant kitchen, if one cook plates every dish, a faster grill changes nothing: dishes leave at the plater's pace."
+    analogyLimit: "A bottle's neck never moves. In a computer system the bottleneck shifts: speed up the slowest stage and a different stage becomes the slowest."
+    simpleExplanation: null
+    deepExplanation: |
+      Many computer systems work like an assembly line. A training job, for example, reads images
+      from disk, decodes and augments them on the CPU, copies them to the GPU, computes, and saves
+      results. Each stage has its own maximum rate.
+
+      **The rule.** When work streams through stages like this, the whole system's throughput equals
+      the rate of its **slowest stage**. Faster stages simply wait. That slowest stage is the
+      bottleneck.
+
+      **Finding it.** Measure each stage on its own, or watch which resource sits at its limit while
+      the others idle. A GPU that keeps waiting for data points to a bottleneck before it.
+
+      **Fixing it.** Speed up only that stage: more workers, faster hardware, or less work. Then
+      measure again, because the bottleneck moves to whatever is now slowest.
+
+      **Common bottlenecks in ML:**
+
+      - Data loading and decoding (video decoding, Module 20, is a classic).
+      - Memory speed: the memory wall, cores waiting on VRAM (next concept onward).
+      - Arithmetic speed itself, for math-heavy work.
+      - Communication between GPUs or machines (next lesson).
+
+      The rest of this module is largely about telling these apart.
+    example: |
+      An image-training pipeline (illustrative numbers): the disk can read 2,000 images per second,
+      the CPU can decode and augment 600 per second, and the GPU can train on 1,500 per second.
+
+      The pipeline delivers **600 images per second**, the CPU's rate. The GPU is busy only
+      $600 / 1500 = 40\%$ of the time. Buying a GPU twice as fast changes nothing. Doubling the CPU
+      workers lifts the pipeline to 1,200 per second; tripling them would reach 1,800 for the CPU
+      stage, so the GPU's 1,500 becomes the new bottleneck.
+    confusions: |
+      **Not a bottleneck layer** (Module 8) or the **encoder-decoder bottleneck** (Module 10): those
+      are deliberate narrow points designed into a network. A system bottleneck is an unwanted
+      performance limit. **Busy is not the same as bottleneck:** a stage can look busy while waiting
+      on another. **Rate, not delay:** a bottleneck caps throughput; a stage can add latency (delay)
+      without being the bottleneck if it handles many items at once.
+    disambiguation: "System bottleneck here means the slowest part of a computer system, which limits its overall speed. A bottleneck layer (Module 8) is a deliberate squeeze-compute-expand block inside ResNet-style networks, and the encoder-decoder bottleneck (Module 10) is the narrow middle where an input is compressed into a small code. Those are design choices inside a model; a system bottleneck is a performance limit."
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: memory-bandwidth
+    term: "Memory bandwidth"
+    aliases: []
+    lessonId: sys-hardware-1
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [vram, bandwidth, memory-wall, hbm, system-bottleneck]
+    related: [arithmetic-intensity, compute-vs-memory-bound, ml-hardware-priorities, bus, flash-attention, kv-cache, gpu-interconnect, bits-vs-bytes-units]
+    compareWith: [bandwidth, vram]
+    bridges:
+      - conceptId: bandwidth
+        relation: extends
+        sentence: "Network bandwidth (Module 28) is a link's maximum rate; memory bandwidth is the same 'maximum rate' idea for the path between memory and the processor's cores, quoted in bytes per second and usually tens to hundreds of times faster."
+      - conceptId: memory-wall
+        relation: extends
+        sentence: "The memory wall says compute speed outgrew memory speed; memory bandwidth is the number that measures that memory speed."
+      - conceptId: vram
+        relation: contrasts
+        sentence: "VRAM capacity is how much the GPU's memory can hold; memory bandwidth is how fast that memory can hand data to the cores, a separate spec."
+    definition: "The maximum rate at which data can move between a processor's memory and its cores, usually given in gigabytes or terabytes per second. For a GPU it is how fast VRAM can feed the cores, and it often limits ML speed more than arithmetic does."
+    analogy: "The corridor between the walk-in fridge and the cooks. Its width, and how fast runners move through it, set how many ingredients per minute reach the stoves, no matter how fast the cooks chop."
+    analogyLimit: "Runners can speed up or crowd unpredictably; memory bandwidth is a fixed peak set by the memory's wiring and clock, and real programs reach only part of it, much less when they read scattered, small pieces."
+    simpleExplanation: null
+    deepExplanation: |
+      Every number a GPU core computes on must first travel from VRAM to the core. Memory bandwidth
+      is the top speed of that trip.
+
+      **Where it comes from.** Bandwidth is width times speed:
+
+      $$\text{bandwidth} = \frac{\text{bus width (bits)} \times \text{transfers per second per wire}}{8}$$
+
+      where the bus width is how many wires carry data side by side, and dividing by 8 turns bits into
+      bytes. Graphics cards use **GDDR** memory on a few hundred wires; data center chips use **HBM**
+      with thousands (Module 26). Ordinary system RAM has far fewer, so a CPU gets much less.
+
+      **Peak vs achieved.** The spec is a ceiling. Reading long runs of neighboring data gets close to
+      it; jumping around to scattered small pieces gets far less.
+
+      **Why ML cares.** The learner's notes say GPU cores are so fast they starve, waiting on memory.
+      That is often true: generating text one token at a time reads every weight from VRAM for each
+      token, and the cores mostly wait. But not always: a big matrix multiplication reuses each number
+      many times and can keep the cores busy. Which case you are in depends on how much math a job does
+      per byte, the next two concepts.
+
+      **Units.** Memory bandwidth is quoted in **bytes** per second (GB/s, TB/s). Network bandwidth
+      (Module 28) is usually in **bits** per second (Gb/s). Divide bits by 8 before comparing.
+    example: |
+      A graphics card with a 384-bit memory bus running at 21 billion transfers per second per wire:
+
+      $$384 \times 21 \times 10^9 / 8 = 1008 \times 10^9 \text{ bytes/s} \approx 1 \text{ TB/s}$$
+
+      (This matches the published spec of NVIDIA's RTX 4090, about 1,008 GB/s.) Reading a 14 GB
+      model's weights once takes about $14 \times 10^9 / 1.008 \times 10^{12} \approx 0.014$ s, 14 ms.
+
+      Compare: two channels of DDR5-4800 system RAM, each 64 bits wide, give
+      $2 \times 64 \times 4.8 \times 10^9 / 8 = 76.8$ GB/s. A 10 Gb/s network link moves
+      $10 / 8 = 1.25$ GB/s, so the same 14 GB takes 11.2 s, about 800 times longer than over the card's
+      memory bus.
+    confusions: |
+      **Bandwidth vs capacity:** capacity (GB) is how much fits; bandwidth (GB/s) is how fast it moves.
+      A card can have plenty of one and little of the other. **Memory vs network bandwidth:** same
+      idea, different path and units (bytes vs bits per second). **Bandwidth vs latency:** bandwidth
+      is bytes per second in bulk; latency is the wait for one piece of data. **Not FLOPS:** FLOPS
+      measures arithmetic, bandwidth measures data delivery.
+    disambiguation: "Memory bandwidth is the maximum rate between a processor's memory and its cores, in bytes per second. Bandwidth (network), Module 28, is the maximum rate of a network link, usually in bits per second. Same 'maximum rate' idea, different path; a GPU's memory bus is typically tens to hundreds of times faster than a network link."
+    notesOriginal: |
+      Memory Bandwidth: how fast data moves between memory and cores
+      - GPU cores are VERY fast and starving to do computation, so the bottleneck is how fast we can transfer the data to the core from VRAM and not FLOPS
+    notesCorrection: null
+
+  - id: arithmetic-intensity
+    term: "Arithmetic intensity"
+    aliases: ["operational intensity", "FLOPs per byte"]
+    lessonId: sys-hardware-1
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [memory-bandwidth, flops, memory-wall, matrix-multiplication, bit-and-byte]
+    related: [compute-vs-memory-bound, flash-attention, batching, cuda-tensor-cores, mixed-precision-training, numeric-precision]
+    compareWith: []
+    bridges:
+      - conceptId: memory-wall
+        relation: extends
+        sentence: "Module 26 divided a chip's peak FLOPS by its memory bandwidth to get the operations per byte it needs to stay busy; arithmetic intensity is the matching number for a job, which says which side of the memory wall that job lands on."
+      - conceptId: flops
+        relation: extends
+        sentence: "It takes a job's FLOP count (Module 26) and divides it by the bytes the job must move, turning 'how much math' into 'how much math per trip to memory'."
+      - conceptId: matrix-multiplication
+        relation: extends
+        sentence: "In matrix multiplication (Module 1) every number is used in many products, which is exactly why it has high arithmetic intensity."
+    definition: "The number of floating-point operations a computation does for each byte of data it moves to or from memory. High intensity means lots of math per byte; low intensity means the job mostly shuffles data."
+    analogy: "How much cooking a chef does per trip to the fridge. Slicing one carrot into 200 rounds is many knife strokes per trip; handing out apples one by one is a trip for every single action."
+    analogyLimit: "A recipe fixes the work per ingredient; a program's intensity can often be raised by reorganizing the same math (batching, keeping data on the chip) without changing the answer."
+    simpleExplanation: |
+      Every computation does some math and moves some data in and out of memory. Arithmetic intensity
+      is the ratio between the two: how much math for each piece of data moved. Adding two lists of
+      numbers does one sum per pair fetched, so its intensity is very low. Multiplying two big matrices
+      reuses each number in many products, so its intensity is high. Comparing a job's intensity with
+      what the chip needs tells you whether the cores will be busy or waiting on memory.
+    deepExplanation: |
+      **Definition.**
+
+      $$I = \frac{\text{FLOPs performed}}{\text{bytes moved to and from memory}}$$
+
+      where $I$ is the arithmetic intensity in FLOPs per byte. "Memory" here means the GPU's main
+      memory (VRAM), not the tiny on-chip memories. Count the bytes the job must read and write at
+      least once.
+
+      **Three cases** (16-bit numbers, 2 bytes each, unless stated):
+
+      1. **Adding two arrays** of 32-bit numbers: per element, read 8 bytes, write 4, do 1 FLOP:
+         $I = 1/12$. Hopelessly low.
+      2. **Matrix times vector**, a $d \times d$ weight matrix times one input vector: $2d^2$ FLOPs (a
+         multiply and an add per weight) and about $2d^2$ bytes, almost all of it the weights:
+         $I \approx 1$. Each weight is fetched, used once, and discarded. This is a language model
+         generating one token for one user.
+      3. **Matrix times matrix**, two $n \times n$ matrices: $2n^3$ FLOPs, but only $3 \times 2n^2$
+         bytes (read two matrices, write one), so $I = n/3$. Large $n$ gives intensity in the
+         hundreds or thousands.
+
+      **Batching raises intensity.** Multiply the same $d \times d$ matrix by $B$ vectors at once:
+      FLOPs grow $B$ times while the weight bytes stay the same, so $I \approx B$ while $B$ is much
+      smaller than $d$. Serving many users together is cheaper per user for exactly this reason.
+
+      **Compare with the chip.** A chip needs $\text{peak FLOPS} / \text{bandwidth}$ FLOPs per byte to
+      keep its cores busy (Module 26). Jobs below that are limited by memory; above it, by arithmetic.
+      That comparison is the next concept.
+
+      **Edge cases.**
+
+      - **Fewer bits per number raises intensity:** the same math on 16-bit instead of 32-bit numbers
+        moves half the bytes.
+      - **Real code can do worse than the minimum** if it reloads the same data. Tiling, keeping a
+        block of data on the chip while it is reused, and algorithms like Flash Attention (Module 11)
+        exist to approach the minimum.
+    example: |
+      16-bit numbers throughout; illustrative chip needs 50 FLOPs per byte (100 TFLOPS, 2 TB/s).
+
+      - **$4096 \times 4096$ times $4096 \times 4096$:** $2 \times 4096^3 \approx 1.37 \times 10^{11}$
+        FLOPs; bytes $3 \times 4096^2 \times 2 \approx 1.01 \times 10^8$; $I \approx 1365$. Far above 50.
+      - **$4096 \times 4096$ matrix times one vector:** $2 \times 4096^2 = 33{,}554{,}432$ FLOPs;
+        bytes $4096^2 \times 2 + 2 \times 4096 \times 2 = 33{,}570{,}816$; $I \approx 1.0$. Far below 50.
+      - **Same matrix times 64 vectors:** $64 \times 33{,}554{,}432 = 2{,}147{,}483{,}648$ FLOPs;
+        bytes $33{,}554{,}432 + 2 \times 64 \times 4096 \times 2 = 34{,}603{,}008$; $I \approx 62$.
+        Batching 64 inputs lifts it past 50.
+    confusions: |
+      **Not FLOPS:** FLOPS is a chip's speed; arithmetic intensity is a property of a job (a ratio, with
+      no time in it). **Not "more work":** a job can do enormous amounts of math and still have low
+      intensity if it moves even more data. **Bytes from main memory, not caches:** data reused from
+      on-chip memory doesn't count again, which is why tiling raises effective intensity.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: compute-vs-memory-bound
+    term: "Compute-bound vs memory-bound"
+    aliases: ["compute-bound", "memory-bound", "roofline model"]
+    lessonId: sys-hardware-1
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [arithmetic-intensity, system-bottleneck, memory-bandwidth, flops, memory-wall]
+    related: [flash-attention, kv-cache, batching, gpu-utilization, ml-hardware-priorities, next-token-prediction, quantization, tokens-per-second, mixed-precision-training]
+    compareWith: []
+    bridges:
+      - conceptId: system-bottleneck
+        relation: special-case-of
+        sentence: "These are the two most common system bottlenecks inside a GPU: the arithmetic units, or the path from memory."
+      - conceptId: arithmetic-intensity
+        relation: extends
+        sentence: "Compare a job's arithmetic intensity with the chip's FLOPs-per-byte ratio: below it the job is memory-bound, above it compute-bound."
+      - conceptId: memory-wall
+        relation: extends
+        sentence: "The memory wall is why so much ML work is memory-bound: chips gained FLOPS faster than bandwidth, so ever more jobs fall on the memory side of the line."
+    definition: "A computation is compute-bound when the processor's arithmetic speed limits it, and memory-bound when the rate of moving data from memory limits it. Knowing which applies tells you which upgrade or optimization will actually help."
+    analogy: "A kitchen is cook-bound when ingredients pile up waiting to be chopped, and corridor-bound when cooks stand idle waiting for runners from the fridge. Hiring more cooks helps only the first; widening the corridor helps only the second."
+    analogyLimit: "A kitchen is usually one or the other all evening; a program switches step by step (one layer compute-bound, the next memory-bound), and some steps are limited by neither, for example by communication or by tiny tasks with high startup overhead."
+    simpleExplanation: |
+      Every GPU job needs two things: numbers delivered from memory, and arithmetic done on them.
+      Whichever is slower sets the pace. If the job does a lot of math on each number it fetches, the
+      arithmetic units are the limit: it is compute-bound. If it does little math per number, the cores
+      wait for data: it is memory-bound. Knowing which tells you whether a faster chip, faster memory,
+      or a smarter way of organizing the work will help.
+    deepExplanation: |
+      **The roofline model** (Williams, Waterman and Patterson, 2009) puts this in one formula:
+
+      $$\text{attainable FLOPS} = \min(\text{peak FLOPS},\; I \times B)$$
+
+      where $I$ is the job's arithmetic intensity (FLOPs per byte) and $B$ is memory bandwidth (bytes
+      per second). $I \times B$ is how many FLOPs per second memory can feed; the chip can never beat
+      its peak. Whichever is smaller wins.
+
+      **The ridge point** is where the two meet: $I^* = \text{peak FLOPS} / B$. Below $I^*$ the job is
+      **memory-bound** and its speed rises in proportion to bandwidth. Above it the job is
+      **compute-bound** and flat at peak. Plotted with intensity across and attainable FLOPS up, the
+      graph is a sloped line that hits a flat roof: hence "roofline".
+
+      **What helps when.**
+
+      - *Memory-bound:* move fewer bytes (16- or 8-bit numbers), reuse data on chip (tiling, fusing
+        several steps into one pass, Flash Attention), batch more inputs per weight read, or buy
+        bandwidth (HBM). More FLOPS does nothing.
+      - *Compute-bound:* more FLOPS, or lower-precision math that runs on Tensor Cores (as in mixed
+        precision training, Module 9). More bandwidth does nothing.
+
+      **ML examples.**
+
+      - Language model text generation, one token at a time for a few users, is memory-bound: each
+        step reads every weight for a handful of FLOPs each.
+      - Processing the prompt itself, all tokens at once, is compute-bound: the weights are reused
+        across every token.
+      - Training with large batches spends most of its time in big matrix multiplications, which are
+        usually compute-bound; the element-by-element steps in between (activations, normalization)
+        are memory-bound.
+
+      **Edge cases.** Some jobs are limited by neither: by launching many tiny GPU programs (overhead),
+      by the CPU, or by communication between GPUs. The roofline also ignores caches; it is a guide,
+      not a stopwatch.
+    example: |
+      Illustrative chip: 100 TFLOPS peak, 2 TB/s. Ridge point $I^* = 10^{14} / (2 \times 10^{12}) = 50$
+      FLOPs per byte.
+
+      | Job | $I$ (FLOPs/byte) | $I \times B$ | Attainable | Bound |
+      | --- | --- | --- | --- | --- |
+      | Add two FP32 arrays | 1/12 | 0.17 TFLOPS | 0.17 TFLOPS | memory |
+      | Matrix × 1 vector | about 1 | 2 TFLOPS | 2 TFLOPS | memory |
+      | Matrix × 64 vectors | about 62 | 124 TFLOPS | 100 TFLOPS | compute |
+      | $4096 \times 4096$ matrix product | about 1365 | 2730 TFLOPS | 100 TFLOPS | compute |
+
+      Doubling bandwidth to 4 TB/s would double the first two rows and leave the last two unchanged.
+    confusions: |
+      **Memory-bound is not "out of memory":** it is about speed (bandwidth), not capacity; a model can
+      fit easily and still be memory-bound. **A label for a step, not a whole model:** different
+      layers and phases (prompt vs generation) land on different sides. **Not shown by a utilization
+      percentage:** a memory-bound GPU can report itself as fully busy (next concept).
+    visual:
+      kind: diagram
+      spec: |
+        Roofline chart. X axis: arithmetic intensity (FLOPs per byte), logarithmic, 0.05 to 2000.
+        Y axis: attainable TFLOPS, logarithmic, 0.1 to 200. Draw the roof for the illustrative chip:
+        a sloped line y = 2 × x (bandwidth 2 TB/s) rising until x = 50, then flat at y = 100 (peak).
+        Label the sloped part "memory-bound: speed = intensity × bandwidth" and the flat part
+        "compute-bound: speed = peak FLOPS"; mark the ridge point at x = 50. Plot four dots on the roof:
+        array add (1/12, 0.17), matrix × vector (1, 2), matrix × 64 vectors (62, 100), large matrix
+        product (1365, 100). Optional toggle: raise bandwidth to 4 TB/s and show the slope move up and
+        the ridge move left to 25.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: gpu-utilization
+    term: "GPU utilization"
+    aliases: ["GPU util"]
+    lessonId: sys-hardware-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [gpu, cuda-kernel, flops, compute-vs-memory-bound, system-bottleneck]
+    related: [cuda-tensor-cores, memory-bandwidth, ml-hardware-priorities, distributed-data-parallel]
+    compareWith: []
+    bridges:
+      - conceptId: cuda-kernel
+        relation: extends
+        sentence: "The usual utilization figure counts the share of time at least one CUDA kernel was running on the GPU, not how much of the GPU each kernel used."
+      - conceptId: flops
+        relation: contrasts
+        sentence: "Peak FLOPS is what the chip could do; achieved FLOPs per second divided by peak is what it really did, and a utilization percentage does not show that."
+    definition: "How busy a GPU is, as reported by monitoring tools. The common figure from NVIDIA's nvidia-smi tool is the share of time any GPU program was running, which says little about how much of the chip's arithmetic was actually used."
+    analogy: "A sign saying the restaurant kitchen was 'open' 100% of the evening. True, but one cook may have been working while nine stood idle: the sign counts open time, not cooking done."
+    analogyLimit: "A manager can walk in and see idle cooks; the headline GPU number cannot. You need other counters, such as how many of the chip's processing blocks were active, or FLOPs achieved, to see the idle parts."
+    simpleExplanation: null
+    deepExplanation: |
+      **What the familiar number means.** NVIDIA documents nvidia-smi's "GPU-Util" as the percentage of
+      time, over a recent sample period, during which one or more kernels (GPU programs) was executing.
+      It is a measure of **time busy**, not of **work done**.
+
+      **Why it misleads.**
+
+      - A kernel that keeps only a small part of the chip working still counts as 100% busy.
+      - A memory-bound kernel whose cores mostly wait for data also counts as fully busy.
+      - So 100% can sit next to a tiny fraction of peak FLOPS.
+
+      **Better measures.**
+
+      - **SM activity**: the share of the GPU's processing blocks (streaming multiprocessors, Module 26)
+        doing work, from NVIDIA's profiling and monitoring tools.
+      - **Tensor Core activity**: whether the fast matrix units are in use.
+      - **Model FLOPs utilization (MFU)**: the FLOPs your model needs per second at the speed you
+        actually achieve, divided by the chip's peak. For training, FLOPs per token are commonly
+        estimated as about 6 times the number of weights (forward pass about 2, backward pass about
+        twice that). Even well-tuned large training runs report MFU well below 100%.
+
+      **Low readings are still useful.** If utilization is low, the GPU is idle part of the time:
+      something before it (data loading, the CPU, communication) is the bottleneck.
+    example: |
+      Illustrative: a 1-billion-weight model trains at 20,000 tokens per second on one GPU with a peak
+      of 300 TFLOPS (in the format used). nvidia-smi shows 98%.
+
+      FLOPs needed per second: $6 \times 10^9 \times 20{,}000 = 1.2 \times 10^{14}$, which is 120 TFLOPS.
+
+      MFU $= 120 / 300 = 40\%$. The GPU is "busy" almost all the time, yet 60% of its arithmetic
+      capacity goes unused.
+    confusions: |
+      **Utilization vs memory use:** nvidia-smi also shows how many GB of VRAM are allocated; full
+      memory says nothing about speed. **Utilization vs MFU:** time with any kernel running vs share of
+      peak arithmetic achieved. **High is not proof of efficiency; low is a real warning sign.**
+    notesOriginal: null
+    notesCorrection: null
+
+  # ===========================================================================
+  # Lesson 2: Choosing GPUs and making many work as one
+  # ===========================================================================
+  - id: ml-hardware-priorities
+    term: "ML hardware priorities"
+    aliases: []
+    lessonId: sys-hardware-2
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [vram, memory-bandwidth, flops, compute-vs-memory-bound, mixed-precision-training, next-token-prediction]
+    related: [model-parallelism, parameter-sharding, quantization, kv-cache, gpu-interconnect, tokens-per-second, hbm, numeric-precision]
+    compareWith: []
+    bridges:
+      - conceptId: vram
+        relation: extends
+        sentence: "Module 26 said the model must fit in VRAM; this rule ranks that first, because a model that does not fit cannot run at all, and only then asks about speed."
+      - conceptId: compute-vs-memory-bound
+        relation: extends
+        sentence: "Bandwidth outranks FLOPS for generating text because token-by-token generation is memory-bound; for compute-bound work such as large-batch training, FLOPS climbs back up the list."
+      - conceptId: mixed-precision-training
+        relation: extends
+        sentence: "Module 9's figure of about 16 bytes per weight for Adam in mixed precision is why training needs several times the VRAM of simply running the same model."
+    definition: "A rule of thumb for choosing GPUs for ML: first check that the model and its working data fit in VRAM, then compare memory bandwidth, then FLOPS. The order fits running large models; for training, compute often matters as much as bandwidth once everything fits."
+    analogy: "Choosing a kitchen for a banquet: first, does the walk-in fridge hold all the ingredients? Then, how fast can runners bring them to the stations? Only then, how fast are the cooks? A brilliant cook is no use if the ingredients don't fit in the building."
+    analogyLimit: "A banquet menu is fixed; a model that doesn't fit can be shrunk (fewer bits per number) or split across several GPUs, so capacity is a hard limit for one setup, not for the task."
+    simpleExplanation: null
+    deepExplanation: |
+      The learner's notes give the order; here is why it holds, and when it shifts.
+
+      1. **Capacity: does it fit?** To run a model, VRAM must hold the weights (number of weights ×
+         bytes per weight) plus working memory: intermediate results, and for language models the
+         saved attention data for every earlier token (the KV cache, Module 32), which grows with
+         context length and the number of users. To train, add gradients and optimizer state: about
+         16 bytes per weight with Adam in mixed precision, plus activations. So weight count sets the
+         baseline, as the notes say, but working memory can add a lot. If it doesn't fit: store fewer
+         bits per weight, split the model across GPUs (Module 9, and this lesson), or get more memory.
+      2. **Bandwidth: how fast can memory feed it?** Generating text one token at a time reads every
+         weight once per token, so it is memory-bound. A rough ceiling on tokens per second for one
+         user is bandwidth divided by the bytes of weights.
+      3. **FLOPS: how fast can it compute?** This decides speed for compute-bound work: processing long
+         prompts, serving many users in large batches, and training.
+
+      **When the order changes.** For **training** large models, once the model fits (often split over
+      many GPUs), most time goes to big matrix multiplications that are compute-bound, so FLOPS (in
+      the right number format) and fast links between GPUs matter as much as bandwidth. The rule is a
+      good first filter, not a law.
+    example: |
+      A 7-billion-weight language model in 16-bit numbers (2 bytes each):
+
+      - **Weights:** $7 \times 10^9 \times 2 = 14$ GB. A 12 GB card can't hold it; a 24 GB card can,
+        with about 10 GB left for working memory.
+      - **Generation speed ceiling** for one user: on a card with 1 TB/s,
+        $10^{12} / (14 \times 10^9) \approx 71$ tokens per second; at 2 TB/s, about 143. The math per
+        token is only about $2 \times 7 \times 10^9 = 14$ GFLOPs, so 71 tokens per second uses about
+        1 TFLOPS, a sliver of any modern GPU's peak. Bandwidth decides.
+      - **Training it** with Adam in mixed precision: $7 \times 10^9 \times 16 = 112$ GB before
+        activations, more than one 80 GB GPU: it must be split across GPUs.
+    confusions: |
+      **A rule of thumb, not a law:** the right order depends on the workload. **Capacity vs bandwidth:**
+      "80 GB" and "2 TB/s" are different specs; a card can be strong on one and weak on the other.
+      **FLOPS figures depend on number format:** compare the format you will actually use (16-bit,
+      8-bit), not the biggest number on the box. **Running vs training memory:** training needs several
+      times more VRAM for the same model.
+    notesOriginal: |
+      Priority for ML hardware:
+      - Does model fit in VRAM (capacity)
+        - Capacity is ususally determined by number of model parameters
+      - How fast can VRAM feed data to the cores (memory bandwidth)
+      - How fast can cores compute (FLOPS)
+    notesCorrection: null
+
+  - id: gpu-interconnect
+    term: "GPU interconnect"
+    aliases: ["NVLink", "GPU-to-GPU interconnect"]
+    lessonId: sys-hardware-2
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [pcie-slot, memory-bandwidth, distributed-data-parallel, gpu]
+    related: [tensor-pipeline-parallelism, parameter-sharding, model-parallelism, system-bottleneck, ethernet, bandwidth, hbm]
+    compareWith: [pcie-slot]
+    bridges:
+      - conceptId: pcie-slot
+        relation: contrasts
+        sentence: "PCIe (Module 26) is the general-purpose link every GPU uses to reach the CPU; NVLink-style interconnects are extra direct GPU-to-GPU links, many times faster, added because PCIe became the bottleneck for multi-GPU work."
+      - conceptId: distributed-data-parallel
+        relation: extends
+        sentence: "DDP (Module 9) averages gradients across GPUs every step; the interconnect is the road those gradients travel, so its speed decides how much time goes to communicating instead of computing."
+    definition: "The links that carry data directly between GPUs, such as NVIDIA's NVLink, which is many times faster than the general-purpose PCIe connection. Fast links let many GPUs work on one model without spending most of their time waiting for each other."
+    analogy: "Wide pass-through windows between neighboring kitchens. Without them, every tray goes out the front door, down the street (the shared PCIe path) and in next door; with a window, kitchens hand food straight across."
+    analogyLimit: "Kitchens pass food sideways now and then; GPUs training one model exchange data every step, and with some splits inside every layer, so the window's speed can set the pace of the whole team."
+    simpleExplanation: null
+    deepExplanation: |
+      **Why it exists.** When several GPUs train one model, they constantly exchange data: averaged
+      gradients in DDP, gathered weights in parameter sharding, partial results in tensor parallelism
+      (next concept). Over PCIe alone, that traffic can become the system bottleneck.
+
+      **Inside one server.**
+
+      - **PCIe**: every GPU has it; it is shared with other devices and often passes through the CPU
+        or a PCIe switch.
+      - **NVLink**: NVIDIA's direct GPU-to-GPU links. As a published example, NVIDIA lists the H100
+        (SXM version) at 900 GB/s of NVLink bandwidth versus 128 GB/s for its PCIe 5.0 connection,
+        both counting the two directions together.
+      - **NVSwitch**: switch chips that connect every GPU in a server (commonly 8) to every other at
+        full NVLink speed.
+      - Other makers have their own versions (AMD's Infinity Fabric links, Google's inter-chip links
+        between TPUs).
+
+      **Between servers.** Network cards using InfiniBand or fast Ethernet (Module 28) link servers.
+      These are slower than NVLink, which is why the most talkative work is kept inside one server.
+
+      **Keep perspective.** Even NVLink is several times slower than a GPU's own HBM, so moving data
+      between GPUs is always more expensive than reading local memory.
+    example: |
+      Exchanging 14 GB of 16-bit gradients for a 7-billion-weight model, in one direction, using the
+      H100 figures above (half of each two-way number):
+
+      - **PCIe 5.0:** $14 / 64 \approx 0.22$ s.
+      - **NVLink:** $14 / 450 \approx 0.031$ s, about 7 times faster.
+
+      If each training step's math takes about a second, PCIe would add over 20% waiting; NVLink about
+      3%. (Real all-reduce traffic patterns differ in detail; the ratio is the point.)
+    confusions: |
+      **Not the PCIe slot:** PCIe connects the GPU to the rest of the computer; NVLink connects GPUs to
+      each other. **Not memory bandwidth:** that is a GPU reading its own VRAM, still several times
+      faster than any link between GPUs. **Not the network:** server-to-server links (InfiniBand,
+      Ethernet) are a separate, slower tier.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: tensor-pipeline-parallelism
+    term: "Tensor and pipeline parallelism"
+    aliases: ["tensor parallelism", "pipeline parallelism"]
+    lessonId: sys-hardware-2
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [model-parallelism, parameter-sharding, gpu-interconnect, matrix-multiplication, distributed-data-parallel]
+    related: [transformer, data-sharding, mixture-of-experts, gradient-accumulation, parallelism, system-bottleneck]
+    compareWith: [parameter-sharding]
+    bridges:
+      - conceptId: model-parallelism
+        relation: extends
+        sentence: "Module 9 introduced model parallelism as splitting one model across GPUs; these are its two main forms: split inside each layer (tensor) or split the stack of layers (pipeline)."
+      - conceptId: parameter-sharding
+        relation: contrasts
+        sentence: "Parameter sharding also spreads the weights across GPUs, but each GPU gathers a whole layer and computes all of it on its own data; tensor parallelism never gathers, each GPU computes only its slice of the same layer."
+      - conceptId: gpu-interconnect
+        relation: extends
+        sentence: "Tensor parallelism exchanges results inside every layer, so it is kept among GPUs joined by NVLink; pipeline parallelism passes only activations between stages, so it can span slower links between servers."
+    definition: "Two ways to split one model across GPUs. Tensor parallelism cuts each layer's weight matrices into pieces computed side by side on different GPUs; pipeline parallelism gives each GPU a different group of consecutive layers and passes results from one to the next."
+    analogy: "Pipeline parallelism is an assembly line: each car moves from station to station, and each station (GPU) adds its layers. Tensor parallelism is four workers bolting on the four wheels of the same car at the same moment, who must check in with each other before the car moves on."
+    analogyLimit: "Wheels are independent; split matrix pieces must be combined (added up or joined) after each layer, and that combining traffic, not the work itself, is tensor parallelism's main cost."
+    simpleExplanation: |
+      When a model is too big for one GPU, it has to be split. Pipeline parallelism splits it by depth:
+      the first GPU runs the first few layers, then hands its results to the next GPU, like stations on
+      an assembly line. Tensor parallelism splits each layer itself: several GPUs each do part of the
+      same big multiplication at the same time, then combine their pieces. Tensor parallelism needs very
+      fast links because the GPUs talk inside every layer, while pipeline parallelism talks less but
+      leaves some GPUs idle while work makes its way down the line.
+    deepExplanation: |
+      **Tensor parallelism.** A layer computes $Y = XW$, where $X$ holds the inputs, $W$ the weights
+      and $Y$ the outputs. Cut $W$ by columns into $K$ blocks $W_1, \dots, W_K$, one per GPU. GPU $i$
+      computes $XW_i$, which is its block of output columns. For a transformer's feed-forward block,
+      the next weight matrix is then cut by rows, so each GPU can continue on its own block and produce
+      a partial result; one **all-reduce** (every GPU sends its partial sums and receives the total)
+      combines them. Each GPU stores $1/K$ of the weights and does $1/K$ of the math. Because GPUs
+      synchronize within every block, tensor parallelism is usually kept inside one NVLink-connected
+      server (commonly up to 8 GPUs). This layout was popularized by NVIDIA's Megatron-LM.
+
+      **Pipeline parallelism.** Split the layers into $p$ consecutive **stages**, one per GPU.
+      Activations flow forward stage to stage, gradients flow back. Run naively, only one stage works
+      at a time. So each batch is cut into $m$ **micro-batches** that follow each other down the line,
+      keeping several stages busy at once. Idle time at the start and end, the **bubble**, remains; in
+      the simple GPipe-style schedule it is
+
+      $$\text{bubble fraction} = \frac{p - 1}{m + p - 1}$$
+
+      so more micro-batches mean less idle time. Only activations at stage boundaries cross between
+      GPUs, so pipelines can span servers.
+
+      **Combining them.** Large training runs use all three: tensor parallelism inside a server,
+      pipeline parallelism across servers, and data parallelism (copies of the whole arrangement on
+      different data) on top, sometimes called **3D parallelism**, often with parameter sharding too.
+
+      **Edge cases.** Stages must be balanced, or the slowest stage becomes the bottleneck. Pipelines
+      need many micro-batches, which pushes toward large batches. Tensor parallelism has nothing to do
+      with Tensor Cores; "tensor" just means the arrays being split.
+    example: |
+      **Tensor:** an $8192 \times 8192$ weight matrix in 16-bit numbers takes
+      $8192^2 \times 2 = 134{,}217{,}728$ bytes, about 134 MB. Split by columns over 4 GPUs, each holds
+      an $8192 \times 2048$ block: 33,554,432 bytes, about 34 MB, and computes a quarter of the output.
+
+      **Pipeline:** 4 stages ($p = 4$). With 8 micro-batches the bubble is $3 / 11 \approx 27\%$ of the
+      time; with 32 micro-batches, $3 / 35 \approx 8.6\%$.
+    confusions: |
+      **Not DDP:** DDP copies the whole model to every GPU; these split it. **Not parameter sharding:**
+      sharding stores slices but computes whole layers after gathering; tensor parallelism computes in
+      slices. **Tensor parallelism is not Tensor Cores.** **Pipeline parallelism is not a data
+      pipeline:** it splits the model's layers, not the data loading steps.
+    visual:
+      kind: diagram
+      spec: |
+        Two panels. Left, "Tensor parallelism": one layer's weight matrix drawn as a wide rectangle cut
+        into 4 vertical strips, each a different color and labeled GPU 1 to GPU 4; the same input X
+        feeds all four; their output strips meet at an "all-reduce" box, with NVLink arrows between the
+        GPUs. Right, "Pipeline parallelism": a time chart with 4 rows (GPU 1 to 4, each holding a block
+        of layers) and colored boxes for micro-batches 1 to 8 moving diagonally down and right, with
+        the empty triangles at the start and end shaded and labeled "bubble".
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: video-engines
+    term: "Video encode/decode engines"
+    aliases: ["NVENC", "NVDEC", "hardware video engines"]
+    lessonId: sys-hardware-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [video-encoding-decoding, codec, gpu, cuda-tensor-cores]
+    related: [frame-rate, bit-rate, memory-bandwidth, system-bottleneck, graphics-card, vram]
+    compareWith: [cuda-tensor-cores]
+    bridges:
+      - conceptId: video-encoding-decoding
+        relation: extends
+        sentence: "Module 20's encoding and decoding can run as software on general cores; video engines are dedicated circuits on the GPU that do only that job, quickly and with little power."
+      - conceptId: cuda-tensor-cores
+        relation: contrasts
+        sentence: "CUDA and Tensor Cores are programmable arithmetic units that run your model; video engines are fixed-function blocks that only encode or decode supported codecs and cannot run model math."
+    definition: "Dedicated fixed-function circuits on a GPU that encode or decode video in standard codecs, such as NVIDIA's NVENC (encoder) and NVDEC (decoder). They are separate from the CUDA and Tensor Cores, so video work barely slows model computation."
+    analogy: "A juicing machine in the corner of the kitchen: it does one job, fast and cheaply, without taking a cook off the line. It can't cook anything else, though, and it still uses the same counter space and the same runners."
+    analogyLimit: "A juicer takes any fruit; a video engine handles only the codecs, resolutions and features built into that chip. A codec newer than the chip (such as AV1 on older GPUs) falls back to slower software."
+    simpleExplanation: null
+    deepExplanation: |
+      **What they are.** Encoding and decoding video (Module 20) are fixed, well-defined procedures
+      for each codec. Rather than run them on general cores, GPU makers build small dedicated circuits
+      for them: NVIDIA's **NVENC** and **NVDEC**, AMD's VCN, Intel's Quick Sync. A GPU may have one or
+      several of each. Each generation supports a specific list of codecs; newer ones add formats
+      such as AV1.
+
+      **Why separate hardware.** A fixed-function circuit does one job with far less power and chip
+      area than general cores would need, and it runs alongside them. That is why, as the learner's
+      notes say, playing 4K video or recording the screen barely affects compute.
+
+      **Barely, not zero.** The engines share the GPU's memory: decoded frames take VRAM and memory
+      bandwidth, and steps around the engine, such as resizing frames or converting their colors to
+      RGB, usually run on the CUDA cores. Power and heat are shared too.
+
+      **Not every GPU has both.** Engine counts and codec support vary by model; some data center
+      GPUs built for training include decoders but no encoders. Check the vendor's support table.
+
+      **Why ML cares.** Training on video, or running detectors on live camera streams, needs every
+      frame decoded. Decoding on the CPU can become the system bottleneck that leaves the GPU waiting;
+      decoding on the GPU's engines, straight into GPU memory, often removes it.
+    example: |
+      A server runs a person detector on 20 camera streams, each 1080p at 30 FPS. Each decoded frame is
+      $1920 \times 1080 \times 3 = 6{,}220{,}800$ bytes (Module 20), so one stream produces
+      $6{,}220{,}800 \times 30 = 186{,}624{,}000$ bytes per second of frames, and 20 streams about
+      3.7 GB/s.
+
+      Decoding on the GPU's video engines keeps the CPU free and the frames already in VRAM. Writing
+      3.7 GB/s of frames is a small but real share of a card with about 1 TB/s of memory bandwidth:
+      the engine is separate, the memory is not.
+    confusions: |
+      **Not CUDA cores:** video engines are fixed-function and cannot run model math; CUDA and Tensor
+      Cores are programmable. **Not the codec:** a codec is the compression format (H.264, AV1); the
+      engine is hardware that implements some codecs. **Not free:** they share VRAM, memory bandwidth
+      and power with everything else.
+    notesOriginal: |
+      Video Encoding/Decoding: converting videos between formats
+      - Encode huge raw frames into manageable file
+      - Decode to turn it into displayable frames
+      - Modern GPU have a dedicated hardware for this, so video encoding or playing 4K video doesnt affect compute performance
+    notesCorrection: null
+
+flashcards:
+  # --- system-bottleneck ---
+  - id: system-bottleneck-t2m
+    kind: term_to_meaning
+    conceptId: system-bottleneck
+    front: "System bottleneck"
+    back: |
+      The single slowest part of a system, which caps the whole system's speed. Speeding up anything
+      else does not help; fix it and the bottleneck moves elsewhere.
+
+      *Analogy:* a bottle pours only as fast as its neck allows.
+  - id: system-bottleneck-m2t
+    kind: meaning_to_term
+    conceptId: system-bottleneck
+    front: "_____: the slowest stage of a pipeline of hardware or software, which limits the throughput of everything else."
+    back: "System bottleneck"
+
+  # --- memory-bandwidth ---
+  - id: memory-bandwidth-t2m
+    kind: term_to_meaning
+    conceptId: memory-bandwidth
+    front: "Memory bandwidth"
+    back: |
+      The maximum rate data can move between memory and the processor's cores, in GB/s or TB/s. For a
+      GPU: how fast VRAM can feed the cores. Set by bus width × transfer rate.
+
+      *Analogy:* the corridor from the fridge to the cooks.
+  - id: memory-bandwidth-m2t
+    kind: meaning_to_term
+    conceptId: memory-bandwidth
+    front: "_____: how many bytes per second a GPU's VRAM can deliver to its cores, the spec that caps token-by-token text generation speed."
+    back: "Memory bandwidth"
+  - id: memory-bandwidth-cloze
+    kind: cloze
+    conceptId: memory-bandwidth
+    front: "Memory bandwidth = bus width (bits) × transfers per second per wire ÷ [...]."
+    back: "8 (to turn bits into bytes)"
+
+  # --- arithmetic-intensity ---
+  - id: arithmetic-intensity-t2m
+    kind: term_to_meaning
+    conceptId: arithmetic-intensity
+    front: "Arithmetic intensity"
+    back: |
+      FLOPs performed per byte moved to or from memory. Array addition: about 1/12. Matrix × vector:
+      about 1. Large matrix × matrix: hundreds or more. Batching raises it.
+
+      *Analogy:* how much cooking per trip to the fridge.
+  - id: arithmetic-intensity-m2t
+    kind: meaning_to_term
+    conceptId: arithmetic-intensity
+    front: "_____: a job's ratio of floating-point operations to bytes of memory traffic, compared against a chip's peak FLOPS ÷ bandwidth."
+    back: "Arithmetic intensity"
+  - id: arithmetic-intensity-cloze
+    kind: cloze
+    conceptId: arithmetic-intensity
+    front: "Multiplying one weight matrix by B input vectors at once raises arithmetic intensity to about [...] FLOPs per byte (in 16-bit numbers, B much smaller than the matrix size)."
+    back: "B"
+
+  # --- compute-vs-memory-bound ---
+  - id: compute-vs-memory-bound-t2m
+    kind: term_to_meaning
+    conceptId: compute-vs-memory-bound
+    front: "Compute-bound vs memory-bound"
+    back: |
+      Compute-bound: arithmetic speed limits the job. Memory-bound: moving data from memory limits it.
+      Roofline: attainable FLOPS = min(peak, intensity × bandwidth); the switch-over is at peak ÷ bandwidth.
+
+      *Analogy:* waiting on cooks vs waiting on runners from the fridge.
+  - id: compute-vs-memory-bound-m2t
+    kind: meaning_to_term
+    conceptId: compute-vs-memory-bound
+    front: "_____: the split between jobs limited by a chip's arithmetic and jobs limited by data delivery, drawn as a sloped line meeting a flat roof."
+    back: "Compute-bound vs memory-bound (the roofline model)"
+  - id: compute-vs-memory-bound-cloze
+    kind: cloze
+    conceptId: compute-vs-memory-bound
+    front: "Generating text one token at a time for a single user is usually [...]-bound, while processing the whole prompt at once is usually compute-bound."
+    back: "memory"
+
+  # --- gpu-utilization ---
+  - id: gpu-utilization-t2m
+    kind: term_to_meaning
+    conceptId: gpu-utilization
+    front: "GPU utilization"
+    back: |
+      How busy a GPU is. nvidia-smi's figure is the share of time any kernel was running, not the share
+      of arithmetic used: 100% can mean a small fraction of peak FLOPS. Better: SM activity, MFU.
+
+      *Analogy:* a kitchen "open 100%" with nine of ten cooks idle.
+  - id: gpu-utilization-m2t
+    kind: meaning_to_term
+    conceptId: gpu-utilization
+    front: "_____: the busy-time percentage reported by tools like nvidia-smi, which can read near 100% while most of the chip's arithmetic sits unused."
+    back: "GPU utilization"
+
+  # --- ml-hardware-priorities ---
+  - id: ml-hardware-priorities-t2m
+    kind: term_to_meaning
+    conceptId: ml-hardware-priorities
+    front: "ML hardware priorities"
+    back: |
+      Rule of thumb: (1) VRAM capacity: does the model plus working memory fit? (2) Memory bandwidth.
+      (3) FLOPS. Fits running large models; for training, compute often matters as much as bandwidth.
+
+      *Analogy:* fridge size, then corridor speed, then cook speed.
+  - id: ml-hardware-priorities-m2t
+    kind: meaning_to_term
+    conceptId: ml-hardware-priorities
+    front: "_____: the rule of thumb for picking GPUs that ranks memory capacity first, memory speed second and arithmetic speed third."
+    back: "ML hardware priorities"
+
+  # --- gpu-interconnect ---
+  - id: gpu-interconnect-t2m
+    kind: term_to_meaning
+    conceptId: gpu-interconnect
+    front: "GPU interconnect"
+    back: |
+      Direct GPU-to-GPU links such as NVIDIA's NVLink (with NVSwitch connecting all GPUs in a server),
+      many times faster than PCIe. Carries gradients, gathered weights and partial results.
+
+      *Analogy:* pass-through windows between kitchens.
+  - id: gpu-interconnect-m2t
+    kind: meaning_to_term
+    conceptId: gpu-interconnect
+    front: "_____: the fast direct links between GPUs in one server that carry training traffic without going over the general-purpose expansion bus."
+    back: "GPU interconnect (e.g. NVLink)"
+
+  # --- tensor-pipeline-parallelism ---
+  - id: tensor-pipeline-parallelism-t2m
+    kind: term_to_meaning
+    conceptId: tensor-pipeline-parallelism
+    front: "Tensor and pipeline parallelism"
+    back: |
+      Tensor: split each layer's weight matrices across GPUs, compute slices side by side, combine
+      (needs NVLink-speed links). Pipeline: give each GPU a block of consecutive layers and pass
+      activations along, with micro-batches to shrink the idle "bubble".
+
+      *Analogy:* four workers on one car vs an assembly line.
+  - id: tensor-pipeline-parallelism-m2t
+    kind: meaning_to_term
+    conceptId: tensor-pipeline-parallelism
+    front: "_____: the two forms of model parallelism, one cutting inside each layer and one cutting the stack of layers into stages."
+    back: "Tensor and pipeline parallelism"
+  - id: tensor-pipeline-parallelism-cloze
+    kind: cloze
+    conceptId: tensor-pipeline-parallelism
+    front: "In pipeline parallelism, the idle time while work fills and drains the stages is called the [...]; more micro-batches make it smaller."
+    back: "bubble"
+
+  # --- video-engines ---
+  - id: video-engines-t2m
+    kind: term_to_meaning
+    conceptId: video-engines
+    front: "Video encode/decode engines"
+    back: |
+      Fixed-function circuits on a GPU (NVIDIA's NVENC and NVDEC) that encode or decode supported
+      codecs, separate from CUDA and Tensor Cores. Video barely slows compute, but shares VRAM and
+      memory bandwidth.
+
+      *Analogy:* a juicing machine in the kitchen corner.
+  - id: video-engines-m2t
+    kind: meaning_to_term
+    conceptId: video-engines
+    front: "_____: dedicated blocks on a graphics chip that compress and decompress video in standard codecs without using the programmable cores."
+    back: "Video encode/decode engines (NVENC/NVDEC)"
+
+  # --- compare cards ---
+  - id: compare-bandwidth-memory-bandwidth
+    kind: compare
+    pairIds: [bandwidth, memory-bandwidth]
+    front: "Bandwidth (network) vs memory bandwidth: what is the difference?"
+    back: |
+      Same idea, maximum data rate, on different paths. **Network bandwidth** is a link between
+      machines, usually in bits per second (a 10 Gb/s link moves 1.25 GB/s). **Memory bandwidth** is
+      between a processor's memory and its cores, in bytes per second, often hundreds of times faster
+      (about 1 TB/s on a high-end graphics card).
+  - id: compare-memory-bandwidth-vram
+    kind: compare
+    pairIds: [memory-bandwidth, vram]
+    front: "VRAM capacity vs memory bandwidth: what is the difference?"
+    back: |
+      **VRAM capacity** (GB) is how much the GPU's memory holds: it decides whether a model fits at all.
+      **Memory bandwidth** (GB/s) is how fast that memory feeds the cores: it decides how fast a
+      memory-bound job, like token-by-token generation, runs. A card can be strong on one, weak on the other.
+  - id: compare-gpu-interconnect-pcie-slot
+    kind: compare
+    pairIds: [gpu-interconnect, pcie-slot]
+    front: "NVLink (GPU interconnect) vs PCIe: what is the difference?"
+    back: |
+      **PCIe** is the general-purpose link every GPU uses to reach the CPU and the rest of the computer.
+      **NVLink-style interconnects** are extra direct GPU-to-GPU links, many times faster (NVIDIA lists
+      the H100 at 900 GB/s NVLink vs 128 GB/s PCIe 5.0), built for multi-GPU training traffic.
+  - id: compare-parameter-sharding-tensor-pipeline-parallelism
+    kind: compare
+    pairIds: [parameter-sharding, tensor-pipeline-parallelism]
+    front: "Parameter sharding vs tensor and pipeline parallelism: what is the difference?"
+    back: |
+      All three spread a big model over GPUs. **Parameter sharding** stores slices but gathers each
+      layer to compute it whole, each GPU on its own data. **Tensor parallelism** computes each layer in
+      slices and combines results; **pipeline parallelism** gives each GPU different layers and passes
+      activations along.
+  - id: compare-cuda-tensor-cores-video-engines
+    kind: compare
+    pairIds: [cuda-tensor-cores, video-engines]
+    front: "CUDA and Tensor Cores vs video encode/decode engines: what is the difference?"
+    back: |
+      **CUDA and Tensor Cores** are programmable arithmetic units that run model math. **Video engines**
+      (NVENC, NVDEC) are fixed-function blocks that only encode or decode supported codecs. They work
+      side by side, so video barely slows the model, but they share VRAM and memory bandwidth.
+
+questions:
+  # ===========================================================================
+  # system-bottleneck
+  # ===========================================================================
+  - id: system-bottleneck-mcq-1
+    type: mcq
+    conceptIds: [system-bottleneck]
+    quickCheck: true
+    prompt: "A data pipeline has three stages that can handle 900, 300 and 1,200 items per second. About how many items per second does the whole pipeline deliver?"
+    options:
+      - text: "1,200, the fastest stage"
+        explanation: "The fastest stage spends most of its time waiting for items from the slower stages before it."
+      - text: "800, the average of the three"
+        explanation: "Stages in a line don't average out; every item has to pass through the slowest one."
+      - text: "300, the slowest stage"
+        explanation: "Correct. The slowest stage is the bottleneck: the whole pipeline can't go faster than it."
+      - text: "2,400, the sum of all three"
+        explanation: "Stages in a line don't add up; each item passes through all three in turn."
+    correctIndex: 2
+  - id: system-bottleneck-recall
+    type: recall_term
+    conceptIds: [system-bottleneck]
+    prompt: "What do you call the slowest component of a computer system, the one that limits the whole system's speed so that improving anything else does not help?"
+    acceptedAnswers: ["bottleneck", "performance bottleneck", "the bottleneck"]
+
+  # ===========================================================================
+  # memory-bandwidth
+  # ===========================================================================
+  - id: memory-bandwidth-mcq-1
+    type: mcq
+    conceptIds: [memory-bandwidth]
+    quickCheck: true
+    prompt: "What does a GPU's memory bandwidth measure?"
+    options:
+      - text: "How many gigabytes the GPU's memory can hold"
+        explanation: "That is VRAM capacity. Bandwidth is about speed, not size."
+      - text: "How fast data can move between the GPU's memory and its cores"
+        explanation: "Correct. It is the top rate, in bytes per second, at which VRAM can feed the cores."
+      - text: "How many arithmetic operations the cores can do per second"
+        explanation: "That is FLOPS, the arithmetic speed, a separate spec."
+      - text: "How fast the GPU can send data to another computer over the network"
+        explanation: "That is network bandwidth (Module 28), a different and much slower path."
+    correctIndex: 1
+  - id: memory-bandwidth-mcq-2
+    type: mcq
+    conceptIds: [memory-bandwidth]
+    prompt: "A GPU's memory is rated at 1,000 GB/s and a server's network link at 100 Gb/s. How do they compare?"
+    options:
+      - text: "Memory is 8 times faster, because a byte is 8 bits"
+        explanation: "8 is the unit conversion, not the answer: 100 Gb/s ÷ 8 = 12.5 GB/s, and 1,000 ÷ 12.5 = 80."
+      - text: "They are about the same; both are 'bandwidth'"
+        explanation: "Same idea, maximum rate, but very different paths and units. Convert bits to bytes before comparing."
+      - text: "Memory is 10 times faster, because 1,000 is 10 times 100"
+        explanation: "That ignores units: GB/s is bytes, Gb/s is bits. Memory is 80 times faster, not 10."
+      - text: "Memory is 80 times faster: 100 Gb/s is only 12.5 GB/s"
+        explanation: "Correct. Network speeds are in bits, memory in bytes; 100 / 8 = 12.5 GB/s, and 1,000 / 12.5 = 80."
+    correctIndex: 3
+  - id: memory-bandwidth-recall
+    type: recall_term
+    conceptIds: [memory-bandwidth]
+    prompt: "Which GPU spec, measured in GB/s or TB/s, tells you how fast VRAM can deliver data to the cores?"
+    acceptedAnswers: ["VRAM bandwidth", "GPU memory bandwidth"]
+  - id: memory-bandwidth-scenario
+    type: scenario
+    conceptIds: [memory-bandwidth]
+    prompt: "Two graphics cards both have 24 GB of VRAM and similar FLOPS. Card A's memory delivers about 1 TB/s; card B's about 0.5 TB/s. You will use the card to generate text from a 7-billion-weight model for one user at a time. Which matters, and what should you expect?"
+    options:
+      - text: "No difference: both have the same VRAM capacity"
+        explanation: "Capacity decides whether the model fits; both fit it. Speed for this memory-bound job depends on bandwidth."
+      - text: "Card A should generate roughly twice as fast, because each token reads all the weights from memory"
+        explanation: "Correct. Token-by-token generation is limited by how fast weights stream from VRAM, so doubling bandwidth roughly doubles tokens per second."
+      - text: "Card B should be faster, because lower bandwidth means lower latency"
+        explanation: "Bandwidth and latency are separate; lower bandwidth just means fewer bytes per second."
+      - text: "No difference, because their FLOPS are similar"
+        explanation: "FLOPS matters for compute-bound work. Generating for one user does little math per byte, so memory bandwidth decides."
+    correctIndex: 1
+  - id: memory-bandwidth-explain
+    type: explain
+    conceptIds: [memory-bandwidth]
+    prompt: "Explain what memory bandwidth is, what sets it, how it differs from VRAM capacity and network bandwidth, and why it matters so much for ML."
+    modelAnswer: "Memory bandwidth is the maximum rate, in bytes per second, at which data can move between memory and a processor's cores; for a GPU, how fast VRAM can feed the cores. It is set by the bus width (how many wires carry data side by side) times the transfer rate per wire, which is why wide HBM beats GDDR, and both beat ordinary system RAM. It is different from capacity: capacity decides whether a model fits, bandwidth how fast its data can be streamed. It is the same 'maximum rate' idea as network bandwidth, but on a different path, usually quoted in bytes instead of bits, and usually tens to hundreds of times faster. It matters because GPU cores are often faster than memory can feed them: generating text one token at a time reads every weight per token, so speed tracks bandwidth. It is not always the limit, though: big matrix multiplications reuse data and can be limited by FLOPS instead."
+    rubric:
+      - "Defines it as the maximum rate (bytes per second) data moves between memory and the cores"
+      - "Says it is set by bus width times transfer rate per wire (e.g. why HBM is so fast)"
+      - "Distinguishes it from capacity (fits vs how fast) and from network bandwidth (different path, bits vs bytes)"
+      - "Explains that memory-bound work such as token-by-token generation runs at a speed set by bandwidth"
+      - "Notes it is not always the limit: high-reuse work like large matrix multiplications can be limited by FLOPS"
+
+  # ===========================================================================
+  # arithmetic-intensity
+  # ===========================================================================
+  - id: arithmetic-intensity-mcq-1
+    type: mcq
+    conceptIds: [arithmetic-intensity]
+    quickCheck: true
+    prompt: "Which job has the highest arithmetic intensity?"
+    options:
+      - text: "Adding two long lists of numbers, element by element"
+        explanation: "Each pair of numbers fetched gets one addition: very little math per piece of data moved."
+      - text: "Copying a large file from one place in memory to another"
+        explanation: "A copy moves data and does no math at all."
+      - text: "Applying the same simple function to every number in a list"
+        explanation: "Each number is fetched, used once and written back: little math per piece of data."
+      - text: "Multiplying two large matrices"
+        explanation: "Correct. Every number fetched is reused in many products, so there is a lot of math per piece of data moved."
+    correctIndex: 3
+  - id: arithmetic-intensity-mcq-2
+    type: mcq
+    conceptIds: [arithmetic-intensity]
+    prompt: "A server multiplies a 4096 × 4096 weight matrix (16-bit numbers) by one input vector at a time. It changes to multiplying the same matrix by 64 input vectors at once. What happens to arithmetic intensity, and why?"
+    options:
+      - text: "It rises from about 1 to about 62 FLOPs per byte, because the weights are read once but used 64 times"
+        explanation: "Correct. FLOPs grow 64 times while the weight bytes, which dominate the traffic, stay the same."
+      - text: "It stays about 1, because each vector still does the same math"
+        explanation: "Per vector the math is the same, but the expensive weight reads are now shared by 64 vectors, so FLOPs per byte rise."
+      - text: "It falls, because 64 vectors mean 64 times more data"
+        explanation: "The vectors are tiny (4096 numbers each) compared with the 16.8 million weights, so total bytes barely grow."
+      - text: "It rises to about 1365, the value for a square matrix product"
+        explanation: "1365 is for multiplying two 4096 × 4096 matrices; 64 vectors give about 62."
+    correctIndex: 0
+  - id: arithmetic-intensity-recall
+    type: recall_term
+    conceptIds: [arithmetic-intensity]
+    prompt: "What is the name for a computation's ratio of floating-point operations performed to bytes moved to and from memory?"
+    acceptedAnswers: ["FLOPs per byte", "operational intensity", "compute intensity"]
+  - id: arithmetic-intensity-scenario
+    type: scenario
+    conceptIds: [arithmetic-intensity]
+    prompt: "An engineer finds that a custom GPU step reads the same block of weights from VRAM 8 separate times while computing. Rewriting it to load the block once into the chip's fast on-chip memory and reuse it would keep the math identical. What is this rewrite doing?"
+    options:
+      - text: "Raising the chip's peak FLOPS"
+        explanation: "Peak FLOPS is fixed by the hardware; software can't raise it."
+      - text: "Raising the job's arithmetic intensity: the same FLOPs with fewer bytes moved"
+        explanation: "Correct. Cutting redundant reads from VRAM lowers bytes moved for the same math, which is the idea behind tiling and Flash Attention."
+      - text: "Increasing VRAM capacity"
+        explanation: "No extra memory appears; the change is in how often data travels from VRAM."
+      - text: "Reducing the number of FLOPs"
+        explanation: "The math is unchanged; only the memory traffic shrinks."
+    correctIndex: 1
+  - id: arithmetic-intensity-explain
+    type: explain
+    conceptIds: [arithmetic-intensity]
+    prompt: "Explain arithmetic intensity: how to compute it, how it differs between array addition, matrix-vector and matrix-matrix multiplication, and how you can raise it."
+    modelAnswer: "Arithmetic intensity is FLOPs performed divided by bytes moved to and from main memory, a property of the job rather than the chip. Adding two arrays does one FLOP per element while moving three numbers, about 1/12 FLOP per byte in 32-bit. A matrix times one vector uses each weight once, about 1 FLOP per byte in 16-bit, which is why one-user text generation is memory-limited. A large matrix times another matrix reuses every number many times: for n × n matrices, n/3 FLOPs per byte, hundreds or thousands. You compare it with the chip's peak FLOPS divided by bandwidth to see whether the cores will be busy. You raise it by batching (one weight read serves many inputs, giving about B FLOPs per byte), by tiling and fusing so data loaded once is reused on chip (as Flash Attention does), and by using fewer bits per number so the same math moves fewer bytes."
+    rubric:
+      - "Defines it as FLOPs divided by bytes moved to/from main memory, a property of the job"
+      - "Contrasts low-intensity work (array add ~1/12, matrix-vector ~1) with high-intensity matrix-matrix multiplication (grows with matrix size)"
+      - "Says it is compared with the chip's peak FLOPS ÷ bandwidth to tell whether cores stay busy"
+      - "Names batching as raising intensity because each weight read is shared by many inputs"
+      - "Names another lever: on-chip reuse/tiling (e.g. Flash Attention) or fewer bits per number"
+
+  # ===========================================================================
+  # compute-vs-memory-bound
+  # ===========================================================================
+  - id: compute-vs-memory-bound-mcq-1
+    type: mcq
+    conceptIds: [compute-vs-memory-bound]
+    quickCheck: true
+    prompt: "A job is memory-bound. What does that mean?"
+    options:
+      - text: "It has run out of memory and crashed"
+        explanation: "That is an out-of-memory error, a capacity problem. Memory-bound is about speed."
+      - text: "The cores spend much of their time waiting for data to arrive from memory"
+        explanation: "Correct. It does too little math per piece of data, so delivery from memory sets the pace."
+      - text: "The arithmetic units are working flat out and are the limit"
+        explanation: "That describes a compute-bound job, the opposite case."
+      - text: "It needs more VRAM capacity to run faster"
+        explanation: "More capacity does not make data arrive faster; more bandwidth, or less data movement, would."
+    correctIndex: 1
+  - id: compute-vs-memory-bound-mcq-2
+    type: mcq
+    conceptIds: [compute-vs-memory-bound]
+    prompt: "A chip has a peak of 200 TFLOPS and 4 TB/s of memory bandwidth. A job does 20 FLOPs per byte. Using the roofline model, what is its attainable speed?"
+    options:
+      - text: "200 TFLOPS: it is compute-bound"
+        explanation: "The ridge point is 200 / 4 = 50 FLOPs per byte; at 20 the job is below it, so memory caps it."
+      - text: "10 TFLOPS: 200 divided by 20"
+        explanation: "Dividing peak by intensity has no meaning here; multiply intensity by bandwidth."
+      - text: "80 TFLOPS: memory-bound, 20 FLOPs per byte × 4 TB/s"
+        explanation: "Correct. min(200, 20 × 4) = 80 TFLOPS. Below the ridge point of 50, speed rises with bandwidth."
+      - text: "50 TFLOPS: the ridge point"
+        explanation: "50 is the ridge point in FLOPs per byte, not a speed."
+    correctIndex: 2
+  - id: compute-vs-memory-bound-recall
+    type: recall_term
+    conceptIds: [compute-vs-memory-bound]
+    prompt: "What model draws attainable FLOPS against FLOPs per byte as a sloped line meeting a flat ceiling, to show whether a job is limited by memory or by arithmetic?"
+    acceptedAnswers: ["roofline", "roofline chart", "roofline analysis"]
+  - id: compute-vs-memory-bound-scenario
+    type: scenario
+    conceptIds: [compute-vs-memory-bound]
+    prompt: "Profiling a language model server shows that processing each new prompt is fast and runs near the chip's peak FLOPS, but generating the reply, one token at a time for each user, runs at a few percent of peak. Which change most directly speeds up the reply phase?"
+    options:
+      - text: "Move to a GPU with higher peak FLOPS but the same memory bandwidth"
+        explanation: "The reply phase is memory-bound; more FLOPS just means longer waits for data."
+      - text: "Serve several users' token steps together in one batch, so each weight read from memory does more work"
+        explanation: "Correct. Generation is memory-bound; batching raises arithmetic intensity, so more useful work is done per byte read."
+      - text: "Add more VRAM capacity"
+        explanation: "The model already fits; extra capacity doesn't make weights stream faster."
+      - text: "Use a larger model"
+        explanation: "More weights mean more bytes per token, making the memory-bound phase slower."
+    correctIndex: 1
+  - id: compute-vs-memory-bound-explain
+    type: explain
+    conceptIds: [compute-vs-memory-bound]
+    prompt: "Explain compute-bound vs memory-bound using the roofline model, give an ML example of each, and say what speeds up each kind."
+    modelAnswer: "A job is compute-bound when arithmetic speed limits it and memory-bound when data delivery from memory limits it. The roofline model says attainable FLOPS = min(peak FLOPS, arithmetic intensity × memory bandwidth). The ridge point, peak divided by bandwidth, is the intensity where they meet: below it the job is memory-bound and speed rises with bandwidth; above it the job is compute-bound and flat at peak. Generating text one token at a time for few users is memory-bound, because each step reads all the weights for little math; large matrix multiplications in big-batch training or prompt processing are compute-bound. Memory-bound work speeds up by moving fewer bytes (fewer bits per number), reusing data on chip (tiling, Flash Attention), batching, or more bandwidth; extra FLOPS does nothing. Compute-bound work speeds up with more FLOPS or lower-precision math on Tensor Cores."
+    rubric:
+      - "Defines compute-bound (arithmetic limits) vs memory-bound (data delivery limits)"
+      - "States the roofline: attainable = min(peak, intensity × bandwidth), with the ridge point at peak ÷ bandwidth"
+      - "Gives token-by-token generation as memory-bound and big matrix multiplications (training, prompts) as compute-bound"
+      - "Says memory-bound work is helped by fewer bytes, data reuse, batching or bandwidth, not by more FLOPS"
+      - "Says compute-bound work is helped by more FLOPS or lower-precision Tensor Core math"
+
+  # ===========================================================================
+  # gpu-utilization
+  # ===========================================================================
+  - id: gpu-utilization-mcq-1
+    type: mcq
+    conceptIds: [gpu-utilization]
+    quickCheck: true
+    prompt: "nvidia-smi shows a GPU at 100% utilization during training. What can you safely conclude?"
+    options:
+      - text: "The GPU is achieving its peak FLOPS"
+        explanation: "The figure counts busy time, not arithmetic done; peak FLOPS is rarely reached even at 100%."
+      - text: "Some GPU program was running nearly all the time, but not how much of the chip's arithmetic it used"
+        explanation: "Correct. The figure is the share of time at least one kernel was running; a small or memory-bound kernel still counts as fully busy."
+      - text: "The GPU's memory is full"
+        explanation: "Memory use is shown separately, in GB; utilization says nothing about it."
+      - text: "Training cannot be made any faster on this GPU"
+        explanation: "A GPU reading 100% can still be using a small share of its peak; there may be plenty of room to speed up."
+    correctIndex: 1
+  - id: gpu-utilization-recall
+    type: recall_term
+    conceptIds: [gpu-utilization]
+    prompt: "What is the busy-time percentage that tools like nvidia-smi report for a graphics processor, which can read near 100% while most of its arithmetic sits unused?"
+    acceptedAnswers: ["GPU usage", "GPU-Util", "utilization"]
+
+  # ===========================================================================
+  # ml-hardware-priorities
+  # ===========================================================================
+  - id: ml-hardware-priorities-mcq-1
+    type: mcq
+    conceptIds: [ml-hardware-priorities]
+    quickCheck: true
+    prompt: "According to the usual rule of thumb for picking a GPU to run a large model, what should you check first?"
+    options:
+      - text: "Peak FLOPS"
+        explanation: "FLOPS comes last in the rule: arithmetic speed is useless if the model can't be loaded."
+      - text: "Memory bandwidth"
+        explanation: "Bandwidth is second: it decides speed, but only once the model fits."
+      - text: "Whether the model and its working memory fit in VRAM"
+        explanation: "Correct. If it doesn't fit, it can't run on that GPU at all, however fast the GPU is."
+      - text: "Clock speed"
+        explanation: "Clock speed is one ingredient of FLOPS and isn't on the list."
+    correctIndex: 2
+  - id: ml-hardware-priorities-mcq-2
+    type: mcq
+    conceptIds: [ml-hardware-priorities]
+    prompt: "A 7-billion-weight model runs comfortably on one 24 GB card in 16-bit numbers. Why can't you train it on that card with Adam in mixed precision?"
+    options:
+      - text: "Training needs about 16 bytes per weight (weights, gradients, optimizer state), about 112 GB before activations"
+        explanation: "Correct. Mixed precision with Adam keeps an FP32 master copy and two FP32 optimizer values per weight plus 16-bit weights and gradients, about 16 bytes per weight."
+      - text: "Training is memory-bound, so it needs more bandwidth, not more memory"
+        explanation: "The problem here is capacity: the training state doesn't fit. And large-batch training is mostly compute-bound."
+      - text: "Mixed precision doubles the size of every weight"
+        explanation: "Mixed precision computes in 16-bit; the extra memory comes from gradients and optimizer state, not bigger weights."
+      - text: "Training needs exactly twice the memory of running the model, 28 GB"
+        explanation: "Far more than twice: about 16 bytes per weight versus 2 for running it."
+    correctIndex: 0
+  - id: ml-hardware-priorities-recall
+    type: recall_term
+    conceptIds: [ml-hardware-priorities]
+    prompt: "What is the name for the rule of thumb that ranks VRAM capacity first, memory bandwidth second and FLOPS third when choosing GPUs?"
+    acceptedAnswers: ["hardware priorities", "ML hardware priority", "priority for ML hardware"]
+  - id: ml-hardware-priorities-scenario
+    type: scenario
+    conceptIds: [ml-hardware-priorities]
+    prompt: "A lab will run a chatbot on a 13-billion-weight model stored in 16-bit numbers (26 GB of weights), answering one user at a time. Which GPU should it pick?"
+    options:
+      - text: "24 GB of VRAM, 1 TB/s bandwidth, very high FLOPS"
+        explanation: "26 GB of weights alone doesn't fit in 24 GB, so the FLOPS never get used."
+      - text: "48 GB of VRAM, 0.9 TB/s bandwidth, moderate FLOPS"
+        explanation: "Correct. It fits the weights with room for working memory, and its bandwidth is close to the best here, which matters most for one-user generation."
+      - text: "80 GB of VRAM, 0.3 TB/s bandwidth, moderate FLOPS"
+        explanation: "It fits easily, but one-user generation is memory-bound, so a third of the bandwidth means roughly a third of the speed."
+      - text: "16 GB of VRAM, 2 TB/s bandwidth, very high FLOPS"
+        explanation: "Fast on paper, but the model doesn't fit, so capacity rules it out first."
+    correctIndex: 1
+  - id: ml-hardware-priorities-explain
+    type: explain
+    conceptIds: [ml-hardware-priorities]
+    prompt: "Explain the ML hardware priorities rule (VRAM capacity, then memory bandwidth, then FLOPS): why each step comes where it does, and when the order changes."
+    modelAnswer: "Capacity comes first because the model's weights plus its working memory must fit in VRAM or it can't run on that GPU at all; weight count times bytes per weight gives the baseline, but working memory such as saved attention data for long contexts adds more, and training needs about 16 bytes per weight with Adam in mixed precision. If it doesn't fit you must shrink it (fewer bits) or split it across GPUs. Bandwidth comes next because generating text one token at a time reads every weight per token, so it is memory-bound and speed tracks bandwidth; a rough ceiling is bandwidth divided by the weight bytes. FLOPS comes last for that workload because the math per byte is tiny. The order shifts for compute-bound work: training large models with big batches, long prompts and large-batch serving spend most time in big matrix multiplications, so FLOPS in the right number format, and fast links between GPUs, matter as much as bandwidth. It is a first filter, not a law."
+    rubric:
+      - "Explains capacity first: weights plus working memory must fit or it cannot run (shrink or split otherwise)"
+      - "Notes training needs far more memory than running (about 16 bytes per weight with Adam in mixed precision)"
+      - "Explains bandwidth second: token-by-token generation is memory-bound, so speed tracks bandwidth"
+      - "Says FLOPS matters most for compute-bound work such as large-batch training, so the order depends on workload"
+
+  # ===========================================================================
+  # gpu-interconnect
+  # ===========================================================================
+  - id: gpu-interconnect-mcq-1
+    type: mcq
+    conceptIds: [gpu-interconnect]
+    quickCheck: true
+    prompt: "Why do multi-GPU training servers add NVLink-style links when every GPU already has a PCIe connection?"
+    options:
+      - text: "PCIe can't carry data between GPUs at all"
+        explanation: "GPUs can exchange data over PCIe; it is just much slower and shared with other devices."
+      - text: "NVLink gives each GPU more VRAM"
+        explanation: "Interconnects move data between GPUs; they add no memory capacity."
+      - text: "NVLink replaces the GPU's own memory bus"
+        explanation: "Each GPU still reads its own VRAM over its memory bus, which is faster than any link between GPUs."
+      - text: "GPUs exchange data every training step, and direct GPU-to-GPU links are many times faster than PCIe"
+        explanation: "Correct. Gradients, gathered weights and partial results cross between GPUs constantly; over PCIe alone that traffic becomes the bottleneck."
+    correctIndex: 3
+  - id: gpu-interconnect-recall
+    type: recall_term
+    conceptIds: [gpu-interconnect]
+    prompt: "What general term covers the direct high-speed links between GPUs in one server, of which NVIDIA's is the best-known example?"
+    acceptedAnswers: ["GPU interconnects", "interconnect", "GPU links"]
+
+  # ===========================================================================
+  # tensor-pipeline-parallelism
+  # ===========================================================================
+  - id: tensor-pipeline-parallelism-mcq-1
+    type: mcq
+    conceptIds: [tensor-pipeline-parallelism]
+    quickCheck: true
+    prompt: "In pipeline parallelism, how is the model split across GPUs?"
+    options:
+      - text: "Each GPU holds a full copy of the model and processes different examples"
+        explanation: "That is data parallelism (DDP), which doesn't split the model at all."
+      - text: "Each GPU holds a different group of consecutive layers, and results pass from one GPU to the next"
+        explanation: "Correct. Like stations on an assembly line, each GPU runs its layers and hands the activations on."
+      - text: "Each layer's weight matrices are cut into slices computed side by side on different GPUs"
+        explanation: "That is tensor parallelism, the other form: it splits inside each layer."
+      - text: "Each GPU stores a slice of every layer's weights and gathers the full layer before computing it"
+        explanation: "That is parameter sharding, which stores slices but computes whole layers."
+    correctIndex: 1
+  - id: tensor-pipeline-parallelism-mcq-2
+    type: mcq
+    conceptIds: [tensor-pipeline-parallelism]
+    prompt: "Module 9 described model parallelism and parameter sharding. How does tensor parallelism differ from parameter sharding?"
+    options:
+      - text: "Tensor parallelism computes each layer in slices and combines the results; parameter sharding gathers a whole layer onto each GPU to compute it"
+        explanation: "Correct. Both spread the weights, but only tensor parallelism splits the computation of each layer itself."
+      - text: "They are the same technique under two names"
+        explanation: "Both store weight slices on different GPUs, but they compute differently: slices vs gathered whole layers."
+      - text: "Tensor parallelism only works with Tensor Cores"
+        explanation: "'Tensor' refers to the arrays being split, not to Tensor Cores."
+      - text: "Parameter sharding splits layers by depth, like a pipeline"
+        explanation: "Splitting by depth is pipeline parallelism; parameter sharding splits every layer's storage across all GPUs."
+    correctIndex: 0
+  - id: tensor-pipeline-parallelism-recall
+    type: recall_term
+    conceptIds: [tensor-pipeline-parallelism]
+    prompt: "What are the two forms of model parallelism, one splitting each layer's weight matrices across GPUs and one giving each GPU a block of consecutive layers?"
+    acceptedAnswers: ["tensor parallelism and pipeline parallelism", "pipeline and tensor parallelism", "tensor and pipeline"]
+  - id: tensor-pipeline-parallelism-scenario
+    type: scenario
+    conceptIds: [tensor-pipeline-parallelism]
+    prompt: "A team trains a model too big for one GPU on 4 servers, each with 8 GPUs joined by NVLink; the servers are linked by a slower network. How should they lay out tensor and pipeline parallelism?"
+    options:
+      - text: "Tensor parallelism across the 4 servers, pipeline parallelism inside each server"
+        explanation: "Backwards: tensor parallelism exchanges data inside every layer and would stall on the slower network between servers."
+      - text: "Tensor parallelism across all 32 GPUs"
+        explanation: "Spanning the slow links between servers with per-layer synchronization would make communication the bottleneck."
+      - text: "Tensor parallelism inside each server, pipeline stages across the servers"
+        explanation: "Correct. The talkative tensor-parallel traffic stays on fast NVLink, and only stage-boundary activations cross the slower network."
+      - text: "Plain DDP on all 32 GPUs"
+        explanation: "DDP puts a full copy of the model on every GPU, and the model does not fit on one."
+    correctIndex: 2
+  - id: tensor-pipeline-parallelism-explain
+    type: explain
+    conceptIds: [tensor-pipeline-parallelism]
+    prompt: "Explain tensor and pipeline parallelism: how each splits a model, what each costs, and why large runs combine them in a particular way."
+    modelAnswer: "Both are forms of model parallelism, used when a model is too big for one GPU. Tensor parallelism splits inside each layer: a weight matrix is cut into column or row blocks on different GPUs, each computes its slice of the product, and the partial results are combined with an all-reduce. Each GPU stores and computes only a fraction, but the GPUs must communicate within every layer, so it needs very fast links like NVLink and is kept inside one server. Pipeline parallelism splits by depth: each GPU holds a stage of consecutive layers and passes activations forward and gradients back. It communicates only at stage boundaries, so it can span slower links between servers, but stages sit idle while work fills and drains the pipeline; this bubble shrinks with more micro-batches, roughly (p − 1) / (m + p − 1) for p stages and m micro-batches. Large runs therefore use tensor parallelism inside servers, pipelines across servers, and data parallelism on top."
+    rubric:
+      - "Tensor parallelism: splits each layer's weight matrices across GPUs and combines partial results (all-reduce)"
+      - "Pipeline parallelism: each GPU holds consecutive layers and passes activations along"
+      - "Names the costs: tensor needs very fast links (communication every layer); pipeline has idle bubbles"
+      - "Explains micro-batches shrink the bubble"
+      - "Explains the layout: tensor inside an NVLink server, pipeline across servers, data parallelism on top"
+
+  # ===========================================================================
+  # video-engines
+  # ===========================================================================
+  - id: video-engines-mcq-1
+    type: mcq
+    conceptIds: [video-engines]
+    quickCheck: true
+    prompt: "Why does decoding a 4K video on a modern GPU barely slow down a neural network running on the same GPU?"
+    options:
+      - text: "Video decoding takes almost no work"
+        explanation: "Decoding 4K video is real work; it is just done by dedicated hardware."
+      - text: "The GPU pauses the network while each frame decodes"
+        explanation: "No pausing is needed; the decoder runs alongside the cores."
+      - text: "The decoding runs on dedicated fixed-function video engines, separate from the CUDA and Tensor Cores"
+        explanation: "Correct. Separate circuits do the decoding, so the programmable cores stay free for the model, though memory is shared."
+      - text: "Tensor Cores decode the video as a side job"
+        explanation: "Tensor Cores do matrix math; video decoding runs on separate video engines."
+    correctIndex: 2
+  - id: video-engines-recall
+    type: recall_term
+    conceptIds: [video-engines]
+    prompt: "What are the dedicated fixed-function blocks on a graphics chip that compress and decompress video in standard codecs called?"
+    acceptedAnswers: ["video engines", "video encode and decode engines", "hardware video encoder", "hardware video decoder", "video encoding engines"]

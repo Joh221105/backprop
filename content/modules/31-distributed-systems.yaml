@@ -1,0 +1,2680 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 31: Distributed systems (Part 7: ML systems and MLOps).
+# Many machines acting as one service: cluster nodes, scaling out vs up, load
+# balancing, replication, network partitions, consistency vs availability and
+# the CAP theorem, eventual consistency, message queues, idempotent retries,
+# database sharding and hotspots, then packaging and running services with
+# containers, Docker and Kubernetes, and the cold start of a new instance.
+# Part 7 builds on Parts 5 and 6 (and through Part 5 on Parts 1-4): networks
+# (latency, packets, TCP, HTTP, client-server), runtime (process, race
+# conditions, buffers, async code), software practice (virtual environments,
+# CI/CD) and Module 9's data-parallel training and data sharding.
+# Anchor analogy: the restaurant kitchen (message queue = order tickets).
+
+moduleId: sys-distributed
+
+lessons:
+  - id: sys-distributed-1
+    moduleId: sys-distributed
+    title: "Many machines, one service: nodes, scaling and load balancing"
+    order: 1
+    conceptIds: [distributed-system, cluster-node, horizontal-vs-vertical-scaling, load-balancing]
+  - id: sys-distributed-2
+    moduleId: sys-distributed
+    title: "Copies that must agree: replication, partitions and the CAP theorem"
+    order: 2
+    conceptIds: [replication, network-partition, consistency, availability, partition-tolerance, cap-theorem,
+      eventual-consistency]
+  - id: sys-distributed-3
+    moduleId: sys-distributed
+    title: "Moving work and splitting data: queues, safe retries, shards and hotspots"
+    order: 3
+    conceptIds: [message-queue, idempotency, database-sharding, hotspot]
+  - id: sys-distributed-4
+    moduleId: sys-distributed
+    title: "Packaging and running services: containers, Docker and Kubernetes"
+    order: 4
+    conceptIds: [containers, docker, kubernetes, system-cold-start]
+
+concepts:
+  # -------------------------------------------------------------------------
+  # Lesson 1: Many machines, one service
+  # -------------------------------------------------------------------------
+  - id: distributed-system
+    term: "Distributed system"
+    aliases: ["distributed systems", "distributed computing"]
+    lessonId: sys-distributed-1
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [client-server, latency, distributed-data-parallel]
+    related: [cluster-node, horizontal-vs-vertical-scaling, network-partition, cap-theorem, thread, data-sharding]
+    compareWith: []
+    bridges:
+      - conceptId: client-server
+        relation: extends
+        sentence: "Module 28's client and server had one server answering many clients; a distributed system puts several servers on the server side, and they must coordinate with each other over the network."
+      - conceptId: distributed-data-parallel
+        relation: extends
+        sentence: "DDP training from Module 9 was already a distributed system: several GPUs, often in different machines, that must agree on the averaged gradients at every step."
+      - conceptId: latency
+        relation: extends
+        sentence: "Every message between machines pays network latency, so agreeing on anything costs far more time than two threads sharing memory in one program."
+    definition: "A system in which several computers work together on one job, coordinating by sending messages over a network. To its users it looks like one service, but any single machine or network link can fail while the rest keep running."
+    analogy: "A restaurant chain with several kitchens that share one menu and one reservation book and coordinate by phone. Together they serve far more diners than one kitchen could, but every decision that needs agreement costs a phone call, and a call can go unanswered."
+    analogyLimit: "Kitchens in a chain mostly work on their own; many distributed systems need their machines to agree thousands of times a second. And a machine that gets no reply cannot tell whether its partner is slow, crashed or cut off, a doubt a kitchen can usually clear up with a second call."
+    simpleExplanation: null
+    deepExplanation: |
+      **Why spread one job over many machines?** One computer has limits.
+
+      - **Scale:** it has only so many cores, so much memory and disk, and one network card. Past
+        that, more work needs more machines.
+      - **Reliability:** one machine is one point of failure. With copies on several machines, the
+        service survives when one dies.
+      - **Distance:** users around the world get lower latency from machines near them.
+
+      **What makes it hard.** Threads in one program share memory and see each other's changes
+      directly. Machines in a distributed system share nothing but the network, so they coordinate
+      only by sending messages, and messages are slow, can be lost, and can arrive late or out of
+      order. On top of that:
+
+      - **Partial failure:** some machines or links fail while others keep going. A single computer
+        tends to work or crash as a whole; a distributed system is often half-broken.
+      - **No certainty from silence:** if a machine stops replying, the others cannot tell whether
+        it crashed, is overloaded, or is cut off by a network fault.
+      - **No shared clock:** each machine's clock drifts a little, so "which write happened first?"
+        cannot be settled just by reading timestamps.
+
+      The rest of this module is the toolkit for these problems: copying data (replication),
+      deciding what to promise when the network splits (CAP), making retries safe (idempotency),
+      and splitting data and work (sharding, queues).
+    example: |
+      A photo-sharing app runs on 6 machines: 3 answer web requests, 2 hold copies of the database
+      and 1 resizes images. Suppose each machine is up 99.9% of the time, independently (illustrative
+      numbers). The chance that all 6 are up at once is $0.999^6 \approx 0.994$, so about 0.6% of the
+      time at least one is down. With 1,000 machines, $0.999^{1000} \approx 0.37$: some machine is
+      broken about 63% of the time. At scale, something is always failing, so the design must keep
+      working through it rather than hope it won't happen.
+    confusions: |
+      **Distributed vs parallel:** parallel work on one machine can share memory; distributed work
+      runs on separate machines that share nothing and must exchange messages. (A distributed system
+      is often also parallel.) **Distributed vs decentralized:** most distributed systems are run by
+      one owner with central control; "decentralized" (as in blockchains) means no single party is in
+      charge. **More machines is not automatically faster:** coordination costs latency, so work that
+      needs constant agreement can get slower when spread out.
+    # From source-notes/tech_and_ml_notes.md ("Distributed System" block). Accurate.
+    notesOriginal: |
+      Distributed System: any system where multiple computers work together, coordinating over a network
+      - Network Partition: when network splits, i.e. some machine in the system cant communicate with each other (cluster broken into isolated islands)
+      - CAP Theorem:
+        - if a network partition occurs, you can only choose between C or A, otherwise you can have CAP
+          - Consistency: every read returns the most recent write, or an error
+          - Availability: Every request gets a response, even if data is stale
+          - Partition Tolerance: system keeps working despite dropped or delayed messages between nodes/computers
+            - in real distributed system, this will always be mandatory
+        - CP: refuse to serve rather than serve wrong data
+        - AP: keep serving, tolerate temporary disagreement, reconcile later
+    notesCorrection: null
+
+  - id: cluster-node
+    term: "Cluster node"
+    aliases: ["server node", "cluster nodes"]
+    lessonId: sys-distributed-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [distributed-system, cpu, gpu]
+    related: [kubernetes, gpu-interconnect, checkpoint, horizontal-vs-vertical-scaling]
+    compareWith: [neuron, graph-node]
+    bridges:
+      - conceptId: distributed-system
+        relation: extends
+        sentence: "A distributed system is made of machines; each machine in the group is a cluster node."
+      - conceptId: graph-node
+        relation: contrasts
+        sentence: "A graph node from Module 12 is a point in a data structure; a cluster node is a real computer with its own CPUs, memory and network card."
+      - conceptId: neuron
+        relation: contrasts
+        sentence: "Module 8's neurons are sometimes called nodes because diagrams draw them as circles; a cluster node is an entire server, not one arithmetic unit."
+    definition: "One computer, either a physical server or a virtual machine, in a cluster: a group of networked computers managed as one system. In ML, a node is often a server holding several GPUs, such as 8."
+    analogy: "One kitchen in a restaurant chain: it has its own stoves, staff and fridge, and works with the other kitchens only by phone and delivery van."
+    analogyLimit: "A node can be a virtual machine carved out of a bigger physical server, which no kitchen quite matches. And nodes are meant to be interchangeable: a failed one is simply replaced, often automatically, which is not how anyone treats a kitchen."
+    disambiguation: "This 'node' is a machine in a cluster. A graph node (Module 12) is a point in a graph data structure, and a neuron (Module 8) is sometimes informally called a node because diagrams draw it as a circle."
+    simpleExplanation: null
+    deepExplanation: |
+      A **cluster** is a group of computers, connected by a fast network, that is run as one system.
+      Each computer in it is a **node**. A node has everything a normal computer has: CPU cores, RAM,
+      local storage, a network card, and often GPUs.
+
+      Nodes often have roles:
+
+      - **Worker nodes** do the actual work: serving requests, running training processes, storing
+        data.
+      - **Control (or head) nodes** run the software that manages the cluster: deciding which work
+        goes on which worker and noticing failures. Kubernetes, later in this module, uses exactly
+        these words.
+
+      **Why the boundary matters for ML.** GPUs inside one node talk to each other over very fast
+      direct links (Module 30's GPU interconnect). GPUs in different nodes must go through the
+      network, which is usually much slower. So "32 GPUs" behaves differently as 4 nodes of 8 than as
+      32 nodes of 1, and training jobs are laid out to keep the chattiest communication inside a
+      node.
+
+      **Failure is per node.** When a node dies, everything on it goes at once: all its GPUs, its
+      processes and any data stored only there. That is why work and data are copied or spread across
+      nodes.
+    example: |
+      A training job uses 4 nodes with 8 GPUs each: $4 \times 8 = 32$ GPUs. If one node's power supply
+      fails, the job loses 8 GPUs at once, a quarter of its workers. A data-parallel job cannot simply
+      carry on with a missing quarter of its gradient average, so it restarts from its last checkpoint
+      (Module 9), possibly on a replacement node.
+    confusions: |
+      **Node vs cluster:** the cluster is the whole group; a node is one machine in it. **Node vs core
+      or GPU:** one node usually holds many cores and several GPUs. **Node vs graph node or neuron:**
+      same word, different worlds: a point in a graph, a unit in a network, a machine in a rack.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: horizontal-vs-vertical-scaling
+    term: "Horizontal vs vertical scaling"
+    aliases: ["horizontal scaling", "vertical scaling", "scaling out vs scaling up"]
+    lessonId: sys-distributed-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [cluster-node, cpu, ram]
+    related: [load-balancing, database-sharding, replication, kubernetes, data-sharding]
+    compareWith: []
+    bridges:
+      - conceptId: cluster-node
+        relation: extends
+        sentence: "Horizontal scaling means adding more cluster nodes; vertical scaling means making one node bigger."
+      - conceptId: distributed-data-parallel
+        relation: extends
+        sentence: "DDP is horizontal scaling of training: instead of waiting for one faster GPU, add more GPUs and give each part of every batch."
+    definition: "Two ways to handle more load. Vertical scaling (scaling up) moves the work to a bigger machine with more CPU, memory or GPUs; horizontal scaling (scaling out) adds more machines and splits the work among them."
+    analogy: "A busy kitchen can buy a bigger stove and hire a faster chef (vertical), or open more stations with more cooks (horizontal). The bigger stove is simple, but there is a largest stove on the market; more stations have no such ceiling, but now the orders must be divided among them."
+    analogyLimit: "Extra cooks share one room and one fridge; horizontal scaling adds whole separate machines that share nothing but the network, so they can coordinate only by sending messages."
+    simpleExplanation: null
+    deepExplanation: |
+      **Vertical scaling (up).** Replace the machine with a bigger one: more cores, more RAM, faster
+      disks, more or better GPUs.
+
+      - *For:* simple. The software usually needs no changes, and there is no coordination between
+        machines.
+      - *Against:* there is a largest machine you can buy, and the biggest machines tend to cost far
+        more per unit of capacity. It is still one point of failure, and upgrading often means
+        downtime.
+
+      **Horizontal scaling (out).** Add more machines of the same kind and split the work.
+
+      - *For:* no hard ceiling; capacity grows by adding nodes, and shrinks again when demand drops.
+        Many machines also give redundancy: losing one loses only part of the capacity.
+      - *Against:* someone has to split the work (load balancing, next concept), and data shared by all
+        machines becomes hard to manage (replication and sharding, later).
+
+      **Stateless vs stateful.** A web server that keeps nothing between requests is **stateless**:
+      any copy can answer any request, so it scales out easily. A database is **stateful**: every
+      copy must hold the right data, which is why databases are often scaled up for as long as
+      possible and only then sharded.
+
+      In practice teams mix both: scale up until it gets awkward or expensive, scale stateless parts
+      out, and add machines automatically when load rises (**autoscaling**).
+    example: |
+      One web server handles about 500 requests per second (illustrative). Peak traffic is 3,200
+      requests per second.
+
+      - **Horizontal:** $\lceil 3200 / 500 \rceil = 7$ servers, plus one spare so a failure doesn't
+        overload the rest: 8 servers behind a load balancer. At night, when traffic falls to 600 per
+        second, drop to 2 or 3.
+      - **Vertical:** you would need one machine about 6.4 times as capable. If the biggest machine
+        available handles 2,000 per second (illustrative), vertical scaling simply cannot reach the
+        peak, and that single machine remains one point of failure.
+    confusions: |
+      **Which is which:** vertical = bigger box (up), horizontal = more boxes (out). **Scaling a model**
+      (making a neural network bigger) is a different use of the word. **Horizontal scaling is not
+      free speed:** if every request needs the same shared database, adding web servers just moves the
+      bottleneck to the database.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: load-balancing
+    term: "Load balancing"
+    aliases: ["load balancer", "load balancers"]
+    lessonId: sys-distributed-1
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [horizontal-vs-vertical-scaling, client-server, router]
+    related: [kubernetes, hotspot, message-queue, dns, tail-latency]
+    compareWith: [message-queue]
+    bridges:
+      - conceptId: horizontal-vs-vertical-scaling
+        relation: extends
+        sentence: "Horizontal scaling gives you many servers; load balancing is the piece that spreads the requests across them."
+      - conceptId: router
+        relation: contrasts
+        sentence: "A router forwards each packet toward the address written on it; a load balancer receives requests sent to one address and itself picks which of several servers should handle each one."
+    definition: "Spreading incoming requests across several servers so that none is overloaded. A load balancer sits in front of the servers at one address, picks a server for each request, and stops sending traffic to servers that fail health checks."
+    analogy: "The host at a restaurant's door. Every party arrives at the same entrance, and the host seats each one in a different waiter's section, keeps an eye on who is swamped, and stops seating anyone in a section whose waiter has gone home."
+    analogyLimit: "A host can see the whole room; simple load balancers often know little about how busy each server really is and follow a rule such as 'next in turn'. And a request lasts milliseconds, not an evening."
+    simpleExplanation: null
+    deepExplanation: |
+      Clients connect to one address (the load balancer's). For each new connection or request, the
+      load balancer picks a server and passes the traffic on. Common rules:
+
+      1. **Round robin:** servers take turns: A, B, C, A, B, C... Simple, and fine when requests are
+         similar.
+      2. **Weighted round robin:** a server twice as powerful gets twice the turns.
+      3. **Least connections:** send to the server with the fewest requests in progress. Better when
+         some requests take much longer than others.
+      4. **Hashing:** pick the server from a hash of something in the request, such as the user's ID,
+         so the same user keeps landing on the same server (useful when servers keep per-user data in
+         memory).
+
+      **Health checks.** The load balancer regularly asks each server "are you OK?" (for example a
+      tiny HTTP request) and stops sending traffic to servers that fail. This is what lets one server
+      crash, or be taken down for an update, without users noticing.
+
+      **Where it works.** Some load balancers route whole TCP connections without reading them; others
+      read each HTTP request and can route by its path (`/api/...` to one group, images to another).
+
+      The load balancer itself must not become the single point of failure, so it is usually run as
+      a redundant pair or provided as a managed service.
+    example: |
+      Three servers, A, B and C. **Round robin** sends requests 1 to 9 as A, B, C, A, B, C, A, B, C:
+      3 each. But suppose A got several large uploads that take 30 seconds each, while other requests
+      take 50 ms. At some moment the open connections are A = 12, B = 4, C = 7. Round robin would still
+      send the next request to whichever server's turn it is, possibly A; **least connections** sends it
+      to B, the least busy.
+    confusions: |
+      **Load balancer vs message queue:** a load balancer hands each request to a server immediately; a
+      queue holds work until a worker is ready to take it. **Load balancer vs router:** a router forwards
+      packets to the address they name; a load balancer chooses the destination itself. **Load balancing
+      vs autoscaling:** balancing spreads load over the servers you have; autoscaling changes how many
+      servers you have.
+    visual:
+      kind: diagram
+      spec: "Clients on the left send arrows to one load balancer box. From it, arrows fan out to three server boxes A, B, C, each showing a small bar of open connections (12, 4, 7). A toggle switches between 'round robin' (arrows numbered 1-2-3 in turn) and 'least connections' (the next arrow highlighted to B). A fourth server greyed out with a red cross shows a failed health check receiving no arrows."
+    # From source-notes/tech_and_ml_notes.md ("Load Balancing"). Accurate.
+    notesOriginal: |
+      Load Balancing: distribute incoming requests across multiple servers (horizontal scaling)
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 2: Copies that must agree
+  # -------------------------------------------------------------------------
+  - id: replication
+    term: "Data replication"
+    aliases: ["database replication", "leader-follower replication"]
+    lessonId: sys-distributed-2
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [cluster-node, horizontal-vs-vertical-scaling, latency]
+    related: [consistency, eventual-consistency, database-sharding, network-partition, kubernetes]
+    compareWith: [database-sharding]
+    bridges:
+      - conceptId: distributed-data-parallel
+        relation: extends
+        sentence: "DDP keeps an identical copy of the model on every GPU; replication keeps an identical copy of the data on several servers, with the same challenge of keeping the copies in step."
+      - conceptId: horizontal-vs-vertical-scaling
+        relation: extends
+        sentence: "Replication is horizontal scaling for reading data: every extra copy is another machine that can answer reads, and a spare if one machine dies."
+    definition: "Keeping copies of the same data on several machines, so the data survives a machine failure and more machines can answer reads. Usually one leader accepts the writes and passes each change on to its followers."
+    analogy: "A restaurant chain where the head kitchen writes every recipe change into its master recipe book and phones the change to the other kitchens, each of which updates its own copy. Any kitchen can cook from its own book, and losing one kitchen loses no recipes."
+    analogyLimit: "A kitchen that missed a call would probably notice. A follower can lag behind the leader by milliseconds or seconds without anyone noticing, so a reader may quietly get an old version of the data."
+    simpleExplanation: |
+      Replication means keeping the same data on more than one machine. One machine, the leader,
+      takes every change and sends it on to the others, the followers, which apply the same changes
+      in the same order. If the leader dies, a follower can take over, so no data is lost and the
+      service keeps running. Reads can go to any copy, so more copies can answer more readers. The
+      catch is that a follower may not have received the newest change yet, so a read from it can
+      return slightly old data.
+    deepExplanation: |
+      **Leader-follower replication** (also called primary-replica) is the most common design.
+
+      1. Every **write** goes to the leader.
+      2. The leader records each change in an ordered list (a replication log) and sends the changes
+         to its followers.
+      3. Each follower applies the changes in the same order, so it ends up with the same data.
+      4. **Reads** can go to the leader or to any follower.
+
+      **Synchronous vs asynchronous.** The key choice is when the leader tells the client "done".
+
+      - **Synchronous:** only after the followers confirm they have the change. No confirmed write
+        can be lost if the leader then dies, but every write waits for the slowest follower, and a
+        follower that is down blocks writing altogether.
+      - **Asynchronous:** at once, sending the change to the followers afterwards. Fast, but followers
+        trail the leader (**replication lag**), so reads from them can be stale, and if the leader dies
+        before sending a change, that confirmed write is lost.
+      - A common middle way waits for one follower and lets the rest catch up.
+
+      **Failover.** When the leader fails, a follower is promoted to leader. Doing this safely is hard:
+      if the old leader was merely cut off, not dead, there may briefly be two leaders accepting
+      conflicting writes (**split brain**, next concept).
+
+      **Other designs.** Some systems let several leaders accept writes (useful across continents)
+      or have no leader at all: each write is sent to $w$ of the $n$ copies, each read asks $r$ copies,
+      and choosing $r + w > n$ guarantees every read set overlaps the latest write set in at least one
+      copy. With $n = 3$, $w = 2$ and $r = 2$, any two copies share at least one member with any other
+      two.
+
+      **What replication does not do:** it copies everything to every follower, so it does not help
+      when the data is too big for one machine or when there are too many writes; that needs sharding.
+    example: |
+      A user database has a leader and 2 followers with asynchronous replication and a typical lag of
+      0.5 seconds (illustrative). A user changes her display name; the leader confirms at once. 0.2
+      seconds later her profile page loads and the read goes to a follower, which shows the **old**
+      name. At 1 second, every copy has the new name. A common fix is "read your own writes": send a
+      user's reads of her own profile to the leader for a few seconds after she edits it.
+
+      Storage cost: 3 copies of a 2 TB database take $3 \times 2 = 6$ TB.
+    confusions: |
+      **Replication vs backup:** replication copies mistakes instantly; if someone deletes a table on
+      the leader, the delete is replicated too. Backups keep old versions. **Replication vs sharding:**
+      replication gives every server the same data; sharding gives each server different data. Real
+      systems often do both. **"Replicas" of a stateless web server** (as in Kubernetes) are just
+      identical copies of a program; nothing has to be kept in sync between them.
+    visual:
+      kind: diagram
+      spec: "A leader database box with arrows to two follower boxes, each arrow carrying numbered change tickets (1, 2, 3). A client writes to the leader; a toggle switches 'synchronous' (the 'OK' to the client waits until both followers tick the change) and 'asynchronous' (OK returns at once, and one follower shows 'lag: 2 changes behind'). A reader querying that follower gets the old value, highlighted."
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: network-partition
+    term: "Network partition"
+    aliases: ["netsplit"]
+    lessonId: sys-distributed-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [distributed-system, packet, tcp]
+    related: [cap-theorem, partition-tolerance, replication, idempotency, cluster-node]
+    compareWith: [database-sharding]
+    bridges:
+      - conceptId: packet
+        relation: extends
+        sentence: "A partition is packets between two groups of machines being dropped or delayed, not one unlucky packet now and then but all of them, for as long as the fault lasts."
+      - conceptId: tcp
+        relation: contrasts
+        sentence: "TCP recovers a lost packet by sending it again; during a partition every resend is lost too, so TCP eventually gives up and the program sees a timeout."
+    definition: "A network failure that splits a distributed system into groups of machines that cannot reach each other, while each group keeps running. Machines on each side hear only silence from the other side."
+    analogy: "The phone lines between two branches of a restaurant chain go down. Both kitchens are still cooking, but neither can confirm anything with the other, and each might wrongly assume the other has closed."
+    analogyLimit: "Real partitions can be partial or one-way (A reaches B, B reaches C, but A cannot reach C), and often last only seconds. And a machine cannot even tell a partition apart from a crashed or very slow partner."
+    simpleExplanation: null
+    deepExplanation: |
+      **Causes.** A failed switch or cable, a misconfigured router, a network so overloaded that
+      messages time out, or a machine that freezes for a few seconds and looks dead to the others.
+
+      **Why it is the central problem.** A machine that sends a message and hears nothing back cannot
+      know whether the other machine crashed, is slow, or is cut off. All it has is a **timeout**: "no
+      reply within 2 seconds, assume something is wrong". Meanwhile the other side may be alive and
+      still serving users.
+
+      **What goes wrong.**
+
+      - With replication, followers on the far side stop receiving updates, so their data goes stale.
+      - **Split brain:** each side decides the other is dead and promotes its own leader. Two leaders
+        accept conflicting writes, which later cannot both be kept.
+
+      **The usual defence: a majority.** Only the side that can reach more than half of the machines
+      (a **quorum**) may keep accepting writes. Two sides cannot both hold a majority, so there is
+      never more than one active leader. Clusters often use an odd number of voting machines (3 or 5)
+      so a split cannot be an exact tie.
+
+      Whatever the design, a partition forces a decision for the cut-off side: refuse requests, or
+      answer them with possibly old data. That decision is the CAP theorem, later this lesson.
+    example: |
+      A database runs on 5 nodes: 3 in an east data center, 2 in a west one. The link between the
+      data centers fails for 90 seconds. East can reach 3 of 5 nodes, a majority, so it keeps
+      accepting writes. West can reach only 2 of 5, so it must stop accepting writes; its users either
+      get errors or read data that may be up to 90 seconds old. With 4 nodes split 2 and 2, neither
+      side would have a majority, and nobody could write.
+    confusions: |
+      **Network partition vs database partitioning:** "partitioning" a database means deliberately
+      splitting its data (sharding, later); a network partition is an unplanned failure. **Partition vs
+      crash:** after a crash the machine is gone; in a partition both sides are alive and may keep
+      acting. **Partition vs whole network down:** a partition splits the system into groups that each
+      still work internally.
+    # From source-notes/tech_and_ml_notes.md ("Distributed System" block). Accurate.
+    notesOriginal: |
+      Distributed System: any system where multiple computers work together, coordinating over a network
+      - Network Partition: when network splits, i.e. some machine in the system cant communicate with each other (cluster broken into isolated islands)
+    notesCorrection: null
+
+  - id: consistency
+    term: "Consistency (distributed systems)"
+    aliases: ["strong consistency", "linearizability"]
+    lessonId: sys-distributed-2
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [replication, race-condition]
+    related: [cap-theorem, eventual-consistency, availability, lock-mutex]
+    compareWith: [availability, eventual-consistency]
+    bridges:
+      - conceptId: replication
+        relation: extends
+        sentence: "Replication makes copies; consistency is the promise about how up to date a read from any of those copies will be."
+      - conceptId: race-condition
+        relation: extends
+        sentence: "A race condition is threads seeing each other's updates in a bad order inside one program; consistency asks the same question across machines: will a read see the latest write?"
+    definition: "In distributed systems, the guarantee that every read sees the most recent completed write, whichever machine answers, as if there were only one copy of the data. When a copy cannot be sure it is up to date, it must wait or return an error rather than answer with old data."
+    analogy: "Every branch of a restaurant chain shows exactly the same specials board at every moment. Once the head kitchen crosses out a dish, no branch may sell it, even if that means a branch has to say 'one moment, let me check' before taking an order."
+    analogyLimit: "There is no single moment all machines share, because every machine's clock is slightly off; real systems enforce the order of reads and writes with messages and agreement between machines, not by looking at clocks."
+    simpleExplanation: |
+      When data has copies on several machines, a reader might ask a copy that has not yet heard about
+      the latest change. Consistency is the promise that this never shows: once a write is finished,
+      every later read, from any copy, returns it. The system behaves as if there were just one copy.
+      Keeping that promise means copies have to check with each other before answering, which takes
+      time, and if they cannot reach each other, they must refuse to answer.
+    deepExplanation: |
+      **The precise idea.** The strong form, used by the CAP theorem later this lesson, is called **linearizability**:
+      every read and write appears to happen at a single instant somewhere between when it was sent
+      and when it was answered, and all of them line up in one order that matches real time. Two
+      consequences:
+
+      - Once a write has been confirmed, every read that starts afterwards returns it (or something
+        newer).
+      - Once any reader has seen the new value, no later reader may see the old one.
+
+      **How systems provide it.**
+
+      - Send every read and write to the leader, and have the leader make sure it really is still
+        the leader (a cut-off former leader must not answer).
+      - Or use majorities: with $n$ copies, write to $w$ and read from $r$ with $r + w > n$, plus
+        extra care so concurrent readers agree.
+      - Underneath, many systems use a **consensus protocol** (Raft and Paxos are the best known):
+        machines vote, and a change counts only once a majority has accepted it.
+
+      **The cost.** Every operation needs messages between machines before it can be answered, adding
+      latency. And during a partition, the side without a majority cannot confirm anything, so it must
+      wait or return errors. That is the C side of the CAP theorem.
+
+      **Weaker guarantees** sit in between, for example "read your own writes" (you always see your
+      own changes, others may lag) and eventual consistency (later this lesson).
+
+      **Edge case:** reading from an asynchronous follower is not consistent, even if the lag is
+      usually tiny, because "usually" is not "always".
+    example: |
+      An account holds 100 euros. A withdrawal of 30 is confirmed by the leader at time $t = 0$; the
+      balance is now 70. Under consistency, every read that starts after $t = 0$, on any replica,
+      returns 70. A follower running 0.5 seconds behind still holds 100. A consistent system must not
+      let that follower answer from its own copy: it forwards the read to the leader, or waits until
+      it has caught up. A system without the guarantee could show 100 for half a second, and someone
+      could try to spend money that has already gone.
+    confusions: |
+      **Consistency here vs the C in ACID:** database textbooks use "consistency" in ACID transactions
+      to mean the data obeys its rules (no negative stock, valid references). The distributed-systems
+      meaning is about every copy giving the latest value. Same word, different ideas. **Consistent vs
+      correct:** a consistent system can faithfully return a wrong value someone wrote; consistency is
+      about recency and order. **Strong vs eventual:** eventual consistency only promises the copies
+      will agree once writes stop.
+    # From source-notes/tech_and_ml_notes.md ("Distributed System" block). Accurate.
+    notesOriginal: |
+      Distributed System: any system where multiple computers work together, coordinating over a network
+      - CAP Theorem:
+        - if a network partition occurs, you can only choose between C or A, otherwise you can have CAP
+          - Consistency: every read returns the most recent write, or an error
+    notesCorrection: null
+
+  - id: availability
+    term: "Availability (distributed systems)"
+    aliases: ["CAP availability"]
+    lessonId: sys-distributed-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [replication, network-partition]
+    related: [cap-theorem, eventual-consistency, load-balancing, slos]
+    compareWith: [consistency]
+    bridges:
+      - conceptId: consistency
+        relation: contrasts
+        sentence: "Consistency says 'never answer with old data'; availability says 'always answer', and during a partition a system cannot promise both."
+      - conceptId: replication
+        relation: extends
+        sentence: "Replicas are what make availability possible: if one machine cannot answer, another copy can."
+    definition: "In distributed systems, the guarantee that every request reaching a working machine gets a real (non-error) answer, even if that answer might be out of date. In everyday operations, availability also means the share of time a service is up, such as 99.9%."
+    analogy: "A restaurant branch that always takes your order, even when it has lost contact with head office and is working from yesterday's menu."
+    analogyLimit: "The strict guarantee is a yes-or-no promise about every single request; the everyday uptime percentage is a looser average over a month or a year, and the two are easy to mix up."
+    simpleExplanation: null
+    deepExplanation: |
+      **The strict meaning** (the one the CAP theorem, later this lesson, uses). A system is available if every request received by a machine that has not
+      crashed gets a response that is not an error, without waiting forever. It does not have to be
+      the newest data, and it does not have to be fast, but the machine must answer on its own, even
+      if it cannot reach any other machine.
+
+      **How it is achieved.** Several replicas that can each answer, health checks and load balancers
+      that route around failed machines, and automatic failover.
+
+      **The trade-off.** During a network partition, a cut-off replica that answers is available but
+      may return old data. Insisting on consistency instead means that replica must refuse, so it is
+      no longer available. That is the CAP theorem's choice.
+
+      **The uptime meaning.** Operators also speak of availability as the percentage of time a service
+      is working, often counted in "nines". A year has $365 \times 24 = 8{,}760$ hours:
+
+      - 99.9% ("three nines") allows $8{,}760 \times 0.001 = 8.76$ hours of downtime a year.
+      - 99.99% ("four nines") allows $0.876$ hours, about 52.6 minutes.
+
+      Both meanings share the spirit (keep answering), but the CAP definition is strict and per
+      request, while uptime is an average.
+    example: |
+      A shopping site keeps product descriptions on 3 replicas. During a partition, one replica is cut
+      off from the others. An available design lets it keep answering "show product 42" from its own
+      copy, possibly missing an edit made a minute ago. The shopper sees the page, slightly out of date,
+      instead of an error.
+    confusions: |
+      **CAP availability vs uptime percentage:** CAP's is a strict per-request promise; "99.9% available"
+      is an average over time. **Available vs correct:** an available answer may be stale. **Available vs
+      fast:** availability says nothing about speed, only that a non-error answer comes back.
+    # From source-notes/tech_and_ml_notes.md ("Distributed System" block). Accurate.
+    notesOriginal: |
+      Distributed System: any system where multiple computers work together, coordinating over a network
+      - CAP Theorem:
+        - if a network partition occurs, you can only choose between C or A, otherwise you can have CAP
+          - Availability: Every request gets a response, even if data is stale
+    notesCorrection: null
+
+  - id: partition-tolerance
+    term: "Partition tolerance"
+    aliases: []
+    lessonId: sys-distributed-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [network-partition]
+    related: [cap-theorem, consistency, availability]
+    compareWith: []
+    bridges:
+      - conceptId: network-partition
+        relation: extends
+        sentence: "A network partition is the failure; partition tolerance is the system's ability to keep operating, by rules decided in advance, while the failure lasts."
+    definition: "A distributed system's ability to keep working by its own rules while a network partition cuts some machines off from others. In practice it is not optional: any system spread over a network will meet partitions sooner or later."
+    analogy: "A restaurant chain that has a written plan for when the phones go down, so every branch knows what to do, instead of each one improvising."
+    analogyLimit: "A branch could simply close for the evening; a partition-tolerant system still has to decide, request by request, whether to answer or refuse, and must keep its data from ending up permanently contradictory."
+    simpleExplanation: null
+    deepExplanation: |
+      In the CAP theorem (the next concept, which ties consistency, availability and partition tolerance together), **P** means the system keeps functioning even if the network drops or
+      delays any number of messages between its machines. Each side of a split keeps running and
+      follows a defined policy instead of falling into undefined behaviour.
+
+      **Why it is not a real choice.** Networks fail: cables are cut, switches die, machines freeze.
+      A system that is "not partition tolerant" is simply assuming partitions never happen, and when
+      one does, it may serve contradictory data or corrupt itself. Giving up P is only realistic when
+      everything runs on one machine, which is no longer a distributed system.
+
+      **So the real question is what to do during a partition:**
+
+      - refuse requests that could return stale data or create conflicts (choose consistency), or
+      - keep answering and sort out disagreements afterwards (choose availability).
+
+      **After the partition heals,** a tolerant system also needs a plan: followers catch up on missed
+      changes, and an available system must merge any conflicting writes the two sides accepted.
+    example: |
+      A 3-node cluster loses contact with node 3 for a minute. A partition-tolerant design has already
+      decided what node 3 does: either keep answering reads from its own copy (available) or return
+      errors until it reconnects (consistent). A design that ignored partitions lets node 3 keep
+      accepting writes as if nothing happened, while nodes 1 and 2 accept different writes to the same
+      records, with no plan for merging them when the link returns.
+    confusions: |
+      **Partition tolerance vs having no partitions:** tolerance means surviving them, not preventing
+      them. **Partition tolerance vs fault tolerance:** surviving machine crashes is related but
+      different; in a partition the machines are fine and the network between them is not. **"CA
+      systems":** a distributed system cannot really opt out of P; such labels usually mean "assumes
+      the network never splits".
+    # From source-notes/tech_and_ml_notes.md ("Distributed System" block). Accurate.
+    notesOriginal: |
+      Distributed System: any system where multiple computers work together, coordinating over a network
+      - CAP Theorem:
+        - if a network partition occurs, you can only choose between C or A, otherwise you can have CAP
+          - Partition Tolerance: system keeps working despite dropped or delayed messages between nodes/computers
+            - in real distributed system, this will always be mandatory
+    notesCorrection: null
+
+  - id: cap-theorem
+    term: "CAP theorem"
+    aliases: ["Brewer's theorem", "CAP"]
+    lessonId: sys-distributed-2
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [consistency, availability, partition-tolerance]
+    related: [eventual-consistency, replication, network-partition, kubernetes]
+    compareWith: []
+    bridges:
+      - conceptId: network-partition
+        relation: extends
+        sentence: "A network partition forces the cut-off side to choose between refusing and answering; the CAP theorem proves that no design escapes that choice."
+      - conceptId: consistency
+        relation: extends
+        sentence: "Consistency is the C: every read sees the latest write, or gets an error."
+      - conceptId: availability
+        relation: extends
+        sentence: "Availability is the A: every request to a working machine gets a non-error answer, possibly stale."
+    definition: "A proven result about data copied across machines: during a network partition, a system must choose between consistency (every read sees the latest write, or gets an error) and availability (every request gets a non-error answer). When there is no partition, it can have both."
+    analogy: "The phone line between two branches of a restaurant chain is cut, and a diner at the west branch orders today's special. The west branch cannot check whether head office has just crossed it off. It can say 'sorry, I can't take that order right now' (consistency), or sell it from its own board, which may be out of date (availability). No third option is both always answered and always current."
+    analogyLimit: "A branch could guess cleverly or call back later; a real system decides its policy in advance, often per operation. Many systems mix both: refuse rather than risk a double payment, but keep serving 'like' counts from whatever copy is reachable."
+    simpleExplanation: |
+      Imagine data copied on two machines, and the network between them breaks. Someone changes the
+      data on one machine, and then someone else asks the other machine for it. The second machine
+      can either refuse to answer, because it cannot check for newer changes, or answer with what it
+      has, which might be old. Refusing keeps the data consistent; answering keeps the system
+      available. It cannot do both while the network is broken, and the CAP theorem says this is true
+      of every possible design.
+    deepExplanation: |
+      **History.** Eric Brewer proposed it in 2000; Seth Gilbert and Nancy Lynch proved it in 2002.
+
+      **The three properties**, defined precisely:
+
+      - **C, consistency:** linearizability. Every read returns the latest completed write, as if
+        there were one copy.
+      - **A, availability:** every request received by a machine that has not crashed gets a
+        non-error response.
+      - **P, partition tolerance:** the system keeps operating even if the network loses any number
+        of messages between machines.
+
+      **Why it holds (the proof idea).** Take two replicas, $G_1$ and $G_2$, both holding value $v_0$,
+      and cut the network between them. A client writes $v_1$ to $G_1$. Another client then reads from
+      $G_2$. To be available, $G_2$ must answer, but no message from $G_1$ can reach it, so it can only
+      return $v_0$, which breaks consistency. To be consistent, $G_2$ must refuse or wait, which breaks
+      availability. There is no third move.
+
+      **What it means in practice.** Since partitions cannot be ruled out, the real choice is how the
+      system behaves *during* one:
+
+      - **CP:** the side without a majority refuses (or waits). Consensus-based stores behave this
+        way, for example etcd, the store that Kubernetes (the container manager later in this module) keeps its state in.
+      - **AP:** every side keeps answering and the copies are reconciled after the partition heals,
+        which leads to eventual consistency (next concept). Many large key-value stores default to
+        this.
+
+      **Common misreadings.**
+
+      - "Pick any two of three" is misleading: you cannot give up P in a real distributed system, and
+        outside a partition you can have both C and A. That is what the note's "otherwise you can have
+        CAP" means.
+      - The choice can differ per operation, and many systems let you tune it.
+      - CAP says nothing about ordinary operation. A later extension called **PACELC** (proposed by
+        Daniel Abadi around 2010) adds that
+        even with no partition ("else"), there is a trade-off between latency and consistency, since
+        confirming with other copies takes time. It is a useful rule of thumb rather than a theorem of
+        the same kind.
+    example: |
+      An item's price, 10, is stored on an east and a west replica. The link between them fails. An
+      administrator in the east changes the price to 12. A shopper in the west asks for the price.
+
+      - **CP design:** the west replica returns an error ("try again later") until the link is back.
+        Nobody ever sees a wrong price, but western shoppers cannot check out for a while.
+      - **AP design:** the west replica answers 10. Shopping continues, but some orders go through at
+        the old price, and once the link returns the two sides must reconcile (for example, honor those
+        orders and then copy 12 everywhere).
+    confusions: |
+      **"Choose any two":** P is not optional, and with no partition both C and A are possible; the
+      choice applies only during a partition. **C in CAP vs C in ACID:** CAP's C is about every copy
+      returning the latest value; ACID's C is about data obeying its rules. **A in CAP vs uptime
+      percentages:** CAP's A is a strict per-request promise, not "99.9% uptime". **CAP is not about
+      speed:** latency trade-offs in normal operation are PACELC's territory.
+    visual:
+      kind: interactive
+      spec: "Two replica boxes, East and West, each showing price = 10, joined by a network link. A 'cut link' button breaks the link (red X). A 'write 12 at East' button updates East only. A 'read at West' button sends a client request to West. A CP/AP switch decides the outcome: CP shows West returning 'error: cannot confirm latest value'; AP shows West returning '10 (may be stale)'. With the link intact, reads return 12 in both modes and a caption says 'no partition: C and A together'. A 'heal link' button shows AP copies reconciling to 12."
+    # From source-notes/tech_and_ml_notes.md ("Distributed System" block). Accurate; "otherwise you
+    # can have CAP" (no partition: C and A together) is expanded in the explanation.
+    notesOriginal: |
+      Distributed System: any system where multiple computers work together, coordinating over a network
+      - CAP Theorem:
+        - if a network partition occurs, you can only choose between C or A, otherwise you can have CAP
+          - Consistency: every read returns the most recent write, or an error
+          - Availability: Every request gets a response, even if data is stale
+          - Partition Tolerance: system keeps working despite dropped or delayed messages between nodes/computers
+            - in real distributed system, this will always be mandatory
+        - CP: refuse to serve rather than serve wrong data
+        - AP: keep serving, tolerate temporary disagreement, reconcile later
+    notesCorrection: null
+
+  - id: eventual-consistency
+    term: "Eventual consistency"
+    aliases: ["eventually consistent"]
+    lessonId: sys-distributed-2
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [consistency, cap-theorem, replication]
+    related: [availability, dns, message-queue, idempotency]
+    compareWith: [consistency]
+    bridges:
+      - conceptId: cap-theorem
+        relation: extends
+        sentence: "Eventual consistency is what an AP system promises instead of strong consistency: an answer now, and agreement between the copies later."
+      - conceptId: consistency
+        relation: contrasts
+        sentence: "Strong consistency guarantees every read sees the latest write; eventual consistency only guarantees the copies will agree once the writes stop."
+      - conceptId: dns
+        relation: extends
+        sentence: "DNS from Module 28 is eventually consistent: after a record changes, cached copies keep giving the old address until their TTL runs out, and then everyone agrees."
+    definition: "A weaker guarantee for copied data: if no new writes arrive, all copies will end up holding the same value, but a read in the meantime may return an older one. It lets every copy answer at once, even during a network partition."
+    analogy: "News of a menu change passed from kitchen to kitchen by the delivery drivers on their rounds. For a while some branches have the new menu and some the old, but once the changes stop, every branch ends up with the same menu."
+    analogyLimit: "Menus that differ for an hour are harmless, and only head office changes them. In software, two copies can each accept a different change to the same item at the same time, and the system needs a rule for which one wins, or one change can silently disappear."
+    simpleExplanation: |
+      With eventual consistency, each copy of the data answers right away from what it has, and
+      changes spread to the other copies in the background. For a short time, different copies can
+      give different answers. If people stop changing the data, the copies catch up and all agree. The
+      hard part is when two copies receive different changes to the same thing at once: the system
+      must have a rule for combining them.
+    deepExplanation: |
+      **The guarantee.** If writes to an item stop, every replica eventually returns the same value
+      for it. Nothing is promised about *when*: normally the lag is milliseconds to seconds, but
+      during a partition it lasts as long as the partition.
+
+      **How copies converge.** Replicas forward changes to each other, and background processes
+      compare replicas and repair differences.
+
+      **Conflicts.** Because any replica may accept writes, two replicas can accept different writes
+      to the same item. Strategies:
+
+      - **Last writer wins:** keep the write with the latest timestamp, discard the other. Simple,
+        but it silently loses data, and machine clocks disagree slightly, so "latest" can be wrong.
+      - **Keep both and merge in the application:** Amazon's Dynamo paper (2007) described shopping
+        carts merged by taking the union of items, with the side effect that a deleted item could
+        reappear.
+      - **Data types designed to merge** (often called CRDTs): for example a counter where each
+        replica tracks its own increments and the total is the sum, so no increment is ever lost.
+
+      **Helpful extra guarantees** often added on top: *read your own writes* (you always see your own
+      changes) and *monotonic reads* (you never see a value older than one you already saw).
+
+      **When it is fine:** like counts, social feeds, product catalogs, DNS, caches. **When it is not:**
+      bank balances, the last item in stock, unique usernames; anything where acting on stale data
+      causes real harm needs strong consistency.
+    example: |
+      A post has 100 likes, stored on replicas A, B and C. At the same moment, user 1 likes it through
+      A and user 2 through B. Each replica stores its new count: A = 101, B = 101, C still 100.
+
+      - **Last writer wins on the count:** the replicas exchange values, keep the "latest" 101, and
+        settle on **101**. One like is lost.
+      - **Counter that merges:** each replica records its own increments (A: +1, B: +1). Merged, the
+        total is $100 + 1 + 1 =$ **102**, correct.
+
+      Either way all three replicas end up agreeing, which is all eventual consistency promises; only
+      the merge rule decides whether the agreed value is right.
+    confusions: |
+      **"Eventually consistent" does not mean "eventually correct":** with a careless merge rule, the
+      copies agree on a value that lost an update. **It does not mean slow:** most of the time copies
+      agree within moments; the point is that nothing *guarantees* it at any given instant. **Vs strong
+      consistency:** strong consistency would rather refuse than show old data; eventual consistency
+      would rather answer.
+    visual:
+      kind: interactive
+      spec: "Three replica circles A, B, C each showing a like counter of 100, connected by lines. Buttons 'like via A' and 'like via B' increment one replica, which turns orange (diverged). A 'sync' button animates changes flowing along the lines until all three match and turn green. A merge-rule switch, 'last writer wins' vs 'merging counter', shows the final agreed value as 101 or 102 after two simultaneous likes."
+    notesOriginal: null
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 3: Moving work and splitting data
+  # -------------------------------------------------------------------------
+  - id: message-queue
+    term: "Message queue"
+    aliases: ["message queues"]
+    lessonId: sys-distributed-3
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [client-server, buffer, asynchronous-code, load-balancing]
+    related: [idempotency, eventual-consistency, horizontal-vs-vertical-scaling, batching]
+    compareWith: [load-balancing]
+    bridges:
+      - conceptId: buffer
+        relation: extends
+        sentence: "A message queue is Module 27's buffer stretched across machines: a holding area between a producer and a consumer that work at different speeds."
+      - conceptId: asynchronous-code
+        relation: extends
+        sentence: "Like async code, the sender hands off the work and carries on instead of waiting for it to be finished."
+      - conceptId: load-balancing
+        relation: contrasts
+        sentence: "A load balancer pushes each request to a server straight away; a queue holds work until a worker pulls it, so a sudden spike waits in line instead of overwhelming the servers."
+    definition: "A service that holds messages (units of work or events) in order, so producers can add them and consumers can take them out later, each side at its own pace. If consumers fall behind, messages wait in the queue instead of being lost."
+    analogy: "Order tickets on the kitchen rail. Waiters clip tickets onto the rail as orders come in; each cook takes the next ticket when free. A rush makes the row of tickets longer but loses no orders, and the waiters never stand around waiting for the food to be cooked."
+    analogyLimit: "A cook simply finishes a ticket. A queue deletes a message only when the consumer confirms it is done; if a consumer crashes halfway, the message goes back on the rail, so the same order can occasionally be cooked twice."
+    simpleExplanation: null
+    deepExplanation: |
+      **The parts.** **Producers** send messages (for example, "resize photo 812"). The **queue**, run
+      by a service often called a **broker**, stores them durably, usually first in, first out.
+      **Consumers** (workers) take messages, do the work, and **acknowledge** each one when finished.
+
+      **What happens when things fail.** A message taken by a consumer is hidden, not deleted. If no
+      acknowledgment arrives within a time limit (because the worker crashed, say), the message
+      becomes visible again and another worker takes it. So nothing is lost, but a message can be
+      processed **twice**: most queues promise *at-least-once* delivery. (The next concept,
+      idempotency, makes that harmless.) A message that keeps failing is moved to a separate
+      **dead-letter queue** for a person to inspect.
+
+      **Why use one.**
+
+      - **Decoupling:** the producer doesn't need the consumer to be up, or even to know who it is.
+      - **Absorbing spikes:** bursts wait in the queue and are worked off at a steady rate.
+      - **Easy scaling:** add more consumers to drain the queue faster (horizontal scaling).
+      - **Retries for free:** failed work goes back into the queue.
+
+      **Costs.** The work happens later, so the producer gets "accepted", not the result. Ordering is
+      often guaranteed only within one queue or part of a queue. And the broker is one more system to
+      run.
+
+      Well-known examples: RabbitMQ, Amazon SQS, and Apache Kafka (which keeps messages as a log that
+      consumers can re-read). In ML they carry batch inference jobs, video processing and training job
+      requests.
+    example: |
+      An upload service gets 300 photos per second for 10 seconds during a spike; its one worker can
+      process 100 per second. Arrivals: $300 \times 10 = 3{,}000$. Processed in that time: $100 \times 10 =
+      1{,}000$. So **2,000** photos are waiting when the spike ends. If arrivals then drop to 50 per
+      second, the queue shrinks by $100 - 50 = 50$ per second and empties in $2{,}000 / 50 = 40$
+      seconds. Without the queue, those 2,000 uploads would have been rejected or timed out. With two
+      more workers (300 per second in total), the queue would not have grown at all.
+    confusions: |
+      **Message queue vs load balancer:** a load balancer forwards requests at once and expects an
+      answer; a queue stores work for later. **Message queue vs the queue data structure:** same
+      first-in, first-out idea, but a message queue is a separate, durable service that survives
+      crashes and sits between programs on different machines. **Queue vs publish-subscribe:** in a
+      queue each message goes to one consumer; in publish-subscribe every subscriber gets a copy.
+    visual:
+      kind: diagram
+      spec: "Kitchen-style picture: on the left, producer boxes (web servers) clip numbered tickets onto a horizontal rail labeled 'queue'. On the right, three worker boxes each take the leftmost ticket. A worker that crashes drops its ticket back onto the rail with a 'redelivered' label. A side rail labeled 'dead-letter queue' holds one ticket marked 'failed 5 times'."
+    # From source-notes/tech_and_ml_notes.md ("Message Queues"). Accurate.
+    notesOriginal: |
+      Message Queues: requests go into a queue and the worker works on them at their own pace
+    notesCorrection: null
+
+  - id: idempotency
+    term: "Idempotency"
+    aliases: ["idempotence", "idempotent operation"]
+    lessonId: sys-distributed-3
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [message-queue, network-partition, http]
+    related: [tcp, race-condition, eventual-consistency, rest]
+    compareWith: []
+    bridges:
+      - conceptId: message-queue
+        relation: fixes-flaw-in
+        sentence: "A queue may deliver the same message twice; if handling it is idempotent, the second delivery does no harm."
+      - conceptId: http
+        relation: extends
+        sentence: "HTTP from Module 28 already labels its methods: GET, PUT and DELETE are defined as idempotent, POST is not."
+      - conceptId: tcp
+        relation: extends
+        sentence: "TCP numbers its data so a resent duplicate is recognized and dropped; an idempotency key does the same for whole requests."
+    definition: "The property that doing an operation twice, or many times, has the same effect as doing it once. It makes retries safe: when a request times out and you cannot tell whether it worked, you can simply send it again."
+    analogy: "Pressing a lift's call button: press it once or five times, one lift comes. Compare a coffee machine's 'brew' button, where every press makes another cup."
+    analogyLimit: "The lift button is idempotent by nature. Most useful operations, like 'charge this card', are coffee-button operations, and have to be made idempotent on purpose, usually by giving each request an ID and remembering which IDs are already done."
+    simpleExplanation: |
+      Over a network, you often send a request and hear nothing back, so you cannot tell whether it
+      was carried out. Sending it again is risky: if it did work the first time, you might pay twice
+      or create two orders. An idempotent operation is one where repeating it changes nothing, so
+      sending it again is always safe. Some operations are naturally like this, such as "set the
+      address to X". Others are made safe by attaching a unique ID to each request, so the server can
+      recognize a repeat and skip it.
+    deepExplanation: |
+      **The problem.** A client sends a request and the reply never comes. Three different things
+      could have happened, and they look identical from the client:
+
+      1. the request was lost on the way, so nothing happened;
+      2. the server did the work and then crashed before replying;
+      3. the work was done and the reply was lost.
+
+      Not retrying risks losing the order (case 1); retrying risks doing it twice (cases 2 and 3).
+      Idempotency removes the dilemma: if repeating is harmless, always retry.
+
+      **The definition.** An operation $f$ is idempotent if $f(f(x)) = f(x)$: applying it again changes
+      nothing. Taking an absolute value is idempotent: $|\,|{-3}|\,| = |{-3}| = 3$.
+
+      - Naturally idempotent: "set the price to 12", "delete order 42", reading data.
+      - Not idempotent: "add 1 to the count", "append this line", "charge 50 euros", "send an email".
+
+      **Idempotency keys.** To make a non-idempotent request safe:
+
+      1. The client creates a unique ID (for example a random UUID) for the *operation*, and sends the
+         same ID with every retry of it.
+      2. The server stores each ID it has processed, together with the result.
+      3. On a request whose ID it has seen, the server returns the stored result instead of doing the
+         work again.
+
+      Payment APIs, such as Stripe's, work this way. Two details matter: checking the key and doing the
+      work must happen as one indivisible step (or two retries arriving together can both slip
+      through, a race condition), and stored keys expire after a while, such as a day.
+
+      **With queues.** Exactly-once delivery is very hard across a network, so systems combine
+      at-least-once delivery with idempotent consumers: duplicates arrive, but they have no extra
+      effect. The result is often called "effectively once".
+    example: |
+      A checkout sends "charge 50 euros" with idempotency key `7f3a9c`. The payment server charges the
+      card and stores `7f3a9c → success`, but the reply is lost in the network. After a 10-second
+      timeout the checkout retries with the **same** key. The server finds `7f3a9c` already stored and
+      returns "success" without charging again. Total charged: 50 euros. Without the key, the retry
+      would have charged again: 100 euros for one purchase.
+    confusions: |
+      **Idempotent does not mean "no side effects":** the first DELETE removes the order; it is the
+      repeats that change nothing. **It does not mean the same reply:** a second DELETE may answer "not
+      found", yet the state is the same. **Idempotency key vs deduplicating by content:** a customer may
+      genuinely buy the same item twice; the key identifies one *operation*, so two real purchases get
+      two keys and both go through. **Idempotent vs safe:** in HTTP, "safe" means read-only (GET);
+      PUT and DELETE are idempotent but not safe.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: database-sharding
+    term: "Database sharding"
+    aliases: ["database shards"]
+    lessonId: sys-distributed-3
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [horizontal-vs-vertical-scaling, replication, data-sharding]
+    related: [hotspot, load-balancing, parameter-sharding, network-partition]
+    compareWith: [data-sharding, replication, network-partition]
+    bridges:
+      - conceptId: data-sharding
+        relation: contrasts
+        sentence: "Module 9's data sharding splits a training dataset so GPUs read different examples; database sharding splits a live database's rows so different servers store and serve them."
+      - conceptId: replication
+        relation: contrasts
+        sentence: "Replication puts the same data on every server; sharding gives each server different data."
+      - conceptId: horizontal-vs-vertical-scaling
+        relation: extends
+        sentence: "Sharding is how a database scales out for storage and writes, not only for reads."
+    definition: "Splitting a database's rows across several servers, called shards, so each stores and serves only part of the data. A shard key, such as the user ID, decides which shard each row lives on."
+    analogy: "A clinic's patient files split across three cabinets: surnames A to H, I to P, Q to Z, each with its own clerk. Three clerks work at once, and to find a file you look at the surname first to know which cabinet to go to."
+    analogyLimit: "A clerk can stroll to the other cabinets for a question about every patient. In a sharded database such a query must ask every shard and combine the answers, which is slow, so the shard key is chosen so that most queries touch only one shard."
+    disambiguation: "This is database sharding: splitting a live database's rows across servers. Data sharding (Module 9) splits a training dataset across GPUs, and parameter sharding (Module 9) splits a model's weights across GPUs."
+    simpleExplanation: null
+    deepExplanation: |
+      **Why.** One database server can hold only so much data and absorb only so many writes.
+      Replication doesn't help with that, because every copy still holds all the data and applies
+      every write. Sharding splits the data itself.
+
+      **The shard key** decides where each row goes. Three common ways to map keys to shards:
+
+      1. **Range:** keys A to H on shard 1, I to P on shard 2, and so on. Range queries are easy, but
+         ranges can fill unevenly.
+      2. **Hash:** compute a hash of the key and take it modulo the number of shards. Spreads rows
+         evenly, but neighbouring keys end up on different shards.
+      3. **Directory:** a lookup table records which shard holds which keys. Flexible, but the table
+         must itself be fast and reliable.
+
+      A routing layer (in the application or a proxy) sends each query to the right shard.
+
+      **Costs.**
+
+      - Queries that need many keys ("top 10 users by spending") must ask every shard.
+      - Transactions that change rows on two shards are hard to make all-or-nothing.
+      - **Resharding:** adding shards means moving data. With plain "hash modulo N", changing N moves
+        most keys; **consistent hashing** is a scheme that moves only about $1/N$ of them.
+      - Uneven traffic creates **hotspots** (next concept).
+
+      In practice each shard is also replicated, so the system is split for scale and copied for
+      safety.
+    example: |
+      A service has 1,000,000 users on 4 shards, using shard = user ID modulo 4 (real systems usually
+      hash the ID first). User 10 goes to shard $10 \bmod 4 = 2$; user 7 to shard 3. Each shard holds
+      about 250,000 users.
+
+      Now add a fifth shard and switch to modulo 5. A user stays put only if ID mod 4 equals ID mod 5,
+      which happens for 4 of every 20 IDs (those whose ID mod 20 is 0, 1, 2 or 3). So **80%** of users
+      must move. Consistent hashing would move only about a fifth (20%).
+    confusions: |
+      **Database sharding vs replication:** shards hold different data; replicas hold the same data.
+      **Database sharding vs data sharding:** one serves a live database, the other feeds training
+      workers. **Sharding vs partitioning:** sharding is partitioning across servers; a database can
+      also partition a table within one server. **Sharding vs network partition:** sharding is a
+      deliberate split of data; a network partition is a failure of the network.
+    visual:
+      kind: diagram
+      spec: "A router box labeled 'shard = user ID mod 4' receives queries for users 10, 7 and 12 and sends each to one of four shard cylinders (0-3), each holding about 250,000 users; each shard has two small replica cylinders behind it. A toggle 'add shard 5' recolors the user dots that would move under mod 5 (80%) vs consistent hashing (about 20%)."
+    # From source-notes/tech_and_ml_notes.md ("Sharding"). The same note is shown on Module 9's
+    # data-sharding with the PRD correction; the correction is repeated here because the note line
+    # is displayed again.
+    notesOriginal: |
+      Sharding: splitting a large dataset across multiple devices/servers, form of horizontal scaling - train large models that exceed the memory capacity of a single machine
+    notesCorrection: "This note describes data sharding for training (Module 9) and mixes in a second idea: a model too big for one machine needs model parallelism or parameter sharding, not data sharding, since every worker still holds the whole model. Database sharding, this concept, is a third idea: splitting a database's rows across servers by a shard key, so each server stores and serves only its part."
+
+  - id: hotspot
+    term: "Hotspot (load)"
+    aliases: ["hot shard", "hot partition"]
+    lessonId: sys-distributed-3
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [database-sharding, load-balancing]
+    related: [system-bottleneck, tail-latency, horizontal-vs-vertical-scaling]
+    compareWith: []
+    bridges:
+      - conceptId: database-sharding
+        relation: extends
+        sentence: "A shard key can spread rows evenly but not traffic; a hotspot is the shard that gets far more than its share."
+      - conceptId: load-balancing
+        relation: contrasts
+        sentence: "A load balancer can spread requests over identical servers, but it cannot help a hot shard: every request for that key must go to the one server that holds it."
+    definition: "One machine or shard getting far more traffic or data than the others, so it is overloaded while the rest sit mostly idle. It usually comes from a skewed key, such as one hugely popular item or a key based on the current time."
+    analogy: "A kitchen that splits work by station: grill, salad, pasta. On burger night the grill cook is buried in tickets while the pasta cook has nothing to do, and the kitchen is only as fast as its grill."
+    analogyLimit: "Cooks can swap stations. Data cannot simply move, because each request for a key has to go to the shard holding it, so fixing a hotspot means changing the key, splitting the hot data or copying it."
+    simpleExplanation: null
+    deepExplanation: |
+      **Causes.**
+
+      - **A celebrity key:** one user, product or video that gets a huge share of requests.
+      - **Time-based keys:** if rows are split by date range, all of today's writes land on the shard
+        holding today.
+      - **Uneven growth:** one range of keys simply ends up with much more data.
+      - **One global counter or lock** that every request touches.
+
+      **Symptoms.** One node runs at full CPU with long response times while the others idle. The
+      whole system's capacity is set by its hottest machine, not by the total.
+
+      **Fixes.**
+
+      - Hash the key instead of using ranges, so neighbouring and time-ordered keys spread out.
+      - **Split a hot key:** add a small suffix (0 to 3, say) so its writes spread over 4 shards; reads
+        combine the 4 parts.
+      - **Cache** popular reads in memory in front of the database.
+      - Split a hot shard into smaller ones, or give it more replicas for reads.
+    example: |
+      Four shards each handle up to 1,000 writes per second (illustrative), 4,000 in total. A
+      celebrity's post draws 2,500 writes per second to one key, all on shard 2. Shard 2 is asked for
+      250% of its capacity and falls behind, even though the cluster as a whole is under its 4,000
+      limit. Splitting that key into 4 suffixed keys spreads the load to about $2{,}500 / 4 = 625$
+      writes per second per shard.
+    confusions: |
+      **Hotspot vs bottleneck:** a bottleneck (Module 30) is whatever limits the whole system; a hotspot
+      is uneven load on one machine, which often *becomes* the bottleneck. **Hotspot vs Wi-Fi hotspot:**
+      a Wi-Fi hotspot is a wireless access point; same word, unrelated. **More machines don't fix it:**
+      adding shards doesn't help if the hot key still lives on one of them.
+    # From source-notes/tech_and_ml_notes.md ("Hotspot"). Accurate.
+    notesOriginal: |
+      Hotspot: an uneven load problem, one machine takes on more traffic or data than others
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 4: Packaging and running services
+  # -------------------------------------------------------------------------
+  - id: containers
+    term: "Container (software)"
+    aliases: ["software container", "software containers", "Linux container"]
+    lessonId: sys-distributed-4
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [virtual-environment, dependency, os-kernel, process]
+    related: [docker, kubernetes, reproducibility, ci-cd, cuda]
+    compareWith: [virtual-environment]
+    bridges:
+      - conceptId: virtual-environment
+        relation: extends
+        sentence: "A virtual environment isolates one project's Python packages; a container goes further and packs the system libraries, tools and settings too."
+      - conceptId: os-kernel
+        relation: contrasts
+        sentence: "Unlike a virtual machine, a container brings no kernel of its own: it runs on the host's kernel, which fences it off from everything else."
+      - conceptId: process
+        relation: extends
+        sentence: "A container is one or more ordinary processes with walls around them: their own view of the files, the network and the list of running processes."
+    definition: "A package holding an application together with everything it needs to run (libraries, runtime, settings and files), run as isolated processes on a shared operating system kernel. The same container runs the same way on a laptop, a test server or a cloud cluster."
+    analogy: "A shipping container: whatever is inside, the box has standard dimensions, so the same cranes, ships and trucks can move it anywhere without anyone unpacking it."
+    analogyLimit: "A shipping container is fully sealed. A software container shares the host's kernel and hardware, so a Linux container built for one processor type needs a Linux kernel on that processor type, and a GPU container still needs the GPU driver installed on the host."
+    simpleExplanation: null
+    deepExplanation: |
+      **The problem.** "It works on my machine": code that runs on a laptop fails on a server because
+      the server has a different Python, different system libraries or a different CUDA version. A
+      virtual environment fixes only the Python packages.
+
+      **The heavy fix: virtual machines.** A virtual machine imitates a whole computer and runs a
+      complete guest operating system, kernel included. It isolates strongly, but each one carries a
+      full OS (gigabytes) and takes a while to boot.
+
+      **The light fix: containers.** A container packs the application and its user-level software
+      (libraries, tools, files) but **shares the host's kernel**. The kernel gives each container:
+
+      - its own view of the file system, process list and network (so it cannot see other
+        containers), and
+      - limits on how much CPU and memory it may use.
+
+      A container is therefore just isolated processes, so it starts in about the time it takes the
+      program itself to start, and many fit on one machine.
+
+      **For ML,** a container holds the code, Python, PyTorch and the CUDA libraries, so a training or
+      serving setup is the same everywhere. The host must still provide the GPU driver (the part that
+      talks to the hardware through the kernel), and a toolkit on the host makes the GPUs visible
+      inside the container.
+
+      **Limits.** Sharing a kernel means weaker isolation than a VM. And on macOS or Windows, Linux
+      containers actually run inside a hidden, lightweight Linux virtual machine.
+    example: |
+      One server with 64 GB of RAM runs 10 copies of a small web service, each using 2 GB:
+      $10 \times 2 = 20$ GB. As containers, that is roughly all they need, since they share the host's
+      one kernel. As 10 virtual machines, each would also run its own operating system; at 1 GB of
+      overhead each (an illustrative figure), that adds $10 \times 1 = 10$ GB, and each VM boots a full
+      OS before the service can start.
+    confusions: |
+      **Container vs virtual machine:** a VM includes its own kernel and OS; a container shares the
+      host's kernel. **Container vs image:** the image is the frozen package; a container is a running
+      instance of it (next concept). **Container vs virtual environment:** a venv isolates Python
+      packages only. **Software container vs video container:** an MP4 "container" (Module 20) is a
+      file format holding audio and video tracks; unrelated.
+    visual:
+      kind: diagram
+      spec: "Two stacks side by side. Left, 'virtual machines': hardware, host OS, hypervisor, then three VM blocks, each containing its own guest OS (kernel), libraries and app. Right, 'containers': hardware, host OS with one shared kernel, container runtime, then three slim container blocks each with only libraries and app. A brace on the right labels the shared kernel."
+    # From source-notes/tech_and_ml_notes.md ("Containers"). Accurate; "runs the same anywhere"
+    # (shared kernel, host GPU driver) is expanded in the explanation.
+    notesOriginal: |
+      Containers: packaging software with all its dependencies (libraries, runtime, config) into a unit that runs the same anywhere
+      - for ML it packages model, the library versions (CUDA, pytorch,etc.) and code so the deployment is reproducible
+    notesCorrection: null
+
+  - id: docker
+    term: "Docker"
+    aliases: ["Docker Engine"]
+    lessonId: sys-distributed-4
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [containers, ci-cd]
+    related: [kubernetes, version-control, virtual-environment, system-cold-start]
+    compareWith: [kubernetes]
+    bridges:
+      - conceptId: containers
+        relation: extends
+        sentence: "A container is the idea; Docker is the tool that made it popular, building container images and running containers from them."
+      - conceptId: ci-cd
+        relation: extends
+        sentence: "A typical CI/CD pipeline from Module 29 builds a Docker image from each commit, tests it, and deploys exactly that image."
+    definition: "The most widely used tool for building container images and running containers from them. A text file called a Dockerfile lists the steps that build an image; a command such as `docker run` starts a container from it."
+    analogy: "An image is a sealed meal kit: the recipe card plus every ingredient, identical in every box. A container is one cook preparing the dish from a copy of that kit. One kit design can feed any number of cooks, and what happens at one cook's station never changes the kit."
+    analogyLimit: "A meal kit gets used up; an image is never consumed or changed by running it. A running container writes only to its own thin scratch layer, which disappears when the container is deleted unless the data is saved to separate storage (a volume)."
+    simpleExplanation: null
+    deepExplanation: |
+      Docker (released in 2013) turned containers from a specialist kernel feature into an everyday
+      tool. Its main pieces:
+
+      1. **Dockerfile:** a short text file of build steps: start from a base image, copy files in,
+         install packages, set the command to run.
+      2. **Image:** the result of the build, a read-only package made of **layers**, one per step.
+         Unchanged layers are cached and reused, so rebuilding after a code change is quick, and images
+         that share a base share those layers on disk.
+      3. **Registry:** a server that stores images (Docker Hub, or a company's private one). `docker
+         push` uploads, `docker pull` downloads.
+      4. **Container:** a running instance of an image, with a thin writable layer on top. Many
+         containers can run from one image.
+      5. **Volumes** keep data that must outlive a container; **port mapping** connects a port on the
+         host to a port inside the container.
+
+      Image formats are now an open standard, so other tools can build and run the same images, and
+      Kubernetes (next concept) runs them too. On macOS and Windows, Docker Desktop runs the containers inside a small
+      Linux virtual machine.
+    example: |
+      A Dockerfile for a small model server:
+
+      ```dockerfile
+      FROM python:3.12-slim
+      WORKDIR /app
+      COPY requirements.txt .
+      RUN pip install -r requirements.txt
+      COPY . .
+      CMD ["python", "serve.py"]
+      ```
+
+      `FROM` picks a base image (a minimal Linux with Python). The `pip install` layer is cached until
+      `requirements.txt` changes; the final `COPY` adds your code. `docker build -t classifier:1.0 .`
+      builds the image once. Then `docker run -p 8001:8000 classifier:1.0`, repeated with host ports
+      8002 and 8003, starts 3 containers from that one image. Editing `serve.py` and rebuilding reuses
+      the cached pip layer, so only the final copy step runs again.
+    confusions: |
+      **Docker vs container:** Docker is a tool; containers are the thing it builds and runs. **Image vs
+      container:** an image is a frozen template, a container a running instance of it. **Docker vs
+      Kubernetes:** Docker builds images and runs containers on one machine; Kubernetes schedules and
+      manages containers across many machines.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: kubernetes
+    term: "Kubernetes"
+    aliases: ["K8s"]
+    lessonId: sys-distributed-4
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [containers, cluster-node, load-balancing, replication]
+    related: [docker, horizontal-vs-vertical-scaling, cap-theorem, system-cold-start]
+    compareWith: [docker]
+    bridges:
+      - conceptId: docker
+        relation: contrasts
+        sentence: "Docker runs containers on one machine when you tell it to; Kubernetes decides which of many machines runs each container and keeps them running without being told again."
+      - conceptId: cluster-node
+        relation: extends
+        sentence: "Kubernetes treats a cluster's nodes as one big pool of CPUs, memory and GPUs and places containers wherever there is room."
+      - conceptId: load-balancing
+        relation: extends
+        sentence: "Its Services are built-in load balancers: one stable address that spreads traffic over however many copies are running right now."
+    definition: "An open-source system that runs containers across a cluster of machines. You declare what you want, such as 3 copies of a container image, and it places them on nodes, replaces them when they fail, and spreads traffic across them."
+    analogy: "The operations manager of a restaurant chain. You say 'keep three grill cooks on duty at all times'; the manager decides which kitchen has room, sends a replacement when a cook goes home sick, and tells the hosts where today's grill cooks are working."
+    analogyLimit: "A manager checks in now and then; Kubernetes compares what is running with what you declared continuously, every few seconds. And it can move work freely only because containers are identical and disposable, unlike cooks."
+    simpleExplanation: |
+      Running containers on one machine is easy; running hundreds across many machines is not. With
+      Kubernetes you write down what you want, such as "three copies of this service". It picks
+      machines with enough room and starts the containers there. It keeps checking, and if a container
+      crashes or a whole machine dies, it starts a replacement somewhere else. It also gives the
+      service one address and spreads requests across whichever copies are running.
+    deepExplanation: |
+      **Origins.** Google announced Kubernetes in 2014, drawing on its experience with an internal
+      cluster manager called Borg. It is open source and now maintained under the Cloud Native
+      Computing Foundation. "K8s" abbreviates it: K, 8 letters, s.
+
+      **The pieces.**
+
+      - **Cluster:** a **control plane** (the managing software) plus **worker nodes** that run the
+        work.
+      - **Pod:** the smallest unit Kubernetes runs, one container or a few that must sit together,
+        sharing a network address and storage.
+      - **Deployment:** a declaration such as "3 replicas of a pod from image `classifier:1.0`".
+        Changing the image triggers a **rolling update**: new pods start, old ones stop, a few at a time.
+      - **Scheduler:** picks a node for each new pod, based on the CPU, memory or GPUs the pod requests
+        and what each node has free.
+      - **Service:** a stable name and address that load-balances across the pods behind it, whose own
+        addresses change every time they are replaced.
+
+      **The core idea: desired state.** You don't issue commands like "start a container on node 2".
+      You declare the desired state, and **controllers** run a loop: observe what is running, compare
+      it with what was declared, act to close the gap. That loop is what "self-healing" means: a
+      crashed container is restarted, and pods on a dead node are recreated elsewhere.
+
+      **Scaling.** An autoscaler can change the replica count from measured load (horizontal scaling),
+      and each new pod starts cold (next concept).
+
+      **Where the state lives.** The declarations are stored in etcd, a consistent (CP) store, so the
+      control plane never acts on two conflicting versions of the desired state.
+
+      **The cost** is complexity: many concepts and moving parts, often overkill for a single small app.
+    example: |
+      A Deployment asks for 3 replicas:
+
+      ```yaml
+      kind: Deployment
+      spec:
+        replicas: 3
+        template:
+          spec:
+            containers:
+              - name: classifier
+                image: classifier:1.0
+      ```
+
+      The scheduler puts one pod on each of nodes 1, 2 and 3. Node 2 loses power. After node 2 has
+      missed its regular check-ins for under a minute (default settings), Kubernetes marks it
+      unreachable and the Service stops sending traffic to its pod. Kubernetes then waits a grace
+      period (5 minutes by default) in case the node comes back. After that, its controller sees 2
+      running pods against 3 desired and creates a new one, which the scheduler places on node 1 or 3.
+      Nobody had to restart anything by hand.
+    confusions: |
+      **Kubernetes vs Docker:** Docker builds images and runs containers; Kubernetes orchestrates
+      already-built containers across machines. **Pod vs container:** a pod wraps one or more
+      containers that are always scheduled together. **Kubernetes doesn't make an app distributed-safe:**
+      it restarts and moves copies, but if the app keeps important data only inside one container, that
+      data is lost when the container is replaced; state belongs in replicated storage.
+    visual:
+      kind: diagram
+      spec: "A control-plane box (scheduler, controllers, etcd) above three worker-node boxes. Pods (small rounded squares labeled 'classifier') sit one per node; a Service box at the left fans arrows to all three. Animation: node 2 turns red with an X, its pod fades; a 'desired 3 / running 2' counter appears on the controller; a new pod appears on node 3, the counter returns to 3/3, and the Service arrows update."
+    # From source-notes/tech_and_ml_notes.md ("Kubernetes (k8s)"). Accurate.
+    notesOriginal: |
+      Kubernetes (k8s): orchestrator for containers, managing multiple containers simultaneously
+    notesCorrection: null
+
+  - id: system-cold-start
+    term: "Cold start (system)"
+    aliases: ["system cold start", "serving cold start"]
+    lessonId: sys-distributed-4
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [containers, kubernetes, vram, cache-miss]
+    related: [ml-cold-start, inference-vs-serving, tail-latency, bits-vs-bytes-units]
+    compareWith: [ml-cold-start]
+    bridges:
+      - conceptId: kubernetes
+        relation: extends
+        sentence: "When Kubernetes or an autoscaler adds a new copy of a service, that copy starts cold."
+      - conceptId: cache-miss
+        relation: extends
+        sentence: "A cold start is a cache miss on the scale of a whole server: nothing useful is loaded yet, so the first request pays for loading everything."
+      - conceptId: vram
+        relation: extends
+        sentence: "For a model server, much of the delay is copying the model's weights from storage into the GPU's VRAM."
+    definition: "The extra delay when a new instance of a service starts from nothing: the container starts, code and libraries load, and a model's weights are copied into memory before the first request can be answered. Later requests to the now warm instance are much faster."
+    analogy: "Opening a closed kitchen station in the middle of a rush: the oven must heat up and the ingredients must be fetched from the storeroom before the first dish can go out. After that, dishes come out at normal speed."
+    analogyLimit: "An oven warms gradually and can't be skipped. A cold start is a fixed list of loading steps, and some, like downloading a multi-gigabyte image, can be avoided by doing them in advance."
+    disambiguation: "This is the system cold start: the delay while a new server or container starts and loads what it needs. The ML cold start (Module 32) is a different problem: a model, such as a recommender, has no data yet about a new user or item."
+    simpleExplanation: null
+    deepExplanation: |
+      **What a new model-serving instance must do before answering:**
+
+      1. Get a machine (or a slot on a node) assigned.
+      2. **Pull the container image** if the node doesn't already have it; ML images with CUDA
+         libraries are often several gigabytes.
+      3. Start the container and the program, importing large libraries such as PyTorch.
+      4. **Load the weights** from disk or network storage into RAM and then into GPU memory.
+      5. Initialize the GPU and run the first inference, which is often slower than later ones while
+         things are set up and compiled.
+
+      **When it bites.** When an autoscaler adds instances during a traffic spike (exactly when speed
+      matters most), when a service scales to zero while idle and wakes on a request, and after every
+      deployment or crash.
+
+      **Mitigations.**
+
+      - Keep a minimum number of warm instances, even if idle.
+      - Pre-pull images onto nodes and keep images small.
+      - Store weights where they load fast, in formats that load quickly.
+      - Send warm-up requests before marking an instance ready (Kubernetes only routes traffic to pods
+        that pass a readiness check).
+      - Scale up early, before the spike peaks.
+
+      The trade-off is cost: warm, idle instances cost money; cold ones cost latency.
+    example: |
+      A 7-billion-parameter model stored in 16-bit precision takes $7 \times 10^9 \times 2$ bytes =
+      14 GB. Reading it at 2 GB/s (an illustrative storage speed) takes $14 / 2 = 7$ seconds. If the
+      node must first pull a 5 GB image over a 1 Gb/s link, that is $5 \times 8 = 40$ gigabits, so
+      another 40 seconds (Module 28's bits vs bytes). The first request waits roughly 50 seconds or
+      more; once warm, the same request might take a fraction of a second.
+    confusions: |
+      **System vs ML cold start:** the system one is slow startup; the ML one is missing data about new
+      users or items. **Cold start vs ordinary latency:** a cold start is a one-time cost per new
+      instance, not the time every request takes. **Warm-up here vs learning rate warm-up:** warming an
+      instance means loading and priming it; learning rate warm-up (Module 9) is a training schedule.
+    # From source-notes/tech_and_ml_notes.md ("Cold Start"); the ML cold-start line belongs to
+    # ml-cold-start (Module 32). Accurate.
+    notesOriginal: |
+      Cold Start: delay/penalty when something starts from nothing
+      - System/serving cold start: a new serving instance has to load model into VRAM, initialize, etc. so the first request is slow
+    notesCorrection: null
+
+flashcards:
+  # --- Lesson 1 ---------------------------------------------------------------
+  - id: distributed-system-t2m
+    kind: term_to_meaning
+    conceptId: distributed-system
+    front: "Distributed system"
+    back: |
+      Several computers working together as one service, coordinating only by messages over a
+      network. Gains scale and survival of failures; pays with latency, partial failure and
+      uncertainty about silent machines.
+
+      *Analogy:* a restaurant chain's kitchens coordinating by phone.
+  - id: distributed-system-m2t
+    kind: meaning_to_term
+    conceptId: distributed-system
+    front: "_____: a set of machines that share no memory, cooperate by exchanging network messages, and appear to users as a single service, even while some of the machines have failed."
+    back: "Distributed system"
+  - id: distributed-system-cloze
+    kind: cloze
+    conceptId: distributed-system
+    front: "In a distributed system, some machines or links can fail while the rest keep running. This is called _____ failure."
+    back: "Partial"
+
+  - id: cluster-node-t2m
+    kind: term_to_meaning
+    conceptId: cluster-node
+    front: "Cluster node"
+    back: |
+      One computer (physical server or virtual machine) in a cluster of networked machines run as one
+      system. In ML often a server with several GPUs, such as 8.
+
+      *Analogy:* one kitchen in a restaurant chain.
+  - id: cluster-node-m2t
+    kind: meaning_to_term
+    conceptId: cluster-node
+    front: "_____: one machine, with its own CPUs, memory and often GPUs, in a group of networked computers managed together; when it dies, everything on it goes at once."
+    back: "Cluster node"
+  - id: compare-cluster-node-graph-node
+    kind: compare
+    pairIds: [cluster-node, graph-node]
+    front: "Graph node vs cluster node: what is the difference?"
+    back: |
+      A **graph node** (Module 12) is a point in a graph data structure, such as a person in a social
+      network, joined to others by edges. A **cluster node** is a physical or virtual machine in a
+      group of servers. A cluster can be *drawn* as a graph, but the words name entirely different things.
+
+  - id: horizontal-vs-vertical-scaling-t2m
+    kind: term_to_meaning
+    conceptId: horizontal-vs-vertical-scaling
+    front: "Horizontal vs vertical scaling"
+    back: |
+      Vertical (up): move to a bigger machine; simple, but has a ceiling and stays one point of
+      failure. Horizontal (out): add more machines and split the work; no hard ceiling, but needs load
+      balancing and careful handling of shared data.
+
+      *Analogy:* a bigger stove vs more cooking stations.
+  - id: horizontal-vs-vertical-scaling-m2t
+    kind: meaning_to_term
+    conceptId: horizontal-vs-vertical-scaling
+    front: "_____: the choice between handling more load with a more powerful single machine or with a larger number of machines that share the work."
+    back: "Horizontal vs vertical scaling"
+  - id: horizontal-vs-vertical-scaling-cloze
+    kind: cloze
+    conceptId: horizontal-vs-vertical-scaling
+    front: "A server that keeps nothing between requests is called _____, which is why any copy can answer any request and it scales out easily."
+    back: "Stateless"
+
+  - id: load-balancing-t2m
+    kind: term_to_meaning
+    conceptId: load-balancing
+    front: "Load balancing"
+    back: |
+      Spreading incoming requests over several servers so none is overloaded: one address in front,
+      a rule per request (round robin, least connections, hashing), and health checks that skip failed
+      servers.
+
+      *Analogy:* the host seating parties across waiters' sections.
+  - id: load-balancing-m2t
+    kind: meaning_to_term
+    conceptId: load-balancing
+    front: "_____: receiving every client request at one address and choosing which of several identical servers handles it, skipping any server that fails its health check."
+    back: "Load balancing"
+  - id: compare-load-balancing-message-queue
+    kind: compare
+    pairIds: [load-balancing, message-queue]
+    front: "Load balancer vs message queue: what is the difference?"
+    back: |
+      A **load balancer** passes each request to a server *immediately* and the client waits for the
+      answer; a spike lands on the servers at once. A **message queue** *stores* work until a worker
+      pulls it; a spike waits in line and the producer gets "accepted", not the result.
+
+  # --- Lesson 2 ---------------------------------------------------------------
+  - id: replication-t2m
+    kind: term_to_meaning
+    conceptId: replication
+    front: "Data replication"
+    back: |
+      Keeping copies of the same data on several machines: a leader takes writes and sends the changes
+      to followers. Survives failures and spreads reads; asynchronous followers can lag and serve old
+      data.
+
+      *Analogy:* head kitchen phoning recipe changes to every branch's recipe book.
+  - id: replication-m2t
+    kind: meaning_to_term
+    conceptId: replication
+    front: "_____: storing the same data on several servers, usually with one leader applying writes and followers copying its changes in order, so the data survives a failure and more servers can serve reads."
+    back: "Data replication"
+  - id: replication-cloze
+    kind: cloze
+    conceptId: replication
+    front: "With asynchronous replication, followers trail the leader; the delay is called replication _____."
+    back: "Lag"
+  - id: compare-database-sharding-replication
+    kind: compare
+    pairIds: [database-sharding, replication]
+    front: "Replication vs database sharding: what is the difference?"
+    back: |
+      **Replication** puts the *same* data on several servers: survives failures and spreads reads, but
+      every copy holds everything and applies every write. **Sharding** gives each server *different*
+      rows: more storage and write capacity, but cross-shard queries are hard. Real systems shard for
+      scale and replicate each shard for safety.
+
+  - id: network-partition-t2m
+    kind: term_to_meaning
+    conceptId: network-partition
+    front: "Network partition"
+    back: |
+      A network failure that splits a distributed system into groups that cannot reach each other,
+      though each keeps running. Risks stale data and split brain; a majority rule keeps only one side
+      writing.
+
+      *Analogy:* the phone lines between two branches go down.
+  - id: network-partition-m2t
+    kind: meaning_to_term
+    conceptId: network-partition
+    front: "_____: a fault that leaves the machines of a cluster running but divided into islands, each hearing only silence from the others."
+    back: "Network partition"
+  - id: compare-database-sharding-network-partition
+    kind: compare
+    pairIds: [database-sharding, network-partition]
+    front: "Network partition vs database sharding (partitioning): what is the difference?"
+    back: |
+      A **network partition** is an unplanned *failure*: the network splits the cluster into groups
+      that cannot talk. **Database sharding** is a deliberate *design*: the data is split into parts,
+      each stored on a different server. Both involve the word "partition", but one breaks a system
+      and the other scales it.
+
+  - id: consistency-t2m
+    kind: term_to_meaning
+    conceptId: consistency
+    front: "Consistency (distributed systems)"
+    back: |
+      Every read sees the latest completed write, whichever copy answers, as if there were one copy
+      (linearizability). A copy that can't be sure must wait or return an error.
+
+      *Analogy:* every branch's specials board identical at every moment.
+  - id: consistency-m2t
+    kind: meaning_to_term
+    conceptId: consistency
+    front: "_____: the guarantee that once a write is confirmed, every later read from any replica returns it, so the system behaves as if the data had a single copy."
+    back: "Consistency (strong consistency, linearizability)"
+  - id: compare-consistency-eventual-consistency
+    kind: compare
+    pairIds: [consistency, eventual-consistency]
+    front: "Strong consistency vs eventual consistency: what is the difference?"
+    back: |
+      **Strong consistency:** every read sees the latest write; a replica that can't confirm that must
+      wait or refuse. **Eventual consistency:** every replica answers at once from what it has; reads
+      may be stale, but the copies will agree once writes stop. The first favors correctness, the second
+      availability and speed.
+
+  - id: availability-t2m
+    kind: term_to_meaning
+    conceptId: availability
+    front: "Availability (distributed systems)"
+    back: |
+      CAP sense: every request to a working machine gets a non-error answer, possibly stale. Everyday
+      sense: the share of time a service is up (99.9% allows 8.76 hours down a year).
+
+      *Analogy:* a branch that always takes your order, even from yesterday's menu.
+  - id: availability-m2t
+    kind: meaning_to_term
+    conceptId: availability
+    front: "_____ (in CAP): the guarantee that any machine that has not crashed answers every request with a non-error response, even if it cannot reach the others and its data may be old."
+    back: "Availability"
+  - id: compare-availability-consistency
+    kind: compare
+    pairIds: [availability, consistency]
+    front: "Consistency vs availability (CAP): what is the difference?"
+    back: |
+      **Consistency:** never answer with old data; refuse or wait if unsure. **Availability:** always
+      give a non-error answer, even if it may be old. Without a partition a system can do both; during
+      one, a cut-off replica must pick one.
+
+  - id: partition-tolerance-t2m
+    kind: term_to_meaning
+    conceptId: partition-tolerance
+    front: "Partition tolerance"
+    back: |
+      A distributed system's ability to keep operating by defined rules while the network is split.
+      Not optional in practice, so the real choice is what to do during a partition: refuse or answer.
+
+      *Analogy:* a written plan for when the phones go down.
+  - id: partition-tolerance-m2t
+    kind: meaning_to_term
+    conceptId: partition-tolerance
+    front: "_____: the P in CAP, meaning the system keeps functioning even when any number of messages between its machines are dropped or delayed."
+    back: "Partition tolerance"
+
+  - id: cap-theorem-t2m
+    kind: term_to_meaning
+    conceptId: cap-theorem
+    front: "CAP theorem"
+    back: |
+      During a network partition, replicated data can be consistent (latest value or an error) or
+      available (always a non-error answer), not both. Without a partition, both are possible.
+      Proposed by Brewer (2000), proved by Gilbert and Lynch (2002).
+
+      *Analogy:* a cut-off branch either refuses the order or sells from a possibly outdated board.
+  - id: cap-theorem-m2t
+    kind: meaning_to_term
+    conceptId: cap-theorem
+    front: "_____: the proven result that a replicated system cut in two by a network failure cannot both answer every request and guarantee every answer is the latest value."
+    back: "CAP theorem"
+  - id: cap-theorem-cloze
+    kind: cloze
+    conceptId: cap-theorem
+    front: "A system that, during a partition, refuses requests on the side without a majority rather than return stale data is called a _____ system."
+    back: "CP (consistent and partition tolerant)"
+
+  - id: eventual-consistency-t2m
+    kind: term_to_meaning
+    conceptId: eventual-consistency
+    front: "Eventual consistency"
+    back: |
+      If writes stop, all replicas end up agreeing; meanwhile reads may be stale. Lets every copy answer
+      at once, even in a partition. Needs a conflict rule (last writer wins, merge, mergeable data types).
+
+      *Analogy:* menu changes passed from kitchen to kitchen by delivery drivers.
+  - id: eventual-consistency-m2t
+    kind: meaning_to_term
+    conceptId: eventual-consistency
+    front: "_____: a guarantee that replicas may disagree for a while but will converge on the same value once no new updates arrive."
+    back: "Eventual consistency"
+
+  # --- Lesson 3 ---------------------------------------------------------------
+  - id: message-queue-t2m
+    kind: term_to_meaning
+    conceptId: message-queue
+    front: "Message queue"
+    back: |
+      A durable holding line for messages between producers and consumers, each working at its own
+      pace. Absorbs spikes, decouples services, retries failed work; usually at-least-once delivery.
+
+      *Analogy:* order tickets on the kitchen rail.
+  - id: message-queue-m2t
+    kind: meaning_to_term
+    conceptId: message-queue
+    front: "_____: a service where one program leaves units of work that wait, in order, until a worker is free to take them, so bursts are absorbed rather than dropped."
+    back: "Message queue"
+  - id: message-queue-cloze
+    kind: cloze
+    conceptId: message-queue
+    front: "A message that keeps failing is moved by the queue to a separate _____ queue for a person to inspect."
+    back: "Dead-letter"
+
+  - id: idempotency-t2m
+    kind: term_to_meaning
+    conceptId: idempotency
+    front: "Idempotency"
+    back: |
+      Doing an operation many times has the same effect as doing it once ($f(f(x)) = f(x)$), so
+      retries are safe. Made on purpose with idempotency keys: the server remembers each request ID
+      and its result.
+
+      *Analogy:* pressing a lift button five times calls one lift.
+  - id: idempotency-m2t
+    kind: meaning_to_term
+    conceptId: idempotency
+    front: "_____: the property of an operation whose repeats have no extra effect, which is what makes it safe to resend a request after a timeout."
+    back: "Idempotency"
+  - id: idempotency-cloze
+    kind: cloze
+    conceptId: idempotency
+    front: "To make 'charge this card' safe to retry, the client sends the same unique _____ with every attempt, and the server returns the stored result for a repeat."
+    back: "Idempotency key"
+
+  - id: database-sharding-t2m
+    kind: term_to_meaning
+    conceptId: database-sharding
+    front: "Database sharding"
+    back: |
+      Splitting a database's rows across servers (shards) by a shard key, so each stores and serves
+      only part of the data. Scales storage and writes; cross-shard queries, resharding and hotspots
+      are the costs.
+
+      *Analogy:* patient files split across cabinets by surname.
+  - id: database-sharding-m2t
+    kind: meaning_to_term
+    conceptId: database-sharding
+    front: "_____: dividing a live database so that each server holds a different subset of its rows, chosen by a key such as the user ID."
+    back: "Database sharding"
+  - id: database-sharding-cloze
+    kind: cloze
+    conceptId: database-sharding
+    front: "With plain 'hash modulo N', changing the number of shards moves most keys; _____ hashing moves only about 1/N of them."
+    back: "Consistent"
+
+  - id: hotspot-t2m
+    kind: term_to_meaning
+    conceptId: hotspot
+    front: "Hotspot (load)"
+    back: |
+      One machine or shard getting far more traffic or data than the rest, usually from a skewed key
+      (a celebrity item, a time-based key). The system is only as fast as its hottest machine.
+
+      *Analogy:* the grill station buried on burger night.
+  - id: hotspot-m2t
+    kind: meaning_to_term
+    conceptId: hotspot
+    front: "_____: an overloaded server or shard surrounded by mostly idle ones, typically because one key attracts a large share of the requests."
+    back: "Hotspot"
+
+  # --- Lesson 4 ---------------------------------------------------------------
+  - id: containers-t2m
+    kind: term_to_meaning
+    conceptId: containers
+    front: "Container (software)"
+    back: |
+      An application packed with its libraries, runtime and settings, run as isolated processes on
+      the host's shared kernel. Same behavior on any compatible machine; lighter than a VM, which has
+      its own kernel.
+
+      *Analogy:* a standard shipping container.
+  - id: containers-m2t
+    kind: meaning_to_term
+    conceptId: containers
+    front: "_____: a packaged application plus all its user-level dependencies, run in isolation on the host operating system's kernel rather than on a kernel of its own."
+    back: "Container"
+  - id: containers-cloze
+    kind: cloze
+    conceptId: containers
+    front: "Unlike a virtual machine, a container does not include its own operating system _____; it shares the host's."
+    back: "Kernel"
+
+  - id: docker-t2m
+    kind: term_to_meaning
+    conceptId: docker
+    front: "Docker"
+    back: |
+      The most widely used tool for containers: a Dockerfile describes the build, the image is the
+      frozen layered result, a registry stores images, and a container is a running instance.
+
+      *Analogy:* the image is a sealed meal kit; each container is a cook making the dish from a copy.
+  - id: docker-m2t
+    kind: meaning_to_term
+    conceptId: docker
+    front: "_____: the popular tool that turns a short build file into a layered image and starts any number of isolated running copies from it."
+    back: "Docker"
+  - id: compare-docker-kubernetes
+    kind: compare
+    pairIds: [docker, kubernetes]
+    front: "Docker vs Kubernetes: what is the difference?"
+    back: |
+      **Docker** builds container images and runs containers on one machine, when you tell it to.
+      **Kubernetes** takes already-built images and keeps the declared number of copies running across
+      a cluster: it schedules them onto nodes, replaces failed ones and load-balances traffic. They
+      work together rather than compete.
+
+  - id: kubernetes-t2m
+    kind: term_to_meaning
+    conceptId: kubernetes
+    front: "Kubernetes"
+    back: |
+      Open-source container orchestration (Google, 2014): you declare the desired state (say, 3 replicas
+      of a pod); the scheduler places pods on nodes, controllers restore the count after failures, and
+      Services load-balance traffic.
+
+      *Analogy:* a chain's operations manager keeping three grill cooks on duty.
+  - id: kubernetes-m2t
+    kind: meaning_to_term
+    conceptId: kubernetes
+    front: "_____: the open-source system that keeps a declared number of container copies running across a cluster, placing them on machines and recreating them when they fail."
+    back: "Kubernetes (K8s)"
+  - id: kubernetes-cloze
+    kind: cloze
+    conceptId: kubernetes
+    front: "In Kubernetes, the smallest unit that gets scheduled, one or a few containers sharing a network address, is called a _____."
+    back: "Pod"
+
+  - id: system-cold-start-t2m
+    kind: term_to_meaning
+    conceptId: system-cold-start
+    front: "Cold start (system)"
+    back: |
+      The extra delay before a brand-new instance can answer: pull the image, start the container,
+      import libraries, load weights into GPU memory, warm up. Mitigated with warm spare instances and
+      pre-pulled images.
+
+      *Analogy:* opening a closed kitchen station mid-rush.
+  - id: system-cold-start-m2t
+    kind: meaning_to_term
+    conceptId: system-cold-start
+    front: "_____: the slow first response of a freshly started server, which must load its software and model before it can serve at normal speed."
+    back: "Cold start (system)"
+
+questions:
+  # --- distributed-system -----------------------------------------------------
+  - id: distributed-system-mcq-1
+    type: mcq
+    conceptIds: [distributed-system]
+    quickCheck: true
+    prompt: "What most distinguishes a distributed system from a multi-threaded program running on one computer?"
+    options:
+      - text: "It uses more than one thread"
+        explanation: "A single-machine program can use many threads too. Threads alone don't make a system distributed."
+      - text: "Its machines share no memory, coordinate only by network messages, and can fail independently"
+        explanation: "Correct. Separate machines, messages instead of shared memory, and partial failure are what define a distributed system and make it hard."
+      - text: "It is always faster, because more machines do the work"
+        explanation: "Not always: every coordination message costs network latency, so work needing constant agreement can get slower when spread out."
+      - text: "No single company or person controls it"
+        explanation: "That describes a decentralized system. Most distributed systems have one owner; they are simply spread over many machines."
+    correctIndex: 1
+  - id: distributed-system-mcq-2
+    type: mcq
+    conceptIds: [distributed-system]
+    prompt: "Why is DDP training (Module 9) on GPUs in several machines an example of a distributed system?"
+    options:
+      - text: "Because it splits one model's layers across the machines"
+        explanation: "That is model parallelism. DDP puts a full model copy on every GPU."
+      - text: "Because all the GPUs read and write one shared memory"
+        explanation: "The machines share no memory; that is exactly why they must send their gradients over the network."
+      - text: "Because each GPU trains its own independent model that is never combined"
+        explanation: "DDP keeps the copies identical by averaging gradients every step; nothing about it is independent."
+      - text: "Because separate machines must exchange gradients over the network every step, and one failing machine affects the whole job"
+        explanation: "Correct. Coordination by messages and partial failure are the marks of a distributed system, and DDP has both."
+    correctIndex: 3
+  - id: distributed-system-recall
+    type: recall_term
+    conceptIds: [distributed-system]
+    prompt: "What is the general name for several computers that cooperate on one job by exchanging network messages, appearing to users as a single service?"
+    acceptedAnswers: ["distributed systems", "distributed computing system"]
+  - id: distributed-system-scenario
+    type: scenario
+    conceptIds: [distributed-system]
+    prompt: "A team moves its service from one big server to 10 networked machines. Afterwards they see a new kind of trouble: at the same moment, some requests fail while others succeed normally. What best explains it?"
+    options:
+      - text: "A race condition between threads inside one process"
+        explanation: "A race gives wrong results inside one program. Here whole requests fail on some paths and not others, which points to machines or links."
+      - text: "The new machines compute arithmetic less reliably"
+        explanation: "Hardware arithmetic is not the issue. The difference is that there are now many separate pieces that can fail."
+      - text: "Partial failure: one machine or network link is down while the others keep working"
+        explanation: "Correct. A single server tends to work or fail as a whole; a distributed system is often partly broken, so some requests fail while others succeed."
+      - text: "They hit the ceiling of vertical scaling"
+        explanation: "They moved away from one big machine; a ceiling on machine size would cause slowness under load, not mixed failures."
+    correctIndex: 2
+  - id: distributed-system-explain
+    type: explain
+    conceptIds: [distributed-system]
+    prompt: "Explain what a distributed system is, why people build them, and what makes them harder to build than a program on one machine."
+    modelAnswer: "A distributed system is several computers working on one job and coordinating by sending messages over a network, while looking like one service to its users. People build them because one machine has limits on compute, memory and storage, and because one machine is a single point of failure; spreading out adds capacity, survives failures and can put machines near users. They are harder because the machines share no memory, so every coordination step is a network message that is slow and can be lost or delayed. Parts fail independently, so the system is often partly broken, and a machine that gets no reply cannot tell whether the other is slow, crashed or cut off. There is also no shared clock to order events."
+    rubric:
+      - "Defines it as several machines coordinating by network messages that appear as one service"
+      - "Gives a motivation: scale beyond one machine's limits, or survive failures (redundancy)"
+      - "Names partial failure: some machines or links fail while others keep running"
+      - "Explains that silence is ambiguous (slow vs crashed vs cut off) or that messages can be lost or delayed with no shared memory"
+
+  # --- cluster-node ----------------------------------------------------------
+  - id: cluster-node-mcq-1
+    type: mcq
+    conceptIds: [cluster-node]
+    quickCheck: true
+    prompt: "A training job is described as running on '4 nodes with 8 GPUs each'. What is a node here?"
+    options:
+      - text: "One server machine in the cluster, holding 8 GPUs"
+        explanation: "Correct. A cluster node is one computer in the group; here each has 8 GPUs, 32 in total."
+      - text: "One GPU"
+        explanation: "Each node holds 8 GPUs, so a node is the machine around them, not one GPU."
+      - text: "One neuron in the model"
+        explanation: "Neurons are sometimes called nodes in network diagrams, but '4 nodes with 8 GPUs' is about hardware."
+      - text: "One point in the model's computation graph"
+        explanation: "Graph nodes are points in a data structure. This sentence describes machines in a cluster."
+    correctIndex: 0
+  - id: cluster-node-recall
+    type: recall_term
+    conceptIds: [cluster-node]
+    prompt: "What do you call one machine, physical or virtual, within a group of networked computers that is managed as one system?"
+    acceptedAnswers: ["node", "nodes", "cluster node"]
+
+  # --- horizontal-vs-vertical-scaling ---------------------------------------
+  - id: horizontal-vs-vertical-scaling-mcq-1
+    type: mcq
+    conceptIds: [horizontal-vs-vertical-scaling]
+    quickCheck: true
+    prompt: "Your database server is maxed out. You replace it with one machine that has twice the cores and four times the memory. Which kind of scaling is that?"
+    options:
+      - text: "Horizontal scaling (scaling out)"
+        explanation: "Horizontal scaling adds more machines. You still have one machine, just a bigger one."
+      - text: "Vertical scaling (scaling up)"
+        explanation: "Correct. Moving the work to a bigger single machine is scaling up."
+      - text: "Parallelism inside one process"
+        explanation: "Extra cores may enable more parallel threads, but the decision you made is about machine size: scaling up."
+      - text: "Data sharding (Module 9)"
+        explanation: "Data sharding splits a training dataset across workers. Nothing was split here."
+    correctIndex: 1
+  - id: horizontal-vs-vertical-scaling-mcq-2
+    type: mcq
+    conceptIds: [horizontal-vs-vertical-scaling]
+    prompt: "Training on one GPU is too slow, so the team switches to DDP across 8 GPUs in 2 machines. In scaling terms, what did they do, and what new cost appeared?"
+    options:
+      - text: "Vertical scaling, with no new costs"
+        explanation: "They added GPUs and machines rather than replacing one with a bigger one, and coordinating them is not free."
+      - text: "Horizontal scaling, with no coordination needed because each GPU has its own data"
+        explanation: "Each GPU has its own data, but they must still average gradients every step, which is coordination."
+      - text: "Horizontal scaling; the GPUs now have to exchange gradients over links and the network every step"
+        explanation: "Correct. More workers sharing the job is scaling out, and the price is communication between them."
+      - text: "Vertical scaling, because every GPU holds the whole model"
+        explanation: "Holding a full model copy is how DDP works, but adding more workers is still scaling out."
+    correctIndex: 2
+  - id: horizontal-vs-vertical-scaling-recall
+    type: recall_term
+    conceptIds: [horizontal-vs-vertical-scaling]
+    prompt: "What is the name for the two strategies for handling more load: moving the work to a bigger machine, or adding more machines that share it?"
+    acceptedAnswers: ["scaling up vs scaling out", "scale up vs scale out", "vertical vs horizontal scaling", "horizontal and vertical scaling"]
+  - id: horizontal-vs-vertical-scaling-scenario
+    type: scenario
+    conceptIds: [horizontal-vs-vertical-scaling]
+    prompt: "A stateless image-resizing service must handle 10 times more traffic next month, and it must keep working if a machine fails. What is the best approach?"
+    options:
+      - text: "Scale out: run many copies on several machines and spread the requests across them"
+        explanation: "Correct. A stateless service scales out easily, with no hard ceiling, and losing one machine loses only part of the capacity."
+      - text: "Scale up: move it to the biggest single machine available"
+        explanation: "One machine has a size ceiling and stays a single point of failure, which breaks the second requirement."
+      - text: "Add more threads to the current server"
+        explanation: "Threads are still limited by one machine's cores, and the server is still a single point of failure."
+      - text: "Shard the training data across GPUs"
+        explanation: "Data sharding is about training models; this is a serving workload with no training involved."
+    correctIndex: 0
+  - id: horizontal-vs-vertical-scaling-explain
+    type: explain
+    conceptIds: [horizontal-vs-vertical-scaling]
+    prompt: "Compare horizontal and vertical scaling: what each does, their main advantages and limits, and why stateless services scale out more easily than databases."
+    modelAnswer: "Vertical scaling moves the work to a bigger machine with more cores, memory or GPUs. It is simple because the software usually doesn't change and nothing needs coordinating, but there is a largest machine, the top end is expensive, and it remains a single point of failure. Horizontal scaling adds more machines and splits the work among them. It has no hard ceiling, can grow and shrink with demand, and survives the loss of one machine, but the work has to be divided (load balancing) and shared data becomes hard to keep right. A stateless service keeps nothing between requests, so any copy can answer any request and copies can be added freely; a database holds state, so every copy must have the right data, which requires replication or sharding."
+    rubric:
+      - "Vertical = a bigger single machine; simple, with no coordination or code changes"
+      - "Vertical has a ceiling or high cost at the top and remains a single point of failure"
+      - "Horizontal = more machines sharing work; no hard ceiling and gives redundancy"
+      - "Horizontal needs the work split (load balancing) and makes shared data hard"
+      - "Stateless servers keep nothing between requests, so any copy can answer and they scale out easily"
+
+  # --- load-balancing --------------------------------------------------------
+  - id: load-balancing-mcq-1
+    type: mcq
+    conceptIds: [load-balancing]
+    quickCheck: true
+    prompt: "One of the servers behind a load balancer starts failing its health checks. What does the load balancer do?"
+    options:
+      - text: "Repairs the failing server"
+        explanation: "A load balancer only routes traffic; it doesn't fix or restart servers."
+      - text: "Holds all incoming requests until the server recovers"
+        explanation: "Holding work for later is what a queue does. The load balancer keeps serving with the healthy servers."
+      - text: "Sends it extra traffic to test whether it has recovered"
+        explanation: "It keeps checking health with small test requests, but it stops sending real traffic to a failing server."
+      - text: "Stops sending it new requests and spreads them over the healthy servers"
+        explanation: "Correct. Health checks let one server fail, or be updated, without users noticing."
+    correctIndex: 3
+  - id: load-balancing-mcq-2
+    type: mcq
+    conceptIds: [load-balancing]
+    prompt: "How does a load balancer differ from a router (Module 28)?"
+    options:
+      - text: "A router chooses among identical servers; a load balancer forwards packets between networks"
+        explanation: "This swaps the two roles."
+      - text: "A router forwards traffic toward the address it names; a load balancer receives traffic sent to its own address and chooses which server handles it"
+        explanation: "Correct. The router follows the destination written on the packet; the load balancer makes the choice of destination itself."
+      - text: "They are the same device under two names"
+        explanation: "Some boxes do both jobs, but forwarding by address and choosing a server are different functions."
+      - text: "A load balancer only works inside a Wi-Fi network"
+        explanation: "Load balancers work with any network; they sit in front of servers, usually in a data center."
+    correctIndex: 1
+  - id: load-balancing-recall
+    type: recall_term
+    conceptIds: [load-balancing]
+    prompt: "What is it called when incoming requests arrive at one address and are spread across several servers so that none is overloaded?"
+    acceptedAnswers: ["load balancer", "load balance", "load-balancing"]
+  - id: load-balancing-scenario
+    type: scenario
+    conceptIds: [load-balancing]
+    prompt: "Most requests to your API take 20 ms, but a few report exports take 60 seconds. With round robin, one server sometimes piles up with exports while the others sit nearly idle. Which load-balancing rule should you switch to?"
+    options:
+      - text: "Round robin, with two more servers added"
+        explanation: "More servers help a little, but round robin still ignores how busy each server is, so exports can still pile up on one."
+      - text: "Hashing on the user ID"
+        explanation: "Hashing keeps each user on the same server; it pays no attention to load, so a user exporting a lot would still swamp one server."
+      - text: "Least connections"
+        explanation: "Correct. Sending each request to the server with the fewest requests in progress steers new work away from the one tied up with exports."
+      - text: "Weighted round robin with equal weights"
+        explanation: "Equal weights make it identical to plain round robin."
+    correctIndex: 2
+  - id: load-balancing-explain
+    type: explain
+    conceptIds: [load-balancing]
+    prompt: "Explain how a load balancer works, describe two rules it can use to choose a server, and explain the role of health checks."
+    modelAnswer: "A load balancer sits in front of a group of servers at a single address. Each incoming connection or request reaches it first, and it forwards it to one of the servers. Round robin gives the servers turns in order, which is fine when requests are similar; least connections sends each request to the server with the fewest requests in progress, which copes better when some requests are slow; hashing on something like the user ID keeps a user on the same server. Health checks are small regular test requests: a server that fails them stops receiving traffic until it recovers, so a crash or an update doesn't reach users. This is what makes horizontal scaling usable, and the load balancer itself is usually run in a redundant pair so it isn't a single point of failure."
+    rubric:
+      - "Sits in front of the servers at one address and forwards each request or connection to one of them"
+      - "Describes two rules correctly, e.g. round robin (turns) and least connections (fewest in progress) or hashing (same user, same server)"
+      - "Health checks detect failing servers and remove them from rotation, so failures and updates are invisible to users"
+      - "Links it to horizontal scaling, or notes the load balancer must itself be redundant"
+
+  # --- replication -----------------------------------------------------------
+  - id: replication-mcq-1
+    type: mcq
+    conceptIds: [replication]
+    quickCheck: true
+    prompt: "Why do systems keep copies of the same data on several machines?"
+    options:
+      - text: "So the data survives a machine failure and more machines can answer reads"
+        explanation: "Correct. Copies protect against losing a machine and let reads spread across several servers."
+      - text: "So each machine stores a different part of the data"
+        explanation: "Giving machines different parts is splitting the data, not copying it."
+      - text: "So that writes get faster"
+        explanation: "Writes don't get faster: each change must reach every copy. Copies mainly help reads and reliability."
+      - text: "So the data takes up less storage"
+        explanation: "Copies take more storage, not less: three copies need three times the space."
+    correctIndex: 0
+  - id: replication-mcq-2
+    type: mcq
+    conceptIds: [replication]
+    prompt: "A user updates her profile, reloads immediately, and sees the old version; a second later the new one appears. The database uses leader-follower replication. What most likely happened?"
+    options:
+      - text: "The leader lost her write and then recovered it"
+        explanation: "The new version did appear a second later, so the write wasn't lost; it was just not everywhere yet."
+      - text: "Replication is asynchronous, and the reload was served by a follower that hadn't received the change yet"
+        explanation: "Correct. That gap is replication lag: followers trail the leader, so reads from them can briefly be stale."
+      - text: "Synchronous replication made her write wait for one second"
+        explanation: "With synchronous replication the write is confirmed only once followers have it, so a read afterwards would not be stale."
+      - text: "Two threads in her browser raced each other"
+        explanation: "The stale data came from the server side: a copy that was behind. Browser threads don't explain the database returning old data."
+    correctIndex: 1
+  - id: replication-recall
+    type: recall_term
+    conceptIds: [replication]
+    prompt: "What is it called when the same data is kept on several machines, usually with a leader passing each change on to followers?"
+    acceptedAnswers: ["replication", "data replication", "database replication", "leader-follower replication"]
+  - id: replication-scenario
+    type: scenario
+    conceptIds: [replication]
+    prompt: "A payments database must never lose a write it has confirmed, even if the leader machine dies right after confirming it. Which setup fits?"
+    options:
+      - text: "Asynchronous replication to several followers"
+        explanation: "The leader confirms before followers have the change; if it dies at that moment, the confirmed write is lost."
+      - text: "No replication, with a backup every night"
+        explanation: "A crash during the day would lose every write since the last backup."
+      - text: "Synchronous replication: confirm a write only after at least one follower has it"
+        explanation: "Correct. Waiting for a follower makes writes slower, but a confirmed write always exists on a second machine."
+      - text: "More asynchronous read replicas"
+        explanation: "Read replicas spread reads; they don't change when writes are confirmed, so the risk stays the same."
+    correctIndex: 2
+  - id: replication-explain
+    type: explain
+    conceptIds: [replication]
+    prompt: "Explain leader-follower replication, the difference between synchronous and asynchronous replication, and one problem replication does not solve."
+    modelAnswer: "In leader-follower replication every write goes to the leader, which records each change in order and sends the changes to its followers; they apply them in the same order and end up with the same data. This lets the data survive a machine failure, since a follower can take over, and lets reads be spread over several machines. With synchronous replication the leader confirms a write only after followers have it, so no confirmed write is lost, but writes are slower and a down follower can block them. With asynchronous replication the leader confirms at once and sends the change afterwards: fast, but followers lag, so reads from them can be stale, and a leader crash can lose recent confirmed writes. Replication doesn't help when the data is too big for one machine or there are too many writes, because every copy holds everything and applies every write; that needs sharding. It is also not a backup, since a mistaken delete is copied too."
+    rubric:
+      - "Writes go to a leader that sends ordered changes to followers, which apply them in the same order"
+      - "Benefits: data survives a machine failure, and reads can be spread over replicas"
+      - "Synchronous: confirm after followers have it; no lost confirmed writes but slower or blocked"
+      - "Asynchronous: fast but followers lag, causing stale reads and possible loss if the leader crashes"
+      - "Names a limit: doesn't spread writes or storage (needs sharding), or is not a backup"
+
+  # --- network-partition -----------------------------------------------------
+  - id: network-partition-mcq-1
+    type: mcq
+    conceptIds: [network-partition]
+    quickCheck: true
+    prompt: "During a network partition, what is the state of the machines in the system?"
+    options:
+      - text: "They have all crashed"
+        explanation: "In a partition the machines are fine; it's the network between some of them that has failed."
+      - text: "They can all still reach each other, just more slowly"
+        explanation: "Slowness alone is not a partition. In a partition some groups cannot reach each other at all."
+      - text: "They keep running but are split into groups that cannot reach each other"
+        explanation: "Correct. Each group carries on, hearing only silence from the other side."
+      - text: "One of them has run out of disk space"
+        explanation: "A full disk is a problem on one machine. A partition is a split in the network between machines."
+    correctIndex: 2
+  - id: network-partition-recall
+    type: recall_term
+    conceptIds: [network-partition]
+    prompt: "What is the failure called when a network fault splits a cluster into groups of machines that keep running but cannot reach each other?"
+    acceptedAnswers: ["partition", "network split", "netsplit"]
+
+  # --- consistency -----------------------------------------------------------
+  - id: consistency-mcq-1
+    type: mcq
+    conceptIds: [consistency]
+    quickCheck: true
+    prompt: "A system promises that once a write is finished, every later read from any copy returns it. What must a copy do if it cannot confirm it has the newest data?"
+    options:
+      - text: "Answer with whatever it has, since that is usually right"
+        explanation: "'Usually right' breaks the promise. Answering with possibly old data is the availability choice, not consistency."
+      - text: "Wait or return an error rather than risk answering with old data"
+        explanation: "Correct. Keeping the promise means refusing to answer when the copy can't be sure."
+      - text: "Pick the answer that most copies held yesterday"
+        explanation: "Yesterday's majority could easily be out of date; the promise is about the latest write."
+      - text: "Copy its own data over to the other replicas"
+        explanation: "That could overwrite newer data elsewhere, making things worse, and it still doesn't confirm what the latest write is."
+    correctIndex: 1
+  - id: consistency-mcq-2
+    type: mcq
+    conceptIds: [consistency]
+    prompt: "In what way is a stale read from a lagging replica like a race condition from Module 27?"
+    options:
+      - text: "Both happen only when threads share memory on one machine"
+        explanation: "Replicas are separate machines that share no memory; the similarity is about ordering, not memory."
+      - text: "Both freeze the program completely"
+        explanation: "Freezing is a deadlock. Both of these produce wrong or old results while everything keeps running."
+      - text: "Both are fixed by adding more replicas"
+        explanation: "More replicas would add more copies that can lag; they don't fix either problem."
+      - text: "In both, the result depends on timing: a read happens before another update has reached it, unless the operations are coordinated into one order"
+        explanation: "Correct. Consistency is the cross-machine version of making updates appear in one agreed order, as locks do inside one program."
+    correctIndex: 3
+  - id: consistency-recall
+    type: recall_term
+    conceptIds: [consistency]
+    prompt: "In distributed systems, what is the guarantee called that every read returns the most recent completed write, as if there were only one copy of the data?"
+    acceptedAnswers: ["consistency", "strong consistency", "linearizability", "linearizable"]
+  - id: consistency-scenario
+    type: scenario
+    conceptIds: [consistency]
+    prompt: "A company runs several features on replicated data. Which one most needs strong consistency?"
+    options:
+      - text: "A counter showing how many people liked a post"
+        explanation: "A like count a few seconds out of date harms nobody, so it can trade consistency for speed."
+      - text: "Selling the last concert ticket to exactly one buyer"
+        explanation: "Correct. If two replicas each believe the ticket is free, it is sold twice; every read must see the latest sale."
+      - text: "The order of posts in a news feed"
+        explanation: "A feed that is briefly out of order is a minor annoyance, not a real harm."
+      - text: "Thumbnail images of profile pictures"
+        explanation: "An old thumbnail for a few seconds is harmless, so a weaker guarantee is fine."
+    correctIndex: 1
+  - id: consistency-explain
+    type: explain
+    conceptIds: [consistency]
+    prompt: "Explain what consistency (linearizability) means for replicated data, how a system can provide it, and what it costs."
+    modelAnswer: "Consistency in the strong sense means the system behaves as if there were one copy: once a write is confirmed, every read that starts afterwards, on any replica, returns it, and once any reader has seen the new value no later reader may see the old one. A system can provide it by sending reads and writes through a leader that first makes sure it is still the leader, or by using majorities so every read overlaps the latest write; consensus protocols such as Raft do this with votes. The costs are extra messages before answering, which adds latency, and during a network partition the side that cannot reach a majority must wait or return errors, so it gives up availability."
+    rubric:
+      - "Every read after a confirmed write returns it, from any replica, as if there were one copy"
+      - "Once a reader has seen the new value, no later read returns the old one (one order matching real time)"
+      - "Names a mechanism: route through a confirmed leader, majority quorums, or a consensus protocol"
+      - "Cost: extra coordination latency, and refusing or waiting during a partition (unavailability)"
+
+  # --- availability ----------------------------------------------------------
+  - id: availability-mcq-1
+    type: mcq
+    conceptIds: [availability]
+    quickCheck: true
+    prompt: "A replicated store is 'available' in the CAP sense. What exactly is guaranteed?"
+    options:
+      - text: "Every read returns the latest write"
+        explanation: "That is consistency. Availability allows the answer to be out of date."
+      - text: "Every request is answered within 100 milliseconds"
+        explanation: "CAP availability says nothing about speed, only that a non-error answer comes back."
+      - text: "Every request to a machine that hasn't crashed gets a non-error answer, possibly stale"
+        explanation: "Correct. The machine must answer on its own, even if it cannot reach the others."
+      - text: "The service is up 99.9% of the time"
+        explanation: "That is the everyday uptime meaning of availability, an average over time, not CAP's per-request promise."
+    correctIndex: 2
+  - id: availability-recall
+    type: recall_term
+    conceptIds: [availability]
+    prompt: "In the CAP theorem, which property means every request to a working machine gets a non-error answer, even if the data may be out of date?"
+    acceptedAnswers: ["availability", "available"]
+
+  # --- partition-tolerance ---------------------------------------------------
+  - id: partition-tolerance-mcq-1
+    type: mcq
+    conceptIds: [partition-tolerance]
+    quickCheck: true
+    prompt: "Why do engineers say partition tolerance is not really optional for a distributed system?"
+    options:
+      - text: "Networks fail sometimes, so a system spread over a network must have defined behavior when they do"
+        explanation: "Correct. Giving up P only means pretending partitions won't happen; when one does, the system's behavior is undefined."
+      - text: "Good enough network hardware can prevent partitions entirely"
+        explanation: "Cables, switches and machines all fail eventually; no hardware rules partitions out."
+      - text: "Being partition tolerant makes a system faster"
+        explanation: "Tolerance is about surviving splits, not speed."
+      - text: "Partition tolerance means the data is split into shards"
+        explanation: "Splitting data is sharding. Partition tolerance is about surviving a split network."
+    correctIndex: 0
+  - id: partition-tolerance-recall
+    type: recall_term
+    conceptIds: [partition-tolerance]
+    prompt: "What is the P in CAP: a system's ability to keep operating while messages between its machines are dropped or delayed?"
+    acceptedAnswers: ["partition tolerant", "partition-tolerance"]
+
+  # --- cap-theorem -----------------------------------------------------------
+  - id: cap-theorem-mcq-1
+    type: mcq
+    conceptIds: [cap-theorem]
+    quickCheck: true
+    prompt: "Data is copied on two machines and the network between them breaks. Someone updates the data on machine 1, then asks machine 2 for it. According to the CAP theorem, what are machine 2's options?"
+    options:
+      - text: "Fetch the latest value from machine 1 and answer correctly"
+        explanation: "It can't: the network between them is broken, so no message from machine 1 can arrive."
+      - text: "Answer with the latest value, because replication keeps all copies identical"
+        explanation: "Replication needs the network to carry changes. During the break, machine 2 never received the update."
+      - text: "Give up partition tolerance and carry on as normal"
+        explanation: "The partition has already happened; machine 2 can't choose not to be cut off. It can only decide how to respond."
+      - text: "Refuse to answer (staying consistent) or answer with possibly old data (staying available), but not both"
+        explanation: "Correct. That forced choice during a partition is exactly what the CAP theorem says."
+    correctIndex: 3
+  - id: cap-theorem-mcq-2
+    type: mcq
+    conceptIds: [cap-theorem]
+    prompt: "A colleague says: 'CAP means every database permanently picks two of three: CA, CP or AP.' What is the best correction?"
+    options:
+      - text: "That's right; each design keeps two properties at all times"
+        explanation: "It misses two things: P can't really be dropped, and when there is no partition both C and A are possible."
+      - text: "Partitions can't be avoided, so P isn't optional; the C-or-A choice applies only during a partition, and without one a system can have both"
+        explanation: "Correct. This is the standard correction to the 'pick two' slogan."
+      - text: "With enough replicas, a system can have all three even during a partition"
+        explanation: "More replicas don't help: a cut-off replica still can't both answer and be sure it is current."
+      - text: "CAP only applies to databases on a single machine"
+        explanation: "A single machine has no network partitions; CAP is specifically about data spread over machines."
+    correctIndex: 1
+  - id: cap-theorem-recall
+    type: recall_term
+    conceptIds: [cap-theorem]
+    prompt: "Which result, proposed in 2000 and proved in 2002, says that during a network partition a replicated system must choose between returning the latest data and always answering?"
+    acceptedAnswers: ["CAP", "Brewer's theorem", "Brewers theorem"]
+  - id: cap-theorem-scenario
+    type: scenario
+    conceptIds: [cap-theorem]
+    prompt: "An account-balance service and a 'like' counter both run across two data centers. During a partition between them, what is the most sensible choice for each?"
+    options:
+      - text: "Balance: refuse requests on the cut-off side (CP). Likes: keep counting on both sides and reconcile later (AP)"
+        explanation: "Correct. A wrong balance can cause real loss, so refusing is better; a like count slightly off for a minute harms no one."
+      - text: "Both AP: keep answering everywhere"
+        explanation: "For balances, answering from stale data could let someone spend money already gone."
+      - text: "Both CP: refuse on the cut-off side"
+        explanation: "Safe, but needlessly blocks a harmless feature; likes don't need the latest value."
+      - text: "Balance AP, likes CP"
+        explanation: "This is backwards: it risks wrong balances while blocking the harmless feature."
+    correctIndex: 0
+  - id: cap-theorem-explain
+    type: explain
+    conceptIds: [cap-theorem]
+    prompt: "Explain the CAP theorem: define C, A and P, show why a partition forces a choice, and correct the 'pick any two of three' misreading."
+    modelAnswer: "C, consistency, means every read returns the latest completed write or an error, as if there were one copy. A, availability, means every request to a machine that hasn't crashed gets a non-error answer. P, partition tolerance, means the system keeps operating even if messages between machines are lost. Take two replicas and cut the network between them, then write a new value to the first and read from the second. The second replica cannot hear about the write, so it can either answer with the old value, which breaks consistency, or refuse, which breaks availability. Because real networks do partition, P is not optional, so the real choice is between C and A during a partition, and it can differ per operation. When there is no partition, a system can be both consistent and available; the remaining trade-off then is latency, as the PACELC extension puts it."
+    rubric:
+      - "Defines C (latest write or error), A (non-error answer from every working machine) and P (operating despite lost messages)"
+      - "Uses the cut-off replica argument: it must answer stale (not C) or refuse (not A)"
+      - "Says P is not optional in a real distributed system, so the choice is C vs A during a partition"
+      - "Says that without a partition both C and A are possible (the 'pick two' slogan is misleading)"
+
+  # --- eventual-consistency --------------------------------------------------
+  - id: eventual-consistency-mcq-1
+    type: mcq
+    conceptIds: [eventual-consistency]
+    quickCheck: true
+    prompt: "A data store is eventually consistent. Which statement is true?"
+    options:
+      - text: "Every read returns the latest write"
+        explanation: "That is strong consistency. Eventually consistent reads may be stale for a while."
+      - text: "The copies may never agree"
+        explanation: "They do agree eventually, once writes stop; that is the whole promise."
+      - text: "Reads may return old data for a while, but once updates stop, all copies end up agreeing"
+        explanation: "Correct. Copies converge in the background; nothing guarantees they agree at any given instant."
+      - text: "Reads return errors during a partition"
+        explanation: "Refusing during a partition is the consistent choice. Eventually consistent systems keep answering."
+    correctIndex: 2
+  - id: eventual-consistency-mcq-2
+    type: mcq
+    conceptIds: [eventual-consistency]
+    prompt: "You point your website's DNS record (Module 28) at a new IP address. For a few minutes some visitors still reach the old server; then everyone reaches the new one. Which idea does this illustrate?"
+    options:
+      - text: "Strong consistency"
+        explanation: "Under strong consistency nobody would see the old address after the change; here some did."
+      - text: "A network partition between the visitors"
+        explanation: "Nothing was cut off; caches simply held the old answer until it expired."
+      - text: "Split brain"
+        explanation: "Split brain is two leaders accepting conflicting writes. Here there was one change, spreading gradually."
+      - text: "Eventual consistency: cached copies stay stale until their TTL runs out, then all agree"
+        explanation: "Correct. DNS answers immediately from caches that converge on the new value over time."
+    correctIndex: 3
+  - id: eventual-consistency-recall
+    type: recall_term
+    conceptIds: [eventual-consistency]
+    prompt: "What guarantee says replicas may disagree for a while but will all hold the same value once no new writes arrive?"
+    acceptedAnswers: ["eventually consistent", "eventual consistency model"]
+  - id: eventual-consistency-scenario
+    type: scenario
+    conceptIds: [eventual-consistency]
+    prompt: "Two replicas of an eventually consistent store each accept a 'like' on the same post at the same moment; the count was 100. Conflicts are resolved by keeping the value with the latest timestamp. After the replicas sync, what will the count show?"
+    options:
+      - text: "102, because both likes are kept"
+        explanation: "Each replica stored the value 101. Keeping only the latest of two 101s cannot add up to 102; a merging counter would."
+      - text: "101, because both replicas wrote 101 and only one value survives"
+        explanation: "Correct. Last writer wins keeps one write and discards the other, so one like is silently lost, though the replicas agree."
+      - text: "100, because conflicting writes are both thrown away"
+        explanation: "Last writer wins keeps one of the writes; it doesn't discard both."
+      - text: "The replicas never settle on a value"
+        explanation: "They do settle; eventual consistency guarantees agreement. The question is whether the agreed value is right."
+    correctIndex: 1
+  - id: eventual-consistency-explain
+    type: explain
+    conceptIds: [eventual-consistency]
+    prompt: "Explain eventual consistency: what it promises and what it doesn't, why systems choose it, and how conflicting writes can be handled."
+    modelAnswer: "Eventual consistency promises that if writes to an item stop, all replicas will end up with the same value. It does not promise when, and in the meantime a read may return an older value. Systems choose it because every replica can answer immediately from its own copy, even during a partition, which gives availability and low latency; it is the AP side of CAP. Because different replicas can accept writes to the same item at once, conflicts happen. Last writer wins keeps the write with the latest timestamp, which is simple but silently loses the other write; the application can keep both versions and merge them; or special data types merge automatically, such as a counter where each replica tracks its own increments. It suits likes, feeds and DNS, but not bank balances or the last item in stock."
+    rubric:
+      - "Promise: replicas converge once writes stop; no bound on when, so reads may be stale"
+      - "Reason: every replica answers immediately, even in a partition (availability, low latency; the AP choice)"
+      - "Conflicts arise when different replicas accept writes to the same item"
+      - "Names a resolution and its trade-off: last writer wins (can lose data), application merge, or mergeable data types"
+
+  # --- message-queue ---------------------------------------------------------
+  - id: message-queue-mcq-1
+    type: mcq
+    conceptIds: [message-queue]
+    quickCheck: true
+    prompt: "Producers add messages to a queue faster than the consumers can process them. What happens to the extra messages?"
+    options:
+      - text: "They wait in the queue until a consumer is free to take them"
+        explanation: "Correct. The queue grows during the burst and shrinks when consumers catch up; nothing is lost."
+      - text: "They are dropped"
+        explanation: "Holding work instead of dropping it is the point of a queue."
+      - text: "Each producer is blocked until its message has been processed"
+        explanation: "Producers just add the message and move on; they don't wait for the work to be done."
+      - text: "They are sent straight to a random server"
+        explanation: "Forwarding work immediately is what a load balancer does. A queue stores it."
+    correctIndex: 0
+  - id: message-queue-mcq-2
+    type: mcq
+    conceptIds: [message-queue]
+    prompt: "Why does a sudden traffic spike hurt a service behind a load balancer more than the same work fed through a message queue?"
+    options:
+      - text: "A load balancer drops every second request during spikes"
+        explanation: "It doesn't drop requests on purpose; it forwards them all, which is exactly the problem."
+      - text: "A queue makes each job run faster"
+        explanation: "Jobs take the same time either way. The queue changes when they run, not how fast."
+      - text: "The load balancer forwards every request immediately, so servers take the whole burst at once; the queue holds the excess while workers drain it at their own pace"
+        explanation: "Correct. A queue turns a spike into a backlog that is worked off steadily."
+      - text: "A load balancer can only use one server at a time"
+        explanation: "A load balancer exists to spread work over many servers."
+    correctIndex: 2
+  - id: message-queue-recall
+    type: recall_term
+    conceptIds: [message-queue]
+    prompt: "What is the service called where producers leave units of work that wait, in order, until a worker is ready to take them?"
+    acceptedAnswers: ["message queues", "queue", "task queue", "job queue", "message broker"]
+  - id: message-queue-scenario
+    type: scenario
+    conceptIds: [message-queue]
+    prompt: "When a user uploads a video, the site must convert it into 5 formats, which takes minutes. Users shouldn't wait on the upload page, and uploads arrive in bursts. What is the best design?"
+    options:
+      - text: "Do the conversion inside the upload request, behind a load balancer"
+        explanation: "Users would wait minutes on the page, and bursts would overload the servers at once."
+      - text: "Move to one much bigger server and convert during the upload request"
+        explanation: "Still makes users wait, and a burst can still overwhelm even a big server."
+      - text: "Shard the videos across servers by user ID"
+        explanation: "Sharding splits stored data; it doesn't take long-running work off the request path."
+      - text: "Put a 'convert video X' message on a queue and let a pool of workers process the jobs"
+        explanation: "Correct. The upload returns at once, bursts wait in the queue, and more workers can be added if it grows."
+    correctIndex: 3
+  - id: message-queue-explain
+    type: explain
+    conceptIds: [message-queue]
+    prompt: "Explain how a message queue works, what happens when a worker crashes in the middle of a job, and two reasons to put a queue between services."
+    modelAnswer: "Producers send messages, such as 'resize photo 812', to a queue run by a broker, which stores them durably in order. Consumers take messages, do the work and acknowledge each one when finished. A taken message is only hidden, not deleted, so if a worker crashes before acknowledging, the message becomes visible again after a timeout and another worker processes it. Nothing is lost, but the same message can be processed twice (at-least-once delivery), which is why consumers should be idempotent. Reasons to use a queue: it absorbs spikes, because bursts wait in line instead of overloading workers; it decouples services, so the producer doesn't need the consumer to be running or even known; and it makes scaling and retries easy, by adding consumers or letting failed work return to the queue."
+    rubric:
+      - "Producers add messages, a broker stores them durably, consumers take them and acknowledge when done"
+      - "An unacknowledged message reappears and is redelivered, so nothing is lost"
+      - "Notes duplicates are possible (at-least-once delivery), so processing should be idempotent"
+      - "Gives two benefits: absorbing spikes, decoupling, easy scaling of consumers, or built-in retries"
+
+  # --- idempotency -----------------------------------------------------------
+  - id: idempotency-mcq-1
+    type: mcq
+    conceptIds: [idempotency]
+    quickCheck: true
+    prompt: "Which of these operations is naturally safe to repeat, because doing it twice has the same effect as doing it once?"
+    options:
+      - text: "Add 10 to the account balance"
+        explanation: "Each repeat adds another 10, so repeating changes the result."
+      - text: "Set the shipping address to 12 Elm Street"
+        explanation: "Correct. After the first time the address already is 12 Elm Street; repeats change nothing."
+      - text: "Send the customer a welcome email"
+        explanation: "Every repeat sends another email."
+      - text: "Append a line to the order history"
+        explanation: "Every repeat adds another line."
+    correctIndex: 1
+  - id: idempotency-mcq-2
+    type: mcq
+    conceptIds: [idempotency]
+    prompt: "A queue delivers each message at least once, so a worker sometimes processes the same 'ship order 881' message twice. What is the standard fix?"
+    options:
+      - text: "Replace the queue with a load balancer"
+        explanation: "That gives up the queue's buffering and retries, and network retries can still create duplicates."
+      - text: "Add more workers"
+        explanation: "More workers drain the queue faster but do nothing about a message being delivered twice."
+      - text: "Make the handler idempotent: record which orders have shipped and skip repeats"
+        explanation: "Correct. With an idempotent consumer, duplicate deliveries have no extra effect: 'effectively once'."
+      - text: "Acknowledge each message before processing it"
+        explanation: "Then a worker crashing mid-job loses the message entirely: duplicates are traded for lost orders."
+    correctIndex: 2
+  - id: idempotency-recall
+    type: recall_term
+    conceptIds: [idempotency]
+    prompt: "What is the property called when performing an operation several times has exactly the same effect as performing it once?"
+    acceptedAnswers: ["idempotent", "idempotence"]
+  - id: idempotency-scenario
+    type: scenario
+    conceptIds: [idempotency]
+    prompt: "A mobile app sends 'place order' to your API. On flaky connections requests often time out, and the app retries. Some customers are charged twice. What is the best fix?"
+    options:
+      - text: "Have the app create a unique key for each order and send it with every retry; the server stores keys and returns the saved result for repeats"
+        explanation: "Correct. An idempotency key lets the server recognize a retry of the same operation and not charge again."
+      - text: "Stop the app from retrying"
+        explanation: "Then orders whose request was lost would silently never be placed."
+      - text: "Reject any order identical in content to a recent one"
+        explanation: "A customer may genuinely order the same thing twice; content isn't the operation's identity."
+      - text: "Make the timeout longer"
+        explanation: "Fewer timeouts means fewer duplicates, but a lost reply still leads to a retry and a second charge."
+    correctIndex: 0
+  - id: idempotency-explain
+    type: explain
+    conceptIds: [idempotency]
+    prompt: "Explain why retries over a network can cause duplicate actions, what idempotency means, and how idempotency keys make a non-idempotent operation safe to retry."
+    modelAnswer: "When a request times out, the client can't tell whether the request was lost, the server crashed after doing the work, or the work was done and only the reply was lost. Not retrying risks losing the action; retrying risks doing it twice, such as charging a card twice. An operation is idempotent if doing it again has no further effect, like setting an address or deleting an order, unlike adding to a balance or sending an email. For a non-idempotent operation, the client generates a unique key for the operation and sends the same key with every retry. The server stores each key with its result, and when a key arrives again it returns the stored result instead of repeating the work. Checking the key and doing the work must happen as one indivisible step, or two simultaneous retries could both get through."
+    rubric:
+      - "After a timeout the client can't tell if the request was lost, the work was done, or the reply was lost"
+      - "Idempotent means repeating has the same effect as doing it once, with examples of both kinds"
+      - "The client sends one unique key per operation, reused on every retry"
+      - "The server stores keys with results and returns the stored result for a repeat (checked atomically)"
+
+  # --- database-sharding -----------------------------------------------------
+  - id: database-sharding-mcq-1
+    type: mcq
+    conceptIds: [database-sharding]
+    quickCheck: true
+    prompt: "What does database sharding do?"
+    options:
+      - text: "Copies all the data to every server"
+        explanation: "Copying everything everywhere is replication. Sharding gives each server a different part."
+      - text: "Splits a training dataset across GPUs"
+        explanation: "That is data sharding for training (Module 9), a different idea."
+      - text: "Splits the database's rows across several servers by a shard key, so each stores only part"
+        explanation: "Correct. Each shard holds a subset of rows, chosen by a key such as the user ID."
+      - text: "Compresses the database so it fits on one server"
+        explanation: "Sharding doesn't shrink data; it spreads it over more machines."
+    correctIndex: 2
+  - id: database-sharding-mcq-2
+    type: mcq
+    conceptIds: [database-sharding]
+    prompt: "A database has more write traffic than one server can handle, and adding read replicas didn't help. Why does sharding help where replication didn't?"
+    options:
+      - text: "Replicas run on slower hardware than shards"
+        explanation: "Hardware is not the difference; the way writes are divided is."
+      - text: "Every replica must apply every write, so writes don't spread; each shard handles only the writes for its own keys"
+        explanation: "Correct. Replication copies the whole write load to each copy; sharding divides it."
+      - text: "Sharding removes the need for a network"
+        explanation: "Shards are separate servers, so they need the network just as much."
+      - text: "Replication only works for read-only data"
+        explanation: "Replication handles writes, through the leader; it just doesn't divide them."
+    correctIndex: 1
+  - id: database-sharding-recall
+    type: recall_term
+    conceptIds: [database-sharding]
+    prompt: "What is it called when a database's rows are split across several servers, with a key such as the user ID deciding where each row lives?"
+    acceptedAnswers: ["sharding", "database sharding", "sharded database", "horizontal partitioning"]
+  - id: database-sharding-scenario
+    type: scenario
+    conceptIds: [database-sharding]
+    prompt: "A chat app shards messages by user ID. Most queries are 'show this user's conversations', but a new feature needs 'search all messages for a word'. What should the team expect?"
+    options:
+      - text: "No difference: sharding is invisible to queries"
+        explanation: "The router hides where rows live, but a query touching every user still has to reach every shard."
+      - text: "Search gets faster, because each shard is smaller"
+        explanation: "Each shard is smaller, but the search must now run on all of them and merge the results, which adds work."
+      - text: "They must replace sharding with replication"
+        explanation: "Replication would put all messages on every server again and lose the write and storage scaling they needed."
+      - text: "The search must query every shard and merge the results, which is slow and costly, while per-user queries stay fast"
+        explanation: "Correct. Queries that match the shard key touch one shard; queries across all keys touch them all."
+    correctIndex: 3
+  - id: database-sharding-explain
+    type: explain
+    conceptIds: [database-sharding]
+    prompt: "Explain database sharding: why it is needed, how a shard key maps rows to shards, and two costs it brings."
+    modelAnswer: "One database server can only store so much data and absorb so many writes. Replication doesn't solve this, because every copy holds all the data and applies every write. Sharding splits the rows across servers so each holds only part. A shard key, such as the user ID, decides where each row goes: by range (A to H on one shard), by hash (hash of the key modulo the number of shards, which spreads rows evenly) or by a directory lookup, and a routing layer sends each query to the right shard. Costs: queries or transactions that span many keys must touch several shards and are slow or hard to make all-or-nothing; adding shards means moving data, and with plain modulo most keys move unless consistent hashing is used; and a skewed key can overload one shard as a hotspot."
+    rubric:
+      - "Needed when one server can't hold the data or handle the writes; replication doesn't divide them"
+      - "Each shard holds a different subset of rows"
+      - "A shard key maps rows by range, hash or directory, with routing to the right shard"
+      - "Names two costs: cross-shard queries or transactions, resharding data movement, or hotspots"
+
+  # --- hotspot ---------------------------------------------------------------
+  - id: hotspot-mcq-1
+    type: mcq
+    conceptIds: [hotspot]
+    quickCheck: true
+    prompt: "A sharded database stores posts by post ID. One viral post suddenly draws 60% of all traffic. What is the likely result?"
+    options:
+      - text: "The load stays even, because the database is sharded"
+        explanation: "Sharding spreads rows evenly, but every request for this one post must go to the single shard holding it."
+      - text: "The shard holding that post is overloaded while the other shards sit mostly idle"
+        explanation: "Correct. That shard is a hotspot, and it limits the whole system even though total capacity is fine."
+      - text: "A network partition splits the cluster"
+        explanation: "Heavy load on one shard isn't a network split; all machines can still reach each other."
+      - text: "The replicas of every shard become inconsistent"
+        explanation: "The problem is uneven load on one shard, not disagreement between copies."
+    correctIndex: 1
+  - id: hotspot-recall
+    type: recall_term
+    conceptIds: [hotspot]
+    prompt: "What is the problem called when one machine or shard receives far more traffic or data than the others?"
+    acceptedAnswers: ["hotspot", "hot spot", "hot key", "hot shard"]
+
+  # --- containers ------------------------------------------------------------
+  - id: containers-mcq-1
+    type: mcq
+    conceptIds: [containers]
+    quickCheck: true
+    prompt: "What does a container share with the machine it runs on?"
+    options:
+      - text: "Its Python packages"
+        explanation: "The packages are inside the container; that is how it carries its own versions."
+      - text: "Nothing at all: it brings its own kernel, like a virtual machine"
+        explanation: "Bringing a full guest OS and kernel is what a virtual machine does. Containers don't."
+      - text: "The application's code"
+        explanation: "The code is packed inside the container."
+      - text: "The host operating system's kernel"
+        explanation: "Correct. Containers are isolated processes running on the host's kernel, which is why they are lighter than VMs."
+    correctIndex: 3
+  - id: containers-mcq-2
+    type: mcq
+    conceptIds: [containers]
+    prompt: "A project runs fine in a Python virtual environment (Module 29) on a laptop but crashes on a server because a system library is missing. Why would a container fix this when the virtual environment didn't?"
+    options:
+      - text: "A virtual environment isolates only Python packages; a container also packs the system libraries and tools the app needs"
+        explanation: "Correct. The missing system library would travel inside the container."
+      - text: "A container includes its own operating system kernel"
+        explanation: "Containers share the host's kernel. What they add over a venv is user-level software such as system libraries."
+      - text: "Containers make the code run faster"
+        explanation: "Speed isn't the issue; the server is missing a library."
+      - text: "Virtual environments can't be used on servers"
+        explanation: "They work on servers; they just don't carry system libraries."
+    correctIndex: 0
+  - id: containers-recall
+    type: recall_term
+    conceptIds: [containers]
+    prompt: "What is the package called that holds an application with all its libraries and settings and runs as isolated processes on the host's kernel?"
+    acceptedAnswers: ["container", "containers", "Docker container", "Linux container"]
+  - id: containers-scenario
+    type: scenario
+    conceptIds: [containers]
+    prompt: "You need to run 40 copies of a small Linux service on one server, each isolated from the others, and be able to start a new copy within seconds. What fits best?"
+    options:
+      - text: "40 virtual machines"
+        explanation: "Each VM runs its own full operating system, costing memory and boot time; heavier than needed here."
+      - text: "40 containers"
+        explanation: "Correct. Containers share one kernel, so they are light, isolated from each other, and start about as fast as the program itself."
+      - text: "40 Python virtual environments"
+        explanation: "Virtual environments separate Python packages only; the copies would still share the file system, network and system libraries."
+      - text: "40 separate physical servers"
+        explanation: "Isolated, but wildly expensive and slow to add; the task asks for one server."
+    correctIndex: 1
+  - id: containers-explain
+    type: explain
+    conceptIds: [containers]
+    prompt: "Explain what a container is, how it differs from a virtual machine and from a virtual environment, and one limit of 'runs the same anywhere'."
+    modelAnswer: "A container packages an application with everything it needs at the user level, such as libraries, runtime, tools, settings and files, and runs it as isolated processes: the kernel gives it its own view of files, processes and network, and limits its CPU and memory. A virtual machine imitates a whole computer and runs its own guest operating system and kernel, so it isolates more strongly but is much heavier and slower to start; a container shares the host's kernel, so it is light and starts quickly. A virtual environment only separates Python packages and leaves system libraries shared. The limit: because the kernel and hardware are shared, a Linux container needs a Linux kernel and the right processor type, a GPU container still needs the GPU driver on the host, and isolation is weaker than a VM's."
+    rubric:
+      - "Packages the app with its libraries, runtime and settings, running as isolated processes"
+      - "Shares the host kernel, unlike a VM with its own guest OS, so it is lighter and starts faster"
+      - "A virtual environment isolates only Python packages"
+      - "Names a limit: needs a compatible kernel or processor type, the host GPU driver, or has weaker isolation"
+
+  # --- docker ----------------------------------------------------------------
+  - id: docker-mcq-1
+    type: mcq
+    conceptIds: [docker]
+    quickCheck: true
+    prompt: "In Docker, what is the difference between an image and a container?"
+    options:
+      - text: "They are two names for the same thing"
+        explanation: "One is a frozen template and the other a running instance; one image can start many containers."
+      - text: "The container is the build file; the image is the running program"
+        explanation: "The build file is the Dockerfile, and the running program is the container, so this has them backwards."
+      - text: "The image is a read-only template built from a Dockerfile; a container is a running instance of it, and one image can start many"
+        explanation: "Correct. Running containers never change the image; each has its own thin writable layer."
+      - text: "The image stores data that must survive; the container stores the code"
+        explanation: "Data that must survive goes in a volume. The image holds the code and libraries."
+    correctIndex: 2
+  - id: docker-recall
+    type: recall_term
+    conceptIds: [docker]
+    prompt: "What widely used tool builds container images from a short build file and runs containers from them?"
+    acceptedAnswers: ["docker", "Docker Engine", "Docker Desktop"]
+
+  # --- kubernetes ------------------------------------------------------------
+  - id: kubernetes-mcq-1
+    type: mcq
+    conceptIds: [kubernetes]
+    quickCheck: true
+    prompt: "You told Kubernetes to keep 3 copies of a service running. One machine dies, taking a copy with it. What does Kubernetes do?"
+    options:
+      - text: "Nothing until someone restarts the copy by hand"
+        explanation: "Replacing failed copies without anyone stepping in is exactly what Kubernetes is for."
+      - text: "Lowers the desired number of copies to 2"
+        explanation: "The desired count stays what you declared; Kubernetes works to make reality match it."
+      - text: "Repairs and reboots the dead machine"
+        explanation: "Kubernetes can't fix hardware. It moves the work to machines that are still healthy."
+      - text: "Starts a replacement copy on another machine, so 3 are running again"
+        explanation: "Correct. It keeps comparing what is running with what you asked for and closes the gap."
+    correctIndex: 3
+  - id: kubernetes-mcq-2
+    type: mcq
+    conceptIds: [kubernetes]
+    prompt: "What is a pod in Kubernetes?"
+    options:
+      - text: "A worker machine in the cluster"
+        explanation: "A worker machine is a node. Pods run on nodes."
+      - text: "A container image stored in a registry"
+        explanation: "An image is the template; a pod is something running, made from images."
+      - text: "The smallest unit Kubernetes schedules: one container, or a few that share a network address and storage"
+        explanation: "Correct. Kubernetes places, restarts and replaces whole pods."
+      - text: "The load balancer in front of a group of containers"
+        explanation: "That is a Service: a stable address that spreads traffic over pods."
+    correctIndex: 2
+  - id: kubernetes-recall
+    type: recall_term
+    conceptIds: [kubernetes]
+    prompt: "What open-source system, announced by Google in 2014, keeps a declared number of container copies running across a cluster of machines?"
+    acceptedAnswers: ["K8s", "kube"]
+  - id: kubernetes-scenario
+    type: scenario
+    conceptIds: [kubernetes]
+    prompt: "A team runs one container of its API on a single server and starts it by hand. They now need 20 copies across 6 machines, automatic replacement when one fails, and updates without downtime. What should they adopt?"
+    options:
+      - text: "A bigger single server"
+        explanation: "One machine gives no automatic recovery across machines, and the team asked for 6 of them."
+      - text: "Kubernetes"
+        explanation: "Correct. It schedules copies across nodes, replaces failed ones, load-balances them and does rolling updates."
+      - text: "A message queue"
+        explanation: "A queue moves work between services; it doesn't place or restart containers."
+      - text: "A virtual environment for each copy"
+        explanation: "Virtual environments isolate Python packages; they don't run or manage copies across machines."
+    correctIndex: 1
+  - id: kubernetes-explain
+    type: explain
+    conceptIds: [kubernetes]
+    prompt: "Explain how Kubernetes keeps a service running: describe pods, the scheduler, desired state with controllers, and Services."
+    modelAnswer: "A pod is the smallest unit Kubernetes runs: one container, or a few that share a network address and storage. You declare a desired state, for example a Deployment with 3 replicas of a pod from a given image, rather than giving step-by-step commands. The scheduler places each new pod on a worker node that has enough of the CPU, memory or GPUs it requests. Controllers run a loop that observes what is actually running, compares it with the desired state and acts to close the gap, so a crashed container is restarted and pods on a dead node are recreated elsewhere; that is self-healing. Because pods come and go with changing addresses, a Service gives them one stable address and load-balances traffic across whichever pods are healthy."
+    rubric:
+      - "Pod: smallest unit, one or a few containers sharing an address and storage"
+      - "Scheduler places pods on nodes with enough requested resources"
+      - "Desired state is declared, and controllers loop: compare actual with desired, then act (self-healing)"
+      - "Service: a stable address that load-balances across changing pods"
+
+  # --- system-cold-start -----------------------------------------------------
+  - id: system-cold-start-mcq-1
+    type: mcq
+    conceptIds: [system-cold-start]
+    quickCheck: true
+    prompt: "During a traffic spike an autoscaler adds a new model server. Its first request takes 45 seconds; later ones take 0.2 seconds. What is the most likely cause?"
+    options:
+      - text: "The ML cold start: the model has no data about new users"
+        explanation: "That is about prediction quality for new users or items, not about how long a server takes to respond."
+      - text: "A system cold start: the new instance had to pull its image, start up and load the weights into GPU memory first"
+        explanation: "Correct. The first request pays the one-time startup cost; once warm, requests are fast."
+      - text: "A hotspot on one shard"
+        explanation: "A hotspot causes ongoing overload, not one slow first request followed by fast ones."
+      - text: "A network partition"
+        explanation: "A partition would cut machines off, giving errors or stale data, not a single slow first response."
+    correctIndex: 1
+  - id: system-cold-start-recall
+    type: recall_term
+    conceptIds: [system-cold-start]
+    prompt: "What is the slow first response of a newly started server instance called, while it loads its software and model?"
+    acceptedAnswers: ["cold start", "system cold start", "serving cold start"]

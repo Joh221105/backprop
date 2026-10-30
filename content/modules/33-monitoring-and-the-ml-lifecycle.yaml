@@ -1,0 +1,1816 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 33: Monitoring and the ML lifecycle (Part 7: ML systems and MLOps).
+# The last module of the course: keeping training repeatable (experiment
+# tracking, data versioning, reproducibility), watching running systems
+# (telemetry, observability, OpenTelemetry, OTLP), and what goes wrong after
+# deployment (drift, training-serving skew, feedback loops) and when to
+# retrain. The final concept closes the loop back to the whole ML lifecycle.
+#
+# Part 7 builds on Parts 5 and 6 (and so on Parts 1-4 through Part 5).
+#
+# Wording note: the bare word "log" is avoided in text because it is an alias
+# of Module 3's logarithm and would auto-link there; "logs", "logging" and
+# "logged" are used instead. Natural logarithms appear only inside math.
+
+moduleId: sys-monitoring
+
+lessons:
+  - id: sys-monitoring-1
+    moduleId: sys-monitoring
+    title: "Making training repeatable: experiment tracking, data versioning and reproducibility"
+    order: 1
+    conceptIds: [experiment-tracking, data-versioning, reproducibility]
+  - id: sys-monitoring-2
+    moduleId: sys-monitoring
+    title: "Seeing inside running systems: telemetry, observability and OpenTelemetry"
+    order: 2
+    conceptIds: [telemetry, observability, opentelemetry, otlp]
+  - id: sys-monitoring-3
+    moduleId: sys-monitoring
+    title: "When the world moves on: drift, skew, feedback loops and retraining"
+    order: 3
+    conceptIds: [model-data-drift, concept-vs-data-drift, training-serving-skew, feedback-loops,
+      retraining-triggers]
+
+concepts:
+  # ===========================================================================
+  # Lesson 1: Making training repeatable
+  # ===========================================================================
+  - id: experiment-tracking
+    term: "Experiment tracking"
+    aliases: ["ML experiment tracking"]
+    lessonId: sys-monitoring-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [hyperparameter-search, version-control, ml-artifacts]
+    related: [mlflow, model-registry, training-validation-curves, checkpoint, data-versioning, reproducibility]
+    compareWith: []
+    bridges:
+      - conceptId: hyperparameter-search
+        relation: extends
+        sentence: "Every trial in a hyperparameter search (Module 6) is a training run; experiment tracking keeps each run's settings and scores, so 'the best one' can be found, compared and rebuilt."
+      - conceptId: version-control
+        relation: contrasts
+        sentence: "Git (Module 29) records versions of your code; experiment tracking records what happened when that code ran: which settings, which data, which scores and which output files."
+    definition: "Automatically recording every training run's settings, code version, data version, metrics and output files in one searchable place. It lets you compare runs and find out exactly how any result was produced."
+    analogy: "A scientist's lab notebook. For every experiment the chemist writes the date, the recipe, which batch of chemicals was used, the conditions and the result, so months later they can tell which recipe gave the best yield and repeat it."
+    analogyLimit: "A lab notebook is written by hand and only holds what someone chose to write. Tracking tools record automatically from the training script, including dozens of numbers every few steps and the output files themselves, so the risk is clutter, not forgetting."
+    simpleExplanation: null
+    deepExplanation: |
+      **The problem.** Training is experimental. You try a learning rate, a bigger batch, a
+      cleaned dataset, a new feature, and soon you have run 200 trainings. Three weeks later
+      someone asks: "Which settings gave the 0.90 validation accuracy, and on which data?" A
+      spreadsheet filled in by hand is always incomplete, and memory is worse.
+
+      **What gets recorded for each run.**
+
+      1. **Parameters:** hyperparameters and other settings (learning rate, batch size, model size).
+      2. **Metrics:** loss and evaluation scores, often every few steps, so training and validation
+         curves (Module 9) can be redrawn later.
+      3. **Code version:** the Git commit the run used.
+      4. **Data version:** which snapshot of the dataset (next concept).
+      5. **Environment:** library versions, hardware.
+      6. **Artifacts:** output files such as checkpoints, the final model and plots (Module 4's
+         ML artifacts).
+
+      **How it works.** You add a few lines to the training script, for example in MLflow:
+      `mlflow.log_param("lr", 0.01)` and `mlflow.log_metric("val_acc", 0.902)`. Each run gets an ID,
+      and a web page lets you sort runs, filter them and overlay their curves. Common tools are
+      MLflow's tracking component (Module 32) and Weights & Biases; many others exist.
+
+      **Where it fits.** Tracking keeps *every* run, good and bad. A model registry (Module 32)
+      holds only the few models promoted for deployment, each linked back to the run that made it.
+    example: |
+      Three tracked runs of an image classifier (illustrative numbers):
+
+      | Run | Commit | Data | Learning rate | Batch size | Val accuracy |
+      | --- | --- | --- | --- | --- | --- |
+      | 41 | `a1b2c3d` | v3 | 0.001 | 32 | 0.871 |
+      | 42 | `a1b2c3d` | v3 | 0.01 | 32 | 0.902 |
+      | 43 | `e4f5a6b` | v4 | 0.01 | 64 | 0.894 |
+
+      Sorting by accuracy picks run 42, and the record says exactly how to rebuild it: commit
+      `a1b2c3d`, data v3, learning rate 0.01, batch size 32. Run 43 changed three things at once
+      (code, data and batch size), so the table also shows why its small drop can't be blamed on any
+      single change.
+    confusions: |
+      **Experiment tracking vs version control.** Git versions code. Tracking records runs of that
+      code, and points to the commit each run used.
+
+      **Experiment tracking vs model registry.** Tracking keeps every run; the registry (Module 32)
+      keeps the approved models that may be deployed.
+
+      **Experiment tracking vs logging.** Application logging (Module 29) records events in a running
+      program. Tracking records the settings, scores and outputs of training runs, organized so runs
+      can be compared.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: data-versioning
+    term: "Data versioning"
+    aliases: ["dataset versioning"]
+    lessonId: sys-monitoring-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [version-control, dataset]
+    related: [experiment-tracking, reproducibility, data-leakage, ml-artifacts, feature-store]
+    compareWith: [version-control]
+    bridges:
+      - conceptId: version-control
+        relation: extends
+        sentence: "Data versioning is version control (Module 29) applied to datasets: the same snapshots with IDs you can return to, built for files far too big to store in Git itself."
+    definition: "Keeping identified, restorable snapshots of the datasets used to train and evaluate models, the way version control does for code. Each training run can then name the exact data it used."
+    analogy: "Book editions. A citation says '3rd edition, page 41', so anyone can find the same text even after a 4th edition corrected it. A data version is an edition number for a dataset, and every training run cites the edition it read."
+    analogyLimit: "Editions are rare and planned. Datasets change daily as rows are added, labels fixed and duplicates removed, and they can be terabytes, so tools keep only a small pointer in Git and store the actual bytes elsewhere."
+    simpleExplanation: null
+    deepExplanation: |
+      **The problem.** Datasets keep changing: new examples arrive, mislabeled ones are fixed,
+      duplicates are removed. If a model trained in March scores 0.91 and a retrained one scores
+      0.87, was it the code or the data? Without versions you can't tell, and you can't get March's
+      data back.
+
+      **Why not just use Git?** Git keeps a full copy of every version of every file in its history.
+      That is fine for text code but unworkable for gigabytes of images: the repository balloons, and
+      hosting sites refuse very large files (GitHub, for example, blocks files over 100 MB).
+
+      **How a tool like DVC (Data Version Control) solves it.**
+
+      1. It computes a **hash** of the data: a short fingerprint computed from the file contents,
+         which changes if a single byte changes.
+      2. It writes a tiny text file holding that hash, and you commit *that* to Git.
+      3. The data itself goes to separate storage, such as a cloud storage bucket or a shared drive.
+      4. Checking out an old commit and asking DVC to sync restores the matching data.
+
+      Because files are stored by their hash, a new version that changes 1% of the files stores only
+      that 1%. Other approaches include saving dated, never-modified snapshots, or table formats that
+      can "time travel" to how a table looked on a given date.
+    example: |
+      With DVC, versioning an image folder alongside the code:
+
+      ```bash
+      dvc add data/images            # hashes the folder, writes data/images.dvc (a few lines)
+      git add data/images.dvc        # Git tracks the small pointer file, not the images
+      git commit -m "Data v4: 1,200 relabeled images"
+      dvc push                       # uploads the images to remote storage
+      ```
+
+      Months later, `git checkout <that commit>` followed by `dvc checkout` puts back exactly the
+      v4 images, so a run recorded as "commit e4f5a6b, data v4" can be rebuilt.
+    confusions: |
+      **Data versioning vs version control.** Same idea, different material: Git stores code
+      directly; data versioning keeps pointers in Git and the large data elsewhere.
+
+      **Data versioning vs backups.** A backup exists to recover from loss. A data version is a named
+      snapshot that runs refer to, so results can be traced and repeated.
+
+      **Versioned is not correct.** Versioning tells you *which* data was used, not whether it was
+      clean or free of leakage (Module 4).
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: reproducibility
+    term: "Reproducibility"
+    aliases: ["reproducible training"]
+    lessonId: sys-monitoring-1
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [experiment-tracking, data-versioning, virtual-environment, floating-point-number]
+    related: [version-control, dependency, random-variable, gpu, parallelism, checkpoint, containers]
+    compareWith: []
+    bridges:
+      - conceptId: data-versioning
+        relation: extends
+        sentence: "Data versioning pins one ingredient, the data; reproducibility needs every ingredient pinned: code, data, settings, randomness and software."
+      - conceptId: virtual-environment
+        relation: extends
+        sentence: "A virtual environment with a lock file (Module 29) pins library versions, which is the software part of a reproducible run."
+      - conceptId: floating-point-number
+        relation: extends
+        sentence: "Floating-point rounding (Module 26) is why GPUs can break exact repeats: adding the same numbers in a different order can round to a slightly different answer."
+    definition: "Being able to rerun a training or evaluation and get the same result, given the same code, data, settings and environment. It needs every ingredient recorded and pinned, including the random seeds."
+    analogy: "A recipe that works in anyone's kitchen. 'A handful of flour, bake until done' can't be repeated; '250 g of this flour, 180 °C for 35 minutes, in this tin' can. Reproducible training is the second kind of recipe, with the random choices written down too."
+    analogyLimit: "Two cakes are never identical crumb for crumb, yet count as the same cake. ML has two standards: bit-for-bit identical numbers, and results that are statistically the same. GPU arithmetic can make the first impractical, like an oven whose heat varies slightly from bake to bake."
+    simpleExplanation: |
+      A result you can't recreate can't be trusted, debugged or built on. To recreate a training
+      run you need the same code, the same data, the same settings and the same software versions.
+      You also need the same random choices: training shuffles the data and starts from random
+      weights, so you fix the "seed", the starting number that makes the random choices repeat.
+      Even then, a GPU may add up numbers in a slightly different order each run, so results can
+      differ by tiny amounts. Teams aim for exact repeats when debugging, and otherwise check that a
+      result holds up across several seeds.
+    deepExplanation: |
+      **The ingredients to pin.**
+
+      | Ingredient | How it is pinned |
+      | --- | --- |
+      | Code | the Git commit (Module 29) |
+      | Data | a data version (previous concept) |
+      | Settings | hyperparameters recorded by experiment tracking |
+      | Randomness | random seeds |
+      | Software | lock files, virtual environments, container images |
+      | Hardware | recorded GPU model, driver and library versions |
+
+      **Seeds.** Computers produce "random" numbers with a *pseudo-random generator*: a formula that
+      turns a starting number, the **seed**, into a long sequence that looks random but is the same
+      every time for the same seed. Weight initialization, data shuffling, dropout and data
+      augmentation all draw from such generators, often several at once (Python's, NumPy's, the
+      framework's, one per data-loading worker), so each needs seeding.
+
+      **Why GPUs break exact repeats.** Floating-point addition is not associative:
+      $(a + b) + c$ can differ from $a + (b + c)$ in the last digits, because each step rounds. A GPU
+      sums thousands of numbers in parallel, and the order in which partial sums combine can vary
+      from run to run. Libraries may also pick different internal algorithms for the same operation.
+      Tiny differences then grow over millions of training steps. Frameworks offer a deterministic
+      mode (in PyTorch, `torch.use_deterministic_algorithms(True)`) that avoids or flags such
+      operations, usually at some cost in speed, and even then a different GPU model or library
+      version can change the numbers.
+
+      **Two standards.**
+
+      - **Bitwise:** identical numbers. Valuable for debugging and tests.
+      - **Statistical:** the conclusion survives reruns. Train with several seeds (say 3 to 5) and
+        report the mean and spread. If the spread across seeds is 0.6 points, a "0.4-point
+        improvement" from one run proves nothing.
+
+      **Edge cases.** Multi-worker data loading and multi-GPU training add more sources of ordering
+      randomness. An external dataset or API that changes over time breaks reproducibility unless it
+      is snapshotted.
+    example: |
+      Floating-point order in action (double precision, as in Python or JavaScript):
+
+      - `(0.1 + 0.2) + 0.3` gives `0.6000000000000001`
+      - `0.1 + (0.2 + 0.3)` gives `0.6`
+
+      Same three numbers, different order, different last digit. A GPU summing a million gradient
+      values in a varying order produces differences like this every step. That is why two
+      runs with the same seed on a GPU can end with losses that agree only to three or four decimal
+      places (an illustrative size; it varies by model and hardware), while the same script on a CPU
+      with fixed seeds typically repeats exactly.
+    confusions: |
+      **Setting a seed is not enough.** It fixes the random choices, but not changed code, data,
+      library versions or GPU summation order.
+
+      **Reproducible is not correct.** A bug reproduces perfectly. Reproducibility makes results
+      checkable, not right.
+
+      **Reproducibility vs replicability.** Fields use these words inconsistently. A common usage:
+      reproducing means rerunning the same code and data; replicating means reaching the same finding
+      independently, with new data or a fresh implementation.
+    notesOriginal: null
+    notesCorrection: null
+
+  # ===========================================================================
+  # Lesson 2: Seeing inside running systems
+  # ===========================================================================
+  - id: telemetry
+    term: "Telemetry"
+    aliases: ["telemetry data"]
+    lessonId: sys-monitoring-2
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [logging, api]
+    related: [observability, opentelemetry, otlp, tail-latency, slos, fleet, distributed-system, model-data-drift]
+    compareWith: []
+    bridges:
+      - conceptId: logging
+        relation: extends
+        sentence: "Logs from Module 29 are one of telemetry's three signals; telemetry adds metrics and traces and ships all three off the machine so they can be analyzed together."
+      - conceptId: api
+        relation: extends
+        sentence: "When one API call fans out into calls to other services, a trace follows that single request across all of them and times each step."
+    definition: "Data a running system automatically sends about itself to another place for analysis. In software it comes as three signals: metrics (numbers over time), logs (records of events) and traces (the path of one request through the system)."
+    analogy: "A hospital's patient records. The bedside monitor plots heart rate over time (metrics), nurses write timestamped notes when something happens (logs), and the admission record follows one patient from emergency room to scan to ward with the time spent at each (a trace)."
+    analogyLimit: "A hospital watches a few patients closely; software telemetry pours in from thousands of machines, so it must be aggregated and sampled or storage costs explode. And software reports only what someone added code to measure: nothing is recorded by default."
+    simpleExplanation: null
+    deepExplanation: |
+      The word comes from Greek *tele* (far) and *metron* (measure): measurements sent from a distance,
+      as a spacecraft radios readings back to Earth. In software, every service sends data about its
+      own behavior to a central system. Adding the code that emits it is called **instrumentation**.
+      There are three kinds of signal:
+
+      1. **Metrics:** numbers measured over time, such as requests per second (a *counter*), memory in
+         use (a *gauge*), or the spread of response times (a *histogram*, from which p50 or p99
+         latency is read). Cheap to store and ideal for dashboards and alarms, but they are
+         summaries, so detail is gone.
+      2. **Logs:** timestamped records of individual events (Module 29). Detailed, but expensive at
+         high volume.
+      3. **Traces:** the journey of one request through every service it touches. A trace is made of
+         **spans**, one per unit of work, each with a name, a start time, a duration and a link to
+         its parent span. All spans share one **trace ID**, passed along with every call, so the
+         pieces can be stitched together. Traces show *where* time went.
+
+      Putting the trace ID into each logged line links the signals: from a slow trace you can jump to
+      exactly the logs it produced.
+
+      **For ML services,** telemetry also includes model-specific data: the model version, summary
+      statistics of input features, the distribution of predictions and confidence scores. Later in
+      this module these feed drift detection.
+
+      *Metric* here means an operational measurement such as latency, not a Module 7 evaluation
+      metric like recall, though a live accuracy estimate can be sent as a telemetry metric too.
+    example: |
+      A user opens a shopping app and asks for recommendations. One request produces all three
+      signals (illustrative numbers):
+
+      - **Trace** `4bf92f35…` with a parent span `GET /recommendations` lasting 150 ms, containing
+        child spans `feature lookup` 90 ms, `model inference` 45 ms and `rank and filter` 15 ms
+        (90 + 45 + 15 = 150). The trace shows the feature lookup, not the model, is the slow part.
+      - **Metrics:** the service's request counter goes up by one, and the 150 ms joins the latency
+        histogram, whose p99 the on-call dashboard shows.
+      - **Logs:** `WARNING cache miss for user features, fell back to database (trace_id=4bf92f35…)`,
+        explaining *why* the feature lookup was slow.
+    confusions: |
+      **Telemetry vs logging.** Logging is one of telemetry's three signals, not a synonym for it.
+
+      **Telemetry metrics vs evaluation metrics.** Telemetry metrics measure how a system behaves
+      (latency, error rate, memory); Module 7's metrics measure how correct a model's predictions are.
+
+      **Telemetry vs observability.** Telemetry is the data. Observability (next concept) is how well
+      that data lets you understand the system.
+    # From source-notes/tech_and_ml_notes.md. The learner's only note on telemetry sits inside the
+    # OpenTelemetry entry, so the same line is shown here and on opentelemetry.
+    notesOriginal: |
+      OpenTelemetry (OTel): Open source framework to get telemetry data (traces, metrics, logs)
+    notesCorrection: null
+
+  - id: observability
+    term: "Observability"
+    aliases: ["o11y"]
+    lessonId: sys-monitoring-2
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [telemetry, data-slice]
+    related: [opentelemetry, logging, slos, tail-latency, model-data-drift, training-serving-skew]
+    compareWith: [telemetry]
+    bridges:
+      - conceptId: telemetry
+        relation: extends
+        sentence: "Telemetry is the raw material; observability is how well that material lets you explain what the system is doing, including problems nobody predicted."
+      - conceptId: data-slice
+        relation: extends
+        sentence: "Scoring a model on each data slice (Module 4) is the move observability makes on live traffic: break an overall number down by any attribute until the failing group shows up."
+    definition: "How well you can understand what is happening inside a running system, including problems nobody predicted, just from the telemetry it emits. Monitoring watches for known problems; observability lets you ask new questions without shipping new code."
+    analogy: "A burglar alarm versus a well-recorded crime scene. The alarm (monitoring) rings only for events chosen in advance, like a window opening. With cameras, timestamps and fingerprints recorded everywhere, a detective can answer questions nobody thought to ask beforehand. Observability is how well the scene was recorded."
+    analogyLimit: "A detective arrives after the crime, but observability is used live too, during an outage. And a detective can go and gather new evidence; if the telemetry didn't capture a detail at the time, it is gone for good."
+    simpleExplanation: |
+      Monitoring means dashboards and alarms set up in advance for problems you expected, such as
+      "error rate above 1%". It tells you that something is wrong. Observability is the deeper
+      ability to find out why, even for a problem nobody imagined. It comes from recording rich
+      detail about every request, such as which app version, which country and which model version,
+      so the data can be sliced any way afterward. A system is observable when you can answer a new
+      question without adding new code and redeploying.
+    deepExplanation: |
+      **Origin.** The word comes from control theory: in 1960 Rudolf Kálmán called a system
+      *observable* if its internal state can be worked out from its outputs. Software borrowed the
+      idea: can you explain the inside of your system from what it emits?
+
+      **Known vs unknown problems.** Monitoring answers questions you wrote down in advance: is
+      latency over target, is the error rate up? That covers *known* failure modes. Large systems
+      mostly fail in new ways: one app version, one region, one customer's unusual data. Observability
+      is about those.
+
+      **What makes a system observable.**
+
+      - **High cardinality:** attributes with many possible values, such as user ID or request ID.
+      - **High dimensionality:** many attributes on each event (app version, region, model version,
+        feature values, cache hit or miss).
+      - **Correlation:** shared trace IDs, so a slow trace leads to its logs and a metric spike leads
+        to example traces.
+
+      **Why metrics alone can't do it.** A metric is stored as one time series per combination of
+      label values. Labels for region (10 values), endpoint (20) and status code (5) give
+      $10 \times 20 \times 5 = 1{,}000$ series, which is fine. Adding user ID with 1,000,000 values
+      would give $1{,}000 \times 1{,}000{,}000 = 10^9$ series, which is unaffordable. So detailed,
+      per-request data lives in traces and structured events, and metrics stay coarse.
+
+      **For ML.** An observable model service records, for each prediction, the model version, key
+      input values or summaries, the prediction and its confidence, and later joins the true outcome
+      when it arrives. That makes questions like "is accuracy worse for new users on the latest
+      model?" answerable after the fact.
+
+      **Trade-offs.** Rich telemetry costs storage and money, so teams sample (keep, say, 10% of
+      normal traces but every error) and set retention limits. Monitoring still matters: alarms tied
+      to service-level objectives (Module 32's SLOs) tell you *when* to start investigating.
+    example: |
+      A fraud model's dashboard shows its flag rate jumped from 2% to 6% overnight (illustrative
+      numbers). Monitoring did its job: an alarm fired. But why?
+
+      Because every prediction event carries the app version, country and model version, an engineer
+      slices the flags without writing new code. One slice stands out: requests from Android app
+      version 5.2, about 10% of traffic, are flagged 42% of the time, while everything else stays at
+      2%. Check: $0.1 \times 42\% + 0.9 \times 2\% = 4.2\% + 1.8\% = 6\%$. The new app version turned
+      out to send payment amounts in cents instead of dollars, so every purchase looked 100 times
+      bigger. Nobody had built a dashboard for "flag rate by app version"; rich events made the
+      question answerable anyway.
+    confusions: |
+      **Observability vs monitoring.** Monitoring is an activity: watching predefined signals for
+      known problems. Observability is a property of the system: how well its telemetry supports
+      new questions. You monitor an observable system.
+
+      **Observability vs telemetry.** Telemetry is the data; observability is what good telemetry
+      gives you.
+
+      **More data is not more observability.** Millions of unlinked logged lines without useful
+      attributes or trace IDs can still leave you unable to answer the question.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: opentelemetry
+    term: "OpenTelemetry"
+    aliases: ["OTel"]
+    lessonId: sys-monitoring-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [telemetry, sdk]
+    related: [otlp, observability, logging, kubernetes, grpc]
+    compareWith: [otlp]
+    bridges:
+      - conceptId: telemetry
+        relation: extends
+        sentence: "OpenTelemetry is the shared, vendor-neutral way to produce telemetry's three signals, so the same instrumentation works with any analysis tool."
+      - conceptId: sdk
+        relation: extends
+        sentence: "Like any SDK (Module 29), OpenTelemetry gives each programming language a ready-made library; this one creates spans, metrics and logs and exports them."
+    definition: "An open-source, vendor-neutral standard and toolkit for producing, collecting and exporting telemetry (traces, metrics and logs). It does not store or display the data; it sends it to whatever analysis tool you choose."
+    analogy: "The standard shipping container. Once goods are packed into standard containers, any ship, train or truck can carry them, and switching carriers doesn't mean repacking. OpenTelemetry is the standard packing for telemetry, so switching analysis tools doesn't mean rewriting your measurement code."
+    analogyLimit: "A container is only a box. OpenTelemetry also includes the tools that do the measuring (automatic instrumentation for common libraries) and a Collector that filters and routes data, more like a container plus the cranes and sorting yard."
+    simpleExplanation: null
+    deepExplanation: |
+      **The problem it solves.** Each monitoring vendor used to ship its own agent and libraries.
+      Instrumenting an application meant writing that vendor's code everywhere, and switching vendors
+      meant redoing it all.
+
+      **History.** OpenTelemetry was formed in 2019 by merging two earlier open-source projects,
+      OpenTracing and OpenCensus. It is hosted by the CNCF (Cloud Native Computing Foundation), a
+      nonprofit that also hosts Kubernetes (Module 31).
+
+      **The pieces.**
+
+      1. **API and SDKs** for many languages (Python, Java, Go, JavaScript and more): create spans,
+         record metrics, emit logs.
+      2. **Instrumentation libraries:** ready-made, often automatic, instrumentation for popular web
+         frameworks, HTTP clients and database drivers, so many spans appear without writing code.
+      3. **Semantic conventions:** standard attribute names (such as `http.request.method`), so every
+         tool understands the data the same way.
+      4. **The Collector:** a separate program that receives telemetry, processes it (batching,
+         sampling, removing sensitive fields) and exports it to one or more backends.
+      5. **Context propagation:** passing the trace ID between services, commonly in the W3C
+         `traceparent` HTTP header, so a trace can follow a request across them.
+
+      **What it is not.** It is not a database or dashboard. Data goes to a backend such as Jaeger
+      or Prometheus (open source) or a commercial service, usually using its protocol, OTLP (next
+      concept).
+    example: |
+      Adding one span around model inference in Python:
+
+      ```python
+      from opentelemetry import trace
+
+      tracer = trace.get_tracer("recommender")
+      with tracer.start_as_current_span("model_inference") as span:
+          span.set_attribute("model.version", "v7")
+          scores = model.predict(features)
+      ```
+
+      If the web framework is automatically instrumented, this span appears nested inside the
+      request's span, timed, tagged with the model version, and shipped by the configured exporter.
+      Switching from one backend to another changes the exporter configuration, not this code.
+    confusions: |
+      **OpenTelemetry vs a monitoring product.** OpenTelemetry produces and ships data; storing,
+      searching and charting it is the backend's job.
+
+      **OpenTelemetry vs OTLP.** OpenTelemetry is the whole project and toolkit; OTLP is the one
+      protocol it defines for sending the data.
+
+      **Not ML-specific.** It instruments any software; ML services use it like any other service.
+    # From source-notes/tech_and_ml_notes.md. Right but incomplete (it also defines a protocol
+    # and does not store data); expanded above.
+    notesOriginal: |
+      OpenTelemetry (OTel): Open source framework to get telemetry data (traces, metrics, logs)
+    notesCorrection: null
+
+  - id: otlp
+    term: "OTLP"
+    aliases: ["OpenTelemetry Protocol"]
+    lessonId: sys-monitoring-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [opentelemetry, protocol, grpc]
+    related: [http, tls, json, telemetry, observability]
+    compareWith: [opentelemetry]
+    bridges:
+      - conceptId: protocol
+        relation: special-case-of
+        sentence: "OTLP is a protocol in Module 28's sense: agreed rules for message format and exchange, in this case for telemetry."
+      - conceptId: grpc
+        relation: extends
+        sentence: "OTLP messages are Protocol Buffers, the compact binary format gRPC uses (Module 28), and they travel over gRPC or plain HTTP."
+    definition: "The OpenTelemetry Protocol: the standard rules for encoding traces, metrics and logs and sending them between programs, such as from an app to a collector or a backend. It carries Protocol Buffers messages over gRPC or HTTP."
+    analogy: "A standard lab-results form plus delivery rules. Any lab can send results to any hospital because the form has fixed fields in a fixed order, and the rules say how receipt is confirmed and when to resend."
+    analogyLimit: "Forms are read by people; OTLP messages are compact binary data read by programs. Its delivery rules also let an overloaded receiver tell senders to back off, something a paper form has no way to do."
+    simpleExplanation: null
+    deepExplanation: |
+      **What OTLP specifies.**
+
+      1. **Data model:** the exact structure of each signal. An export of traces, for example, holds a
+         *resource* (which service and host sent it) and a list of spans, each with its trace ID,
+         span ID, parent, name, start and end times and attributes.
+      2. **Encoding:** Protocol Buffers binary; over HTTP, a JSON form is also allowed.
+      3. **Transport:** gRPC (default port 4317) or HTTP (default port 4318, with paths such as
+         `/v1/traces`, `/v1/metrics` and `/v1/logs`).
+      4. **Responses:** success, *partial success* (some items rejected, with a reason), or errors
+         that tell the sender whether to retry; senders retry with growing waits when the receiver is
+         overloaded.
+
+      **Why it matters.** Any OpenTelemetry SDK, any Collector and many backends speak OTLP, so the
+      pieces can be mixed freely. Many commercial backends accept OTLP directly.
+
+      **About the learner's note.** "Mathematically formatted" really means a precisely defined
+      schema and binary encoding, not mathematics. "Safely" comes from two places: OTLP's
+      confirm-and-retry rules make delivery reliable, while encryption comes from running it over TLS
+      (Module 28), not from OTLP itself.
+    example: |
+      Pointing a Python service's OpenTelemetry exporter at a Collector usually needs only
+      environment variables, no code changes:
+
+      ```bash
+      OTEL_EXPORTER_OTLP_ENDPOINT=http://collector.example:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      ```
+
+      The SDK then sends batches of spans as Protocol Buffers in HTTP POST requests to
+      `http://collector.example:4318/v1/traces`. Changing the protocol setting to `grpc` (and the port
+      to 4317) sends the same data over gRPC instead.
+    confusions: |
+      **OTLP vs OpenTelemetry.** OpenTelemetry is the project (APIs, SDKs, Collector); OTLP is just its
+      wire protocol.
+
+      **OTLP vs gRPC.** gRPC is a general framework for calling remote functions. OTLP is
+      telemetry-specific and can use gRPC, or plain HTTP, as its transport.
+
+      **OTLP and security.** OTLP doesn't encrypt anything itself; use TLS (an `https` endpoint).
+    # From source-notes/tech_and_ml_notes.md. Loose wording ("mathematically", "safely") rather than
+    # wrong; clarified in the explanation, no correction callout.
+    notesOriginal: |
+      OTLP: defines exactly how traces, metrics, and logs must be mathematically formatted to travel over a network safely (for telemetry)
+    notesCorrection: null
+
+  # ===========================================================================
+  # Lesson 3: When the world moves on
+  # ===========================================================================
+  - id: model-data-drift
+    term: "Model and data drift"
+    aliases: ["model drift", "distribution shift", "dataset shift"]
+    lessonId: sys-monitoring-3
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [generalization, train-validation-test-split, probability-distribution, kl-divergence]
+    related: [concept-vs-data-drift, retraining-triggers, observability, telemetry, data-slice, calibration,
+      sim-to-real-gap, histogram]
+    compareWith: [drift, training-serving-skew]
+    bridges:
+      - conceptId: generalization
+        relation: extends
+        sentence: "Generalization (Module 4) assumes new data comes from the same distribution as the training data; drift is that assumption breaking after deployment, as the world changes."
+      - conceptId: train-validation-test-split
+        relation: contrasts
+        sentence: "A test-set score measures performance on a snapshot of the past; drift is why that score goes stale once the model meets the present."
+      - conceptId: kl-divergence
+        relation: extends
+        sentence: "Drift detectors compare today's data distribution with the training distribution using measures like Module 3's KL divergence; the popular PSI score is KL divergence measured in both directions and added."
+    definition: "The gradual or sudden decline of a deployed model's performance because the data it sees in production stops resembling the data it was trained on. The model hasn't changed; the world has."
+    analogy: "A printed city map. It was accurate the day it was printed, but new roads open and old ones close. The map hasn't changed, yet it gets you lost more often every year, and you only notice by comparing it with what you see out of the window."
+    analogyLimit: "A missing road is obvious when you reach it. A drifting model raises no error: it keeps giving confident answers, so drift must be measured deliberately. And, like a new road in a district you never visit, some changes don't affect the model's answers at all."
+    simpleExplanation: |
+      A model learns from a snapshot of the past, then works in a present that keeps changing.
+      Customers' habits shift, new products appear, a camera is replaced, a pandemic changes
+      everything. When incoming data no longer looks like the training data, performance can quietly
+      slip, with no error message anywhere. Teams catch drift by comparing recent inputs and
+      predictions with the training data, and by checking accuracy once the true answers arrive.
+    deepExplanation: |
+      **Why it happens.** Generalization (Module 4) holds only if production data comes from the same
+      distribution as the training data. After deployment that stops being true, because the world
+      moves. The next concept splits drift into kinds: the inputs change (**data drift**), the link
+      between inputs and the right answer changes (**concept drift**), or the mix of answers changes
+      (**label shift**).
+
+      **Patterns over time.** *Sudden* (a new app release, a pandemic), *gradual* (slang slowly
+      changing), and *recurring* (holiday shopping every December).
+
+      **Detection, method 1: measure performance.** Compare predictions with true outcomes. This is
+      the most direct test, but labels often arrive late: a fraud chargeback takes weeks, a loan
+      default takes months.
+
+      **Detection, method 2: compare distributions.** Without labels, compare each input feature, and
+      the model's predictions, in a recent window against a reference window (the training data or a
+      healthy past week):
+
+      - **PSI (Population Stability Index).** Split values into bins. With $e_i$ the share of the
+        reference data in bin $i$ and $a_i$ the share of recent data:
+        $$\text{PSI} = \sum_i (a_i - e_i)\,\ln\frac{a_i}{e_i}$$
+        This equals $D_{\mathrm{KL}}(a \,\|\, e) + D_{\mathrm{KL}}(e \,\|\, a)$, so it is symmetric. A
+        common rule of thumb reads below 0.1 as little change, 0.1 to 0.25 as moderate and above
+        0.25 as large. These are industry conventions, not laws.
+      - **KL divergence** directly (Module 3). Empty bins make it infinite, so a small count is added
+        to every bin.
+      - **Kolmogorov-Smirnov (KS) test.** For one numeric feature, take the largest gap between the
+        two samples' running shares (the fraction of values at or below each point). It comes with
+        a p-value, but with millions of rows even tiny, harmless differences count as "significant",
+        so teams usually watch the size of the gap instead.
+
+      **Edge cases.** Drift in a feature the model barely uses may not matter, and some drift can
+      even help. A single alarm on many features will fire often by chance. Drift is the trigger for
+      a closer look, which this module's last concept turns into retraining rules.
+    example: |
+      A model's input "customer age" is split into four bins. In the training data each bin held
+      25%; this week the shares are 10%, 20%, 30% and 40% (made-up numbers).
+
+      | Bin | $e_i$ | $a_i$ | $(a_i - e_i)\ln(a_i/e_i)$ |
+      | --- | --- | --- | --- |
+      | 1 | 0.25 | 0.10 | $(-0.15)(-0.916) = 0.137$ |
+      | 2 | 0.25 | 0.20 | $(-0.05)(-0.223) = 0.011$ |
+      | 3 | 0.25 | 0.30 | $(0.05)(0.182) = 0.009$ |
+      | 4 | 0.25 | 0.40 | $(0.15)(0.470) = 0.071$ |
+
+      PSI $\approx 0.137 + 0.011 + 0.009 + 0.071 = 0.228$, moderate by the usual rule of thumb. As a
+      check, $D_{\mathrm{KL}}(a \,\|\, e) \approx 0.106$ and $D_{\mathrm{KL}}(e \,\|\, a) \approx 0.122$,
+      which add up to the same 0.228. Every term is positive: when $a_i < e_i$, both factors are
+      negative.
+    confusions: |
+      **"Model drift" does not mean the model changed.** Its parameters are frozen; the data moved
+      under it.
+
+      **Drift vs training-serving skew.** Drift builds up over time as the world changes. Skew is a
+      mismatch in your own pipeline and is there from day one.
+
+      **Drift vs localization drift.** Module 19's drift is a robot's position estimate wandering as
+      small errors pile up. Same word, unrelated mechanism.
+
+      **Drift vs overfitting.** Overfitting already shows up on the test set before deployment. Drift
+      appears later, on data the test set never represented.
+    # From source-notes/tech_and_ml_notes.md. Right but incomplete (drift does not always hurt,
+    # and detection is not mentioned); expanded above.
+    notesOriginal: |
+      Model/data drift: When the world changes (feature no longer relevant, input changes, etc.) , the model's performance degrades
+    notesCorrection: null
+
+  - id: concept-vs-data-drift
+    term: "Concept drift vs data drift"
+    aliases: ["concept drift"]
+    lessonId: sys-monitoring-3
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [model-data-drift, conditional-probability, label]
+    related: [retraining-triggers, calibration, decision-threshold, class-imbalance, feature-space]
+    compareWith: []
+    bridges:
+      - conceptId: model-data-drift
+        relation: special-case-of
+        sentence: "Both are kinds of model and data drift, told apart by which part of the data changed: the inputs, or the link from inputs to the right answer."
+      - conceptId: conditional-probability
+        relation: extends
+        sentence: "Module 3's conditional probability splits the chance of an input and its answer into P(input) times P(answer given input); data drift changes the first factor, concept drift the second."
+    definition: "Two kinds of drift. Data drift (also called covariate shift) means the inputs change while the right answer for any given input stays the same; concept drift means the right answer for the same input changes."
+    analogy: "A teacher marking exams. Data drift: a new class with different backgrounds sits the exam, so the answers look different, but the marking scheme is unchanged. Concept drift: the same students write the same answers, but the marking scheme has changed, so the same answer now earns a different grade."
+    analogyLimit: "Schools announce a new marking scheme. Nobody announces concept drift, and in practice both kinds often happen at once, so telling them apart takes evidence, not a memo."
+    simpleExplanation: |
+      With data drift, the kinds of inputs change but the rules linking inputs to answers stay the
+      same: a bank sees many more young applicants, but young applicants repay just as they used to.
+      The model's rules are still right, but it is now used more often on inputs it saw less of in
+      training. With concept drift, the inputs look the same but the right answer has changed: after
+      a recession, the same applicant is now more likely to default. The model's rules are now wrong,
+      and because the inputs look normal, watching inputs alone won't catch it; you need the true
+      outcomes.
+    deepExplanation: |
+      Write $x$ for the input and $y$ for the label. The chance of seeing a particular pair splits as
+
+      $$P(x, y) = P(x)\,P(y \mid x)$$
+
+      where $P(x)$ is how common each input is and $P(y \mid x)$ is the chance of each answer *given*
+      that input (Module 3's conditional probability). A trained model is an estimate of
+      $P(y \mid x)$.
+
+      - **Data drift (covariate shift):** $P(x)$ changes, $P(y \mid x)$ stays fixed. The model's
+        estimate is still right where it was trained well, but it now meets more inputs from regions
+        it saw rarely, where it may be weak.
+      - **Concept drift:** $P(y \mid x)$ changes, while $P(x)$ may stay the same. The thing the model
+        estimates has moved, so its answers are wrong even on familiar-looking inputs. Fraudsters
+        changing tactics, or "spam" coming to mean different messages, are classic cases.
+      - **Label shift (prior shift):** $P(y)$, the overall share of each answer, changes while
+        $P(x \mid y)$, what each class looks like, stays fixed. In flu season the share of flu
+        patients rises, but flu looks the same. Predicted probabilities then become miscalibrated
+        (Module 7), and the best decision threshold moves.
+
+      **Detection differs.** Data drift is visible from inputs alone (PSI, KS, previous concept).
+      Concept drift usually needs labels, or proxies such as complaints and chargebacks. Label shift
+      shows up as a change in the share of each predicted class.
+
+      **Fixes differ.** For data drift: collect more examples from the newly common regions, or
+      weight training examples by how common they are now (*importance weighting*), then retrain.
+      For concept drift: retrain on recent labeled data, and down-weight or drop old examples that
+      teach the outdated rule.
+
+      **In practice** the words are used loosely: "data drift" often means any change at all.
+    example: |
+      A loan model, with made-up numbers. In the training year, 20% of applicants were under 25 and
+      defaulted 10% of the time; the other 80% defaulted 4% of the time. Overall:
+      $0.2 \times 10\% + 0.8 \times 4\% = 2\% + 3.2\% = 5.2\%$.
+
+      - **Data drift:** young applicants rise to 50%, but each group defaults at its old rate. Overall
+        default becomes $0.5 \times 10\% + 0.5 \times 4\% = 7\%$. The model still predicts 10% and 4%
+        per group, which is still right, and the input monitor sees the age mix change.
+      - **Concept drift:** the age mix stays 20/80, but a recession raises the older group's default
+        rate to 8%. Overall: $0.2 \times 10\% + 0.8 \times 8\% = 2\% + 6.4\% = 8.4\%$. The model still
+        says 4% for older applicants, now badly wrong, and the input monitor sees nothing, because
+        the inputs did not change.
+    confusions: |
+      **Getting the kind wrong means the wrong fix.** More data from new regions helps data drift;
+      under concept drift, old data actively teaches the outdated rule.
+
+      **"Concept" here** means the rule linking inputs to answers, not the human-readable concepts of
+      Module 25's concept bottleneck models.
+
+      **Label shift is a third kind.** A rise in the share of positives with no change in what
+      positives look like is neither data drift nor concept drift in the strict sense.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: training-serving-skew
+    term: "Training-serving skew"
+    aliases: ["train-serve skew"]
+    lessonId: sys-monitoring-3
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [feature, pixel-normalization, model-data-drift]
+    related: [feature-store, data-leakage, bgr, integration-test, observability, data-validation-pydantic,
+      inference-vs-serving]
+    compareWith: [model-data-drift]
+    bridges:
+      - conceptId: pixel-normalization
+        relation: extends
+        sentence: "Module 13 warned that serving must convert pixels exactly as training did; breaking that rule is one classic case of training-serving skew, which covers any feature prepared differently in the two places."
+      - conceptId: model-data-drift
+        relation: contrasts
+        sentence: "Drift is the world changing after deployment; skew is your own pipeline feeding the model differently from day one, even when the world hasn't changed at all."
+    definition: "A mismatch between how data is prepared for a model in training and how it is prepared when the model serves real requests, such as a feature computed by different code. The model then sees inputs unlike those it learned from, even though the world hasn't changed."
+    analogy: "A pilot trained on a simulator whose altimeter reads in meters, then flying a real plane whose altimeter reads in feet. The skills are fine and the sky is the same; the instrument readings just mean something different from what training taught."
+    analogyLimit: "A pilot would probably notice the unit label. A model never questions its inputs: it acts on whatever numbers arrive, silently and confidently."
+    simpleExplanation: null
+    deepExplanation: |
+      **Typical causes.**
+
+      1. **Two implementations of one feature.** Training features are often computed in bulk by a
+         batch job (say, SQL over a data warehouse), while serving computes them per request in the
+         application's code, sometimes in another language. Defaults for missing values, units,
+         rounding or time zones quietly diverge.
+      2. **Different preprocessing.** Images loaded as BGR at serving but RGB in training (Module 13),
+         different normalization constants, or a different tokenizer version.
+      3. **Timing.** A training feature accidentally uses information from *after* the moment of
+         prediction (a form of data leakage, Module 4), or serving reads stale cached values.
+      4. **Different data sources** for the "same" field.
+
+      **The symptom.** Strong offline metrics, disappointing live results, from the first day. That
+      timing is the main clue that separates skew from drift.
+
+      **Fixes.**
+
+      - Share one piece of transformation code between training and serving.
+      - Use a **feature store** (Module 32), which computes each feature from one definition and
+        serves the same values to training (offline) and to live requests (online).
+      - Record the exact features used at serving time and train later models on those records.
+      - Compare training and serving feature distributions with the same tools used for drift.
+      - Add an integration test (Module 29): push the same raw example through both pipelines and
+        check that the features come out identical.
+    example: |
+      A shopping model uses the feature "days since last order". The training job fills it with 999
+      for customers who have never ordered ("a long time ago"); the serving code, written later by
+      another team, fills missing values with 0. New customers, say 15% of live traffic (made up),
+      look to the model like someone who ordered *today*, so it confidently recommends "reorder"
+      items they have never bought.
+
+      Offline evaluation looked great, because training and test data both used 999. A check of
+      served feature values shows the problem: the share of exact zeros is about 3% in the training
+      data but 18% in live requests (illustrative numbers). Moving both paths to one shared feature
+      definition fixes it.
+    confusions: |
+      **Skew vs drift.** Skew comes from your pipeline and exists from day one; drift comes from the
+      world and builds up over time. Retraining doesn't cure skew if the serving path stays wrong.
+
+      **Skew vs data leakage.** Leakage puts information into training that won't exist at
+      prediction time, which inflates offline scores. It is one *cause* of skew, not a synonym.
+
+      **Skew vs overfitting.** An overfit model does badly on any new data, including the test set.
+      Under skew the test set looks fine, because it went through the training pipeline.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: feedback-loops
+    term: "Feedback loops (ML)"
+    aliases: ["degenerate feedback loop"]
+    lessonId: sys-monitoring-3
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [training, dataset, exploration-vs-exploitation]
+    related: [reward-hacking, dataset-bias-fairness, model-data-drift, concept-vs-data-drift, ab-testing,
+      retraining-triggers]
+    compareWith: [reward-hacking]
+    bridges:
+      - conceptId: exploration-vs-exploitation
+        relation: extends
+        sentence: "A model that only exploits, showing only what it already rates highly, collects data only about those choices; exploration from Module 23 is the standard cure."
+      - conceptId: dataset
+        relation: contrasts
+        sentence: "A Module 4 dataset is treated as a fixed sample of the world; under a feedback loop, the model's own past decisions helped choose which examples ended up in it."
+    definition: "When a model's predictions change the data it will later be trained on, so its past choices get baked into its future. For example, a recommender only gets clicks on items it chose to show."
+    analogy: "A restaurant that puts its current best-seller at the top of the menu. Being on top makes it sell even more, which makes it look even more popular, which keeps it on top. Dishes that never get the top spot never get the chance to prove they would sell."
+    analogyLimit: "The owner can see which dishes are buried. A model can't see the data it never collected; it doesn't know what would have happened to the items it never showed. And when the loop involves people's loans or policing, the harm is far more serious than a dull menu."
+    simpleExplanation: null
+    deepExplanation: |
+      **The loop.** Model makes a prediction, the system acts on it, the world responds, the response
+      becomes training data, the model is retrained, and the cycle repeats. Ordinary training assumes
+      data is a neutral sample of the world; here the model helped decide what was sampled.
+
+      **Common forms.**
+
+      1. **Exposure:** recommenders and search engines get clicks only on what they showed, so
+         popular items get more popular (popularity bias) and users see an ever-narrower range.
+      2. **Selective labels:** a loan model rejects some applicants, so nobody ever learns whether
+         they would have repaid. A fraud model blocks a payment, so its true outcome stays unknown.
+      3. **Behavior change:** people adapt to the model. Fraudsters change tactics, sellers game a
+         ranking. The model has caused its own concept drift.
+      4. **Amplified bias:** more patrols sent where a model predicts crime record more crime there,
+         making the model more confident in the same places (Module 25 covers fairness).
+
+      **Why it is sneaky.** Offline evaluation on collected data looks good, because the data was
+      shaped by the same model being evaluated.
+
+      **Countermeasures.**
+
+      - **Exploration:** devote a small share of decisions to random or uncertain options.
+      - Record *what was shown* and *with what probability*, so training can correct for it.
+      - Keep a **holdout group** served by a simple baseline or at random, as an unbiased yardstick.
+      - Judge changes with controlled experiments (A/B tests, Module 32), not with collected data.
+      - Monitor diversity of outputs and outcomes per data slice over time.
+    example: |
+      A news app has two articles, A and B, that are equally good: each gets clicked by 10% of the
+      people who see it (made-up numbers). By chance, the model starts out rating A slightly higher,
+      so it shows A to 90% of users. After 10,000 views:
+
+      - A: 9,000 views, about 900 clicks.
+      - B: 1,000 views, about 100 clicks.
+
+      Retraining on raw click counts teaches the model that A is nine times as popular, so it shows A
+      even more. Dividing clicks by views gives 10% for both, the truth. Even so, B's rate rests on
+      only 1,000 views, so the model stays less sure about B, and without exploration B may never
+      get enough views to catch up.
+    confusions: |
+      **Feedback loop vs reward hacking.** Reward hacking is an agent exploiting a flawed score
+      (Module 23). A feedback loop needs no exploiting at all: an honest model simply shapes its own
+      future data.
+
+      **Feedback loop vs concept drift.** Drift comes from the world changing on its own; a feedback
+      loop is change caused by the model. Behavior change can be both.
+
+      **Not "user feedback".** The term isn't about ratings or comments users give, but about the
+      model's outputs flowing back into its training data.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: retraining-triggers
+    term: "Retraining triggers"
+    aliases: ["retraining trigger"]
+    lessonId: sys-monitoring-3
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [model-data-drift, concept-vs-data-drift, ci-cd]
+    related: [canary-deployment, shadow-deployment, rollback, model-registry, experiment-tracking, feedback-loops,
+      data-versioning, slos]
+    compareWith: []
+    bridges:
+      - conceptId: ci-cd
+        relation: extends
+        sentence: "CI/CD (Module 29) runs a pipeline automatically when code changes; a retraining trigger runs the training pipeline automatically when time passes, performance drops or data drifts."
+      - conceptId: model-data-drift
+        relation: extends
+        sentence: "Detecting drift is only useful if something happens next; a drift alarm is one of the standard triggers that starts retraining."
+    definition: "The rules that decide when a deployed model is retrained: on a fixed schedule, when measured performance drops below a threshold, or when a drift alarm fires. The new model is then checked against the current one before it replaces it."
+    analogy: "Car servicing. A car goes in every 10,000 km (a schedule), when a warning light comes on (a performance drop), or when an inspection spots worn tires before anything fails (a drift alarm)."
+    analogyLimit: "A serviced car is reliably better. A retrained model can be worse than the one it replaces, for example if the new data is broken, so it must beat the current model on tests before going live."
+    simpleExplanation: null
+    deepExplanation: |
+      **The main kinds of trigger.**
+
+      | Trigger | Strength | Weakness |
+      | --- | --- | --- |
+      | **Schedule** (nightly, weekly) | simple, predictable cost | wastes compute when nothing changed; too slow for sudden change |
+      | **Performance drop** (accuracy below a threshold) | measures real harm directly | needs labels, which may arrive weeks late |
+      | **Drift alarm** (PSI or KS over a limit) | early warning, no labels needed | false alarms from harmless drift; blind to concept drift |
+
+      Other triggers include "enough new labeled data has arrived" and planned events such as a
+      product launch. Most teams combine them: a schedule as a baseline, with alarms for early action.
+
+      **What happens after a trigger.** An automated training pipeline, sometimes called continuous
+      training, pulls the latest data version, trains, and evaluates the candidate against the current
+      model on recent held-out data, including key data slices. A winner is registered and released
+      carefully (shadow or canary deployment, Module 32), with rollback ready if live results
+      disappoint. Every step is recorded by experiment tracking, so the release is reproducible.
+
+      **Guardrails.** Don't retrain on data produced while the system was broken, and watch for
+      feedback loops: a model retrained on data shaped by its predecessor can lock in its mistakes.
+
+      **The whole lifecycle.** This closes the loop the course has built: **data** (Module 4) feeds
+      **training** (Modules 5 and 9), checked by **evaluation** (Module 7), released through
+      **serving** (Module 32), watched by **monitoring** (this module), which triggers
+      **retraining** on fresh data, back to the start. ML in production is a cycle, not a line. Like
+      backpropagation, what is learned at the end flows back to improve the beginning.
+    example: |
+      A churn model launched with 92% accuracy; the team retrains if it falls below 88% (made-up
+      numbers). Weekly accuracy, measured once outcomes arrive: 91.5%, 90.8%, 89.9%, 88.6%, 87.4%.
+      The threshold is crossed in week 5.
+
+      But outcomes ("did the customer leave?") take 30 days to arrive, so week 5's number describes
+      predictions made a month earlier. Meanwhile, a drift monitor on input features had shown PSI
+      rising past 0.25 in week 2. Combining both triggers would have started retraining about three
+      weeks sooner, with the accuracy threshold as a backstop.
+    confusions: |
+      **Retraining vs fine-tuning.** Retraining can start from scratch on a new data window, or
+      continue from the current weights (fine-tuning, Module 9). Both are used; the trigger only
+      decides *when*.
+
+      **A trigger is not a release.** Retraining produces a candidate; it replaces the live model only
+      after passing evaluation and a careful rollout.
+
+      **Triggers vs monitoring.** Monitoring produces the signals; triggers are the rules that turn
+      some of those signals into action.
+    notesOriginal: null
+    notesCorrection: null
+
+flashcards:
+  # Lesson 1
+  - id: experiment-tracking-t2m
+    kind: term_to_meaning
+    conceptId: experiment-tracking
+    front: "Experiment tracking"
+    back: |
+      Automatically recording each training run's parameters, metrics, code commit, data version,
+      environment and output files in one searchable place, so runs can be compared and rebuilt.
+
+      *Analogy:* a scientist's lab notebook, filled in automatically.
+  - id: experiment-tracking-m2t
+    kind: meaning_to_term
+    conceptId: experiment-tracking
+    front: "_____: the practice (and tools such as MLflow or Weights & Biases) of recording every training run's hyperparameters, scores over time, commit and data version, so you can later tell which run produced which result."
+    back: "Experiment tracking"
+
+  - id: data-versioning-t2m
+    kind: term_to_meaning
+    conceptId: data-versioning
+    front: "Data versioning"
+    back: |
+      Keeping identified, restorable snapshots of datasets, as Git does for code, so each run can
+      name the exact data it used. Tools like DVC keep a small hash file in Git and the data elsewhere.
+
+      *Analogy:* edition numbers for a dataset.
+  - id: data-versioning-m2t
+    kind: meaning_to_term
+    conceptId: data-versioning
+    front: "_____: giving each snapshot of a training dataset an identifier you can restore later, typically by committing a small hash file to Git while the large files live in separate storage."
+    back: "Data versioning"
+  - id: compare-data-versioning-version-control
+    kind: compare
+    pairIds: [data-versioning, version-control]
+    front: "Data versioning vs version control (Git): what is the difference?"
+    back: |
+      Same idea, different material. **Git** stores every version of code files directly in its
+      history. **Data versioning** handles files too big for that: Git holds only a small hash
+      pointer, and the data itself sits in separate storage, restored on checkout.
+
+  - id: reproducibility-t2m
+    kind: term_to_meaning
+    conceptId: reproducibility
+    front: "Reproducibility"
+    back: |
+      Being able to rerun training or evaluation and get the same result: pin code, data, settings,
+      random seeds and software. GPUs can still differ slightly, because summation order changes
+      floating-point rounding.
+
+      *Analogy:* a precise recipe that works in anyone's kitchen.
+  - id: reproducibility-m2t
+    kind: meaning_to_term
+    conceptId: reproducibility
+    front: "_____: the property that rerunning a training job with the same commit, data version, hyperparameters, seeds and library versions gives the same result."
+    back: "Reproducibility"
+  - id: reproducibility-cloze
+    kind: cloze
+    conceptId: reproducibility
+    front: "Fixed seeds may still not give identical GPU results, because floating-point addition is not _____: summing in a different order rounds differently."
+    back: "associative"
+
+  # Lesson 2
+  - id: telemetry-t2m
+    kind: term_to_meaning
+    conceptId: telemetry
+    front: "Telemetry"
+    back: |
+      Data a running system sends about itself for analysis, in three signals: **metrics** (numbers
+      over time), **logs** (event records) and **traces** (one request's path across services, made of
+      timed spans).
+
+      *Analogy:* a hospital's heart-rate chart, nurses' notes and a patient's journey record.
+  - id: telemetry-m2t
+    kind: meaning_to_term
+    conceptId: telemetry
+    front: "_____: the umbrella word for the metrics, logs and traces that running services emit about their own behavior and ship to a central system."
+    back: "Telemetry"
+  - id: telemetry-cloze
+    kind: cloze
+    conceptId: telemetry
+    front: "A trace is made of _____, one per unit of work, each with a start time, a duration and a link to its parent."
+    back: "spans"
+
+  - id: observability-t2m
+    kind: term_to_meaning
+    conceptId: observability
+    front: "Observability"
+    back: |
+      How well you can understand a running system, including unforeseen problems, from its
+      telemetry alone. Monitoring watches known problems; observability lets you ask new questions
+      without new code, thanks to rich, linked, high-cardinality data.
+
+      *Analogy:* a well-recorded crime scene vs a burglar alarm.
+  - id: observability-m2t
+    kind: meaning_to_term
+    conceptId: observability
+    front: "_____: the property of a system whose emitted data is rich enough that engineers can answer questions about its behavior that nobody thought to build a dashboard for."
+    back: "Observability"
+  - id: compare-observability-telemetry
+    kind: compare
+    pairIds: [observability, telemetry]
+    front: "Observability vs telemetry: what is the difference?"
+    back: |
+      **Telemetry** is the data: metrics, logs and traces. **Observability** is a property of the
+      system: how well that data lets you explain what is happening, including new problems. Lots of
+      telemetry without useful attributes and trace IDs still gives poor observability.
+
+  - id: opentelemetry-t2m
+    kind: term_to_meaning
+    conceptId: opentelemetry
+    front: "OpenTelemetry (OTel)"
+    back: |
+      An open-source, vendor-neutral CNCF standard and toolkit (APIs, SDKs, auto-instrumentation, a
+      Collector) for producing and exporting traces, metrics and logs. Formed in 2019 from OpenTracing
+      and OpenCensus. It doesn't store or chart data.
+
+      *Analogy:* the standard shipping container.
+  - id: opentelemetry-m2t
+    kind: meaning_to_term
+    conceptId: opentelemetry
+    front: "_____: the open-source project, formed in 2019 by merging OpenTracing and OpenCensus, that gives every language one vendor-neutral way to instrument code and export traces, metrics and logs."
+    back: "OpenTelemetry (OTel)"
+
+  - id: otlp-t2m
+    kind: term_to_meaning
+    conceptId: otlp
+    front: "OTLP"
+    back: |
+      The OpenTelemetry Protocol: the standard encoding (Protocol Buffers, or JSON over HTTP) and
+      transport (gRPC on port 4317 or HTTP on port 4318) for sending traces, metrics and logs between
+      SDKs, collectors and backends.
+
+      *Analogy:* a standard lab-results form with delivery rules.
+  - id: otlp-m2t
+    kind: meaning_to_term
+    conceptId: otlp
+    front: "_____: the wire protocol that carries telemetry as Protocol Buffers messages over gRPC or HTTP, to paths such as /v1/traces."
+    back: "OTLP (OpenTelemetry Protocol)"
+  - id: compare-opentelemetry-otlp
+    kind: compare
+    pairIds: [opentelemetry, otlp]
+    front: "OpenTelemetry vs OTLP: what is the difference?"
+    back: |
+      **OpenTelemetry** is the whole project: APIs, SDKs, automatic instrumentation, the Collector and
+      naming conventions. **OTLP** is one part of it: the protocol defining how the resulting data is
+      encoded and sent over the network.
+
+  # Lesson 3
+  - id: model-data-drift-t2m
+    kind: term_to_meaning
+    conceptId: model-data-drift
+    front: "Model and data drift"
+    back: |
+      A deployed model's performance declining because production data stops resembling its training
+      data. The model is unchanged; the world moved. Detected by tracking performance and by comparing
+      distributions (PSI, KL divergence, KS test).
+
+      *Analogy:* a printed map going out of date.
+  - id: model-data-drift-m2t
+    kind: meaning_to_term
+    conceptId: model-data-drift
+    front: "_____: the umbrella term for a deployed model quietly getting worse because the data it now sees has moved away from the distribution it was trained on."
+    back: "Model and data drift"
+  - id: model-data-drift-cloze
+    kind: cloze
+    conceptId: model-data-drift
+    front: "The Population Stability Index (PSI) equals KL divergence measured _____ and added together, which makes it symmetric."
+    back: "in both directions (reference vs recent and recent vs reference)"
+
+  - id: concept-vs-data-drift-t2m
+    kind: term_to_meaning
+    conceptId: concept-vs-data-drift
+    front: "Concept drift vs data drift"
+    back: |
+      **Data drift** (covariate shift): the inputs' distribution $P(x)$ changes; the right answer for
+      a given input does not. **Concept drift:** $P(y \mid x)$ changes, so the same input now has a
+      different right answer. (Label shift: the share of each answer, $P(y)$, changes.)
+
+      *Analogy:* a new class sitting the exam vs a new marking scheme.
+  - id: concept-vs-data-drift-m2t
+    kind: meaning_to_term
+    conceptId: concept-vs-data-drift
+    front: "_____: the distinction between a change in which inputs arrive (answers for each input unchanged) and a change in what the correct answer is for the same input."
+    back: "Data drift vs concept drift"
+  - id: concept-vs-data-drift-cloze
+    kind: cloze
+    conceptId: concept-vs-data-drift
+    front: "Concept drift usually can't be detected from inputs alone; you need _____."
+    back: "true labels (outcomes), or proxies for them"
+
+  - id: training-serving-skew-t2m
+    kind: term_to_meaning
+    conceptId: training-serving-skew
+    front: "Training-serving skew"
+    back: |
+      A mismatch between how features are prepared in training and at serving time (different code,
+      defaults, units, preprocessing, timing). Present from day one; fixed by shared feature code or a
+      feature store, and by comparing served vs training features.
+
+      *Analogy:* a simulator altimeter in meters, a real one in feet.
+  - id: training-serving-skew-m2t
+    kind: meaning_to_term
+    conceptId: training-serving-skew
+    front: "_____: a model performing worse live than offline because the production code computes its input features differently from the training pipeline."
+    back: "Training-serving skew"
+  - id: compare-model-data-drift-training-serving-skew
+    kind: compare
+    pairIds: [model-data-drift, training-serving-skew]
+    front: "Model and data drift vs training-serving skew: what is the difference?"
+    back: |
+      **Drift** comes from the world changing after deployment, and builds up over time. **Skew**
+      comes from your own pipelines preparing data differently in training and serving, and is
+      present from day one. Retraining helps with drift; skew needs the pipelines fixed.
+
+  - id: feedback-loops-t2m
+    kind: term_to_meaning
+    conceptId: feedback-loops
+    front: "Feedback loops (ML)"
+    back: |
+      A model's predictions shaping the data it is later trained on (shown items get clicks,
+      rejected loans get no repayment data), so its past choices get locked in. Countered with
+      exploration, recording what was shown, holdout groups and A/B tests.
+
+      *Analogy:* the menu's top dish selling more because it is on top.
+  - id: feedback-loops-m2t
+    kind: meaning_to_term
+    conceptId: feedback-loops
+    front: "_____: when the decisions a deployed model makes determine which outcomes get recorded, so retraining on those records reinforces the model's earlier choices."
+    back: "Feedback loop"
+  - id: compare-feedback-loops-reward-hacking
+    kind: compare
+    pairIds: [feedback-loops, reward-hacking]
+    front: "Feedback loops vs reward hacking: what is the difference?"
+    back: |
+      **Reward hacking:** an agent exploits a flawed score, scoring high without doing what was
+      intended. **Feedback loop:** an honest model's predictions shape its own future training data,
+      locking in past choices. One games the measure; the other distorts the data.
+
+  - id: retraining-triggers-t2m
+    kind: term_to_meaning
+    conceptId: retraining-triggers
+    front: "Retraining triggers"
+    back: |
+      Rules for when to retrain a deployed model: a schedule, a measured performance drop (needs
+      labels, often late), or a drift alarm (early, but noisy). The candidate must beat the current
+      model before a careful rollout.
+
+      *Analogy:* car servicing by mileage, warning light or inspection.
+  - id: retraining-triggers-m2t
+    kind: meaning_to_term
+    conceptId: retraining-triggers
+    front: "_____: the policies (time-based, performance-based or drift-based) that decide when an automated pipeline should produce a fresh version of a production model."
+    back: "Retraining triggers"
+
+questions:
+  # ===========================================================================
+  # Lesson 1: Making training repeatable
+  # ===========================================================================
+  - id: experiment-tracking-mcq-1
+    type: mcq
+    conceptIds: [experiment-tracking]
+    quickCheck: true
+    prompt: "After 150 training runs, your manager asks which settings and which data produced the model with 0.90 validation accuracy. What would have made this a one-minute answer?"
+    options:
+      - text: "Committing the training code to Git after every change"
+        explanation: "Git gives you the code versions, but not which hyperparameters, which data or which score each run had."
+      - text: "Saving a checkpoint at the end of every run"
+        explanation: "Checkpoints hold the weights, but on their own they don't record the settings, data version or validation score that would let you find and explain the right one."
+      - text: "Experiment tracking: every run automatically recorded its settings, commit, data version and scores in one searchable place"
+        explanation: "Correct. Sort the runs by validation accuracy and the winning run's full recipe is right there."
+      - text: "Application logging at INFO level in the training script"
+        explanation: "Logs record events as text, scattered across files. Without structured, per-run records of parameters and metrics, finding and comparing runs is still slow guesswork."
+    correctIndex: 2
+  - id: experiment-tracking-recall
+    type: recall_term
+    conceptIds: [experiment-tracking]
+    prompt: "What practice, supported by tools such as MLflow and Weights & Biases, automatically records each training run's hyperparameters, scores, code commit and data version so runs can be compared later?"
+    acceptedAnswers: ["experiment tracking", "experiment tracker", "run tracking"]
+
+  - id: data-versioning-mcq-1
+    type: mcq
+    conceptIds: [data-versioning]
+    quickCheck: true
+    prompt: "A tool like DVC lets you version a 50 GB image dataset alongside your Git repository. How does it avoid putting 50 GB into Git?"
+    options:
+      - text: "It compresses the images until they fit within Git's limits"
+        explanation: "Compression can't shrink 50 GB of images to a size Git handles well, and DVC doesn't rely on it."
+      - text: "Git stores a small file holding a hash of the data; the data itself goes to separate storage"
+        explanation: "Correct. The pointer travels with the code in Git; the bytes live in remote storage and are restored on checkout."
+      - text: "It stores only the newest version of the dataset and deletes older ones"
+        explanation: "That would defeat the purpose: data versioning exists so older versions can be restored."
+      - text: "It keeps a list of the image file names, and you re-download the images from the internet when needed"
+        explanation: "File names say nothing about contents, and internet sources change or vanish. A hash pins the exact bytes."
+    correctIndex: 1
+  - id: data-versioning-recall
+    type: recall_term
+    conceptIds: [data-versioning]
+    prompt: "What is it called when each snapshot of a dataset gets an identifier you can restore later, the way Git does for code, so a training run can name the exact data it used?"
+    acceptedAnswers: ["data versioning", "dataset versioning", "data version control"]
+
+  - id: reproducibility-mcq-1
+    type: mcq
+    conceptIds: [reproducibility]
+    quickCheck: true
+    prompt: "You rerun a training job with the same code, data and settings, but a teammate's run gets slightly different results. Which missing ingredient most often explains this?"
+    options:
+      - text: "The random choices weren't fixed: no seed was set, so shuffling and starting weights differed"
+        explanation: "Correct. Training uses randomness for initialization, shuffling and dropout; fixing the seed makes those choices repeat."
+      - text: "The model has too many parameters to train the same way twice"
+        explanation: "Model size alone doesn't make results unrepeatable; unfixed randomness and changing ingredients do."
+      - text: "The test set was too small"
+        explanation: "A small test set makes the score noisy as a measure, but it can't make the training itself turn out differently."
+      - text: "The learning rate was too high"
+        explanation: "A high learning rate can make training unstable, but the same unstable run would still repeat if every ingredient, including the seed, was fixed."
+    correctIndex: 0
+  - id: reproducibility-mcq-2
+    type: mcq
+    conceptIds: [reproducibility]
+    prompt: "With every seed fixed, two GPU training runs of the same script still end with losses that differ in the fourth decimal place. What is the most likely reason?"
+    options:
+      - text: "One of the GPUs is faulty"
+        explanation: "Hardware faults are rare and cause bigger, erratic errors. Small consistent differences are expected behavior."
+      - text: "Setting seeds has no effect on GPUs"
+        explanation: "Seeds still fix the random choices on a GPU; they just don't control the order of parallel additions."
+      - text: "Parallel GPU sums can combine numbers in a different order each run, and floating-point rounding depends on order"
+        explanation: "Correct. Floating-point addition isn't associative, so a varying summation order gives tiny differences that grow over training. Deterministic modes can remove this at some speed cost."
+      - text: "The data version changed between the runs"
+        explanation: "A different dataset would usually produce bigger differences, and the scenario says the same script and setup were used."
+    correctIndex: 2
+  - id: reproducibility-recall
+    type: recall_term
+    conceptIds: [reproducibility]
+    prompt: "What is the name for the property that rerunning a training job with the same commit, data version, settings, seeds and library versions gives the same result?"
+    acceptedAnswers: ["reproducibility", "reproducible", "reproducible results"]
+  - id: reproducibility-scenario
+    type: scenario
+    conceptIds: [reproducibility]
+    prompt: "A colleague trains a new model once and reports a 0.4-point accuracy gain over the old one, each trained with a single seed. Earlier experiments showed accuracy varies by about 0.6 points across seeds. What should you ask for before believing the gain?"
+    options:
+      - text: "A larger learning rate, so the difference becomes clearer"
+        explanation: "Changing training settings creates a different experiment; it doesn't tell you whether the original gain was real."
+      - text: "Runs of both models with several seeds each, comparing the averages and the spread"
+        explanation: "Correct. When seed-to-seed variation (0.6) is larger than the gain (0.4), only multiple seeds can show whether the improvement holds up."
+      - text: "The same single run repeated with the identical seed"
+        explanation: "With a fixed seed it would just reproduce the same numbers, which says nothing about whether the gain survives other random choices."
+      - text: "A bigger test set only"
+        explanation: "A bigger test set makes each score more precise, but doesn't remove the variation caused by training with different random choices."
+    correctIndex: 1
+  - id: reproducibility-explain
+    type: explain
+    conceptIds: [reproducibility]
+    prompt: "Explain what you must pin to make a training run reproducible, why fixed seeds may still not give identical results on a GPU, and how teams handle that."
+    modelAnswer: "A reproducible run pins every ingredient: the code (a Git commit), the data (a data version), the settings (hyperparameters, recorded by experiment tracking), the random seeds that drive initialization, shuffling, dropout and augmentation, and the software environment (locked library versions or a container image), with the hardware recorded. Even with fixed seeds, GPUs sum many numbers in parallel, and the order in which partial sums combine can vary between runs; because floating-point addition is not associative, the rounding differs slightly and the differences grow over training. Frameworks offer deterministic modes that avoid this at some speed cost, though different GPUs or library versions can still change results. So teams use exact, bitwise repeats for debugging, and otherwise judge results statistically, training with several seeds and reporting the mean and spread."
+    rubric:
+      - "Lists the ingredients to pin: code version, data version, settings, seeds and software environment"
+      - "Explains that seeds make pseudo-random choices (initialization, shuffling, dropout) repeat"
+      - "Explains GPU nondeterminism: varying parallel summation order plus order-dependent floating-point rounding"
+      - "Mentions deterministic modes or recorded hardware/library versions as partial remedies"
+      - "Distinguishes bitwise from statistical reproducibility, judging results over several seeds"
+
+  # Bridge question for lesson 1 (tests the version-control bridge).
+  - id: data-versioning-mcq-2
+    type: mcq
+    conceptIds: [data-versioning]
+    prompt: "Data versioning extends version control (Module 29) to datasets. Which part of the Git idea carries over unchanged, and which part had to change?"
+    options:
+      - text: "Unchanged: storing every version's full contents inside Git. Changed: commits are replaced by dated backups"
+        explanation: "It's the reverse: storing full contents in Git is exactly what doesn't scale for big data, and commits are still used."
+      - text: "Unchanged: branches and merges of individual rows. Changed: nothing else"
+        explanation: "Data tools don't merge datasets row by row the way Git merges lines of code, and storage did change."
+      - text: "Unchanged: snapshots with identifiers you can return to. Changed: Git holds only a small hash pointer while the large data lives in separate storage"
+        explanation: "Correct. The idea of named, restorable snapshots carries over; the storage moves out of Git because the files are too big."
+      - text: "Unchanged: nothing. Data versioning works without Git and has no connection to commits"
+        explanation: "Tools like DVC deliberately tie data versions to Git commits, so code and data can be restored together."
+    correctIndex: 2
+
+  # ===========================================================================
+  # Lesson 2: Seeing inside running systems
+  # ===========================================================================
+  - id: telemetry-mcq-1
+    type: mcq
+    conceptIds: [telemetry]
+    quickCheck: true
+    prompt: "Which three kinds of signal make up software telemetry?"
+    options:
+      - text: "Precision, recall and accuracy"
+        explanation: "Those are Module 7 evaluation metrics for a model's predictions, not the signals a running system emits about itself."
+      - text: "Requests, responses and errors"
+        explanation: "These are things telemetry describes, not the three signal types used to describe them."
+      - text: "Metrics, logs and traces"
+        explanation: "Correct. Numbers over time, records of individual events, and the path of one request through the system."
+      - text: "Code, data and configuration"
+        explanation: "These are ingredients for reproducing a training run, not signals emitted by a running service."
+    correctIndex: 2
+  - id: telemetry-mcq-2
+    type: mcq
+    conceptIds: [telemetry]
+    prompt: "A recommendation request takes 2 seconds instead of the usual 150 ms. It passes through an API gateway, a feature service and a model server. Which telemetry signal shows directly which step ate the time?"
+    options:
+      - text: "A trace, whose spans time each step of that one request"
+        explanation: "Correct. Spans share one trace ID and each records its own duration, so the slow step stands out."
+      - text: "A metric counting total requests per second"
+        explanation: "A request counter shows load, not how long each step of a particular request took."
+      - text: "An average latency metric for the gateway"
+        explanation: "Averages summarize many requests and cover only one service; they can't break down this specific request across the three."
+      - text: "The training curves of the model"
+        explanation: "Training curves describe the model's learning, not how a live request spent its time."
+    correctIndex: 0
+  - id: telemetry-recall
+    type: recall_term
+    conceptIds: [telemetry]
+    prompt: "What is the umbrella word for the metrics, logs and traces that running software automatically sends about itself to a central system for analysis?"
+    acceptedAnswers: ["telemetry", "telemetry data"]
+  - id: telemetry-scenario
+    type: scenario
+    conceptIds: [telemetry]
+    prompt: "You want an alarm when your model server's 99th-percentile response time stays above 300 ms for five minutes, at low storage cost even at 5,000 requests per second. Which signal should the alarm be built on?"
+    options:
+      - text: "Logs, with one line written per request and searched every minute"
+        explanation: "Possible, but storing and scanning 5,000 lines a second is expensive. Logs suit detail, not cheap continuous alarms."
+      - text: "Traces, keeping every request's full trace"
+        explanation: "Full traces for every request are the costliest option; traces are usually sampled and used to investigate, not to drive alarms."
+      - text: "Evaluation metrics computed on the test set"
+        explanation: "The test set measures model correctness offline. It says nothing about live response times."
+      - text: "A latency histogram metric, from which the p99 is read"
+        explanation: "Correct. Metrics are compact summaries made for dashboards and alarms; a histogram gives percentiles without storing each request."
+    correctIndex: 3
+  - id: telemetry-explain
+    type: explain
+    conceptIds: [telemetry]
+    prompt: "Explain what telemetry is, describe its three signals and what each is best for, and say how the signals are linked together."
+    modelAnswer: "Telemetry is data a running system automatically sends about itself to a central place for analysis; the code that emits it is called instrumentation. Metrics are numbers over time, such as request counts, memory in use or latency histograms; they are cheap and ideal for dashboards and alarms but lose detail. Logs are timestamped records of individual events, detailed but costly at volume. Traces follow one request through every service it touches, as a tree of timed spans sharing a trace ID, which shows where the time went. Putting the trace ID into logged lines links the signals, so you can jump from a slow trace or a metric spike to the exact logs involved. For ML services, telemetry also carries model versions, input summaries and prediction distributions."
+    rubric:
+      - "Defines telemetry as data a running system emits about itself for analysis elsewhere"
+      - "Describes metrics as numbers over time, cheap and suited to dashboards and alarms"
+      - "Describes logs as timestamped individual event records, detailed but costly"
+      - "Describes traces as one request's path made of timed spans sharing a trace ID"
+      - "Explains linking signals, e.g. trace IDs in logged lines"
+
+  - id: observability-mcq-1
+    type: mcq
+    conceptIds: [observability]
+    quickCheck: true
+    prompt: "What is the key difference between monitoring and observability?"
+    options:
+      - text: "Monitoring is for ML models; observability is for web servers"
+        explanation: "Both apply to any software, ML services included."
+      - text: "Monitoring watches for problems chosen in advance; observability lets you investigate new, unforeseen problems from rich telemetry"
+        explanation: "Correct. Monitoring says something is wrong; observability helps you find out why, even for a failure nobody imagined."
+      - text: "Monitoring uses metrics; observability uses no metrics at all"
+        explanation: "Observability still uses metrics, alongside detailed traces and logs. The difference is what questions can be answered."
+      - text: "Observability is simply monitoring with more dashboards"
+        explanation: "More dashboards still only answer questions someone predicted. Observability is about answering new questions without building something new first."
+    correctIndex: 1
+  - id: observability-mcq-2
+    type: mcq
+    conceptIds: [observability]
+    prompt: "Why can't you get per-user answers simply by adding a user-ID label to a latency metric that already has 1,000 label combinations, with 1,000,000 users?"
+    options:
+      - text: "Metrics can't store numbers larger than one million"
+        explanation: "The limit isn't number size. It's how many separate time series must be stored."
+      - text: "User IDs are private, so they can never be recorded anywhere"
+        explanation: "Privacy matters and may limit what you record, but the technical problem here is the explosion in series."
+      - text: "Every label combination is its own time series, so it would grow to 1,000 × 1,000,000 = one billion series"
+        explanation: "Correct. High-cardinality detail is why per-request data lives in traces and structured events, while metrics stay coarse."
+      - text: "Latency metrics can't carry labels at all"
+        explanation: "They can, and usually do (region, endpoint, status). The issue is labels with huge numbers of values."
+    correctIndex: 2
+  - id: observability-recall
+    type: recall_term
+    conceptIds: [observability]
+    prompt: "What property, borrowed from control theory, describes how well engineers can explain a running system's inner behavior, including unforeseen failures, purely from the data it emits?"
+    acceptedAnswers: ["observability", "o11y"]
+  - id: observability-scenario
+    type: scenario
+    conceptIds: [observability]
+    prompt: "Your classifier's error-rate alarm fires, but every dashboard only shows overall numbers, so you can't tell which users are affected. Which change best helps with this and future, unforeseen problems?"
+    options:
+      - text: "Add an extra alarm on CPU usage"
+        explanation: "Another predefined alarm covers another known failure mode. It still can't break the errors down by group."
+      - text: "Record each prediction as an event with attributes like app version, region and model version, linked by trace IDs, so errors can be sliced any way"
+        explanation: "Correct. Rich, linked per-request data makes the system observable: new questions can be answered without new code."
+      - text: "Lower the alarm threshold so it fires earlier"
+        explanation: "Earlier alarms tell you sooner that something is wrong, not who is affected or why."
+      - text: "Retrain the model on more data immediately"
+        explanation: "Without knowing what broke, retraining is a guess, and it may not fix a cause such as a bad app release."
+    correctIndex: 1
+  - id: observability-explain
+    type: explain
+    conceptIds: [observability]
+    prompt: "Explain the difference between monitoring and observability, what makes a system observable, and why metrics alone aren't enough."
+    modelAnswer: "Monitoring watches predefined signals and alarms for problems you expected, such as an error rate over a threshold; it tells you that something is wrong. Observability is a property of the system: how well its telemetry lets you work out why, including for failures nobody foresaw, without adding new code. A system becomes observable when its events carry many attributes (high dimensionality) including ones with many distinct values like user or request IDs (high cardinality), and when signals are linked, for example by trace IDs. Metrics alone can't provide this, because each combination of label values is a separate time series; adding a label with a million values multiplies the series count and becomes unaffordable. So detail lives in traces and structured events, while metrics drive alarms such as SLOs."
+    rubric:
+      - "Says monitoring covers known, predefined problems and tells you that something is wrong"
+      - "Says observability is a property allowing new questions about unforeseen problems without new code"
+      - "Names what enables it: rich attributes, high cardinality, and signals linked by trace IDs"
+      - "Explains the cardinality limit of metrics: each label combination is a separate time series"
+
+  - id: opentelemetry-mcq-1
+    type: mcq
+    conceptIds: [opentelemetry]
+    quickCheck: true
+    prompt: "Your team instruments its services with OpenTelemetry. A year later you switch to a different monitoring backend. What has to change?"
+    options:
+      - text: "Mainly the exporter configuration, because OpenTelemetry instrumentation is vendor-neutral"
+        explanation: "Correct. Avoiding vendor-specific instrumentation is the main reason OpenTelemetry exists."
+      - text: "All the instrumentation code, since each backend needs its own library"
+        explanation: "That was the situation before OpenTelemetry, and the problem it was created to fix."
+      - text: "Nothing, because OpenTelemetry stores and charts the data itself"
+        explanation: "OpenTelemetry does not store or chart data; it exports it to a backend, so the destination setting must change."
+      - text: "The services must be rewritten in a language the new backend supports"
+        explanation: "OpenTelemetry has SDKs for many languages, and the backend receives a standard format whatever language produced it."
+    correctIndex: 0
+  - id: opentelemetry-recall
+    type: recall_term
+    conceptIds: [opentelemetry]
+    prompt: "What CNCF project, formed in 2019 from OpenTracing and OpenCensus, provides vendor-neutral APIs, SDKs and a Collector for producing and exporting traces, metrics and logs?"
+    acceptedAnswers: ["OpenTelemetry", "OTel", "Open Telemetry"]
+
+  - id: otlp-mcq-1
+    type: mcq
+    conceptIds: [otlp]
+    quickCheck: true
+    prompt: "What does OTLP define?"
+    options:
+      - text: "A database for storing traces, metrics and logs long term"
+        explanation: "OTLP stores nothing; it is a protocol for sending data. Storage is a backend's job."
+      - text: "How telemetry is encoded and sent between programs: Protocol Buffers messages over gRPC or HTTP"
+        explanation: "Correct. It fixes the data structure, encoding, transport and response rules, so any SDK, Collector and backend can interoperate."
+      - text: "Which metrics every service is required to measure"
+        explanation: "OTLP carries whatever telemetry you produce. Standard attribute names come from OpenTelemetry's semantic conventions, not from OTLP."
+      - text: "How to encrypt telemetry so it travels safely"
+        explanation: "OTLP doesn't encrypt anything itself; encryption comes from TLS underneath it."
+    correctIndex: 1
+  - id: otlp-recall
+    type: recall_term
+    conceptIds: [otlp]
+    prompt: "Which protocol, using default ports 4317 (gRPC) and 4318 (HTTP), carries traces, metrics and logs from SDKs to collectors and backends?"
+    acceptedAnswers: ["OTLP", "OpenTelemetry Protocol"]
+  # Bridge question for lesson 2 (tests the gRPC bridge).
+  - id: otlp-mcq-2
+    type: mcq
+    conceptIds: [otlp]
+    prompt: "OTLP builds on gRPC from Module 28. What exactly does it share with gRPC?"
+    options:
+      - text: "Nothing; OTLP uses only human-readable JSON"
+        explanation: "JSON is allowed over HTTP, but the default encoding is binary Protocol Buffers, the same format gRPC uses."
+      - text: "OTLP is simply another name for gRPC"
+        explanation: "gRPC is a general framework for remote function calls; OTLP is a telemetry protocol that can use it."
+      - text: "Both define how to store telemetry on disk"
+        explanation: "Neither is a storage format. Both are about sending messages between programs."
+      - text: "Its messages are Protocol Buffers, and gRPC is one of its two transports (the other is plain HTTP)"
+        explanation: "Correct. OTLP reuses gRPC's compact binary format, and can run over gRPC itself or over HTTP."
+    correctIndex: 3
+
+  # ===========================================================================
+  # Lesson 3: When the world moves on
+  # ===========================================================================
+  - id: model-data-drift-mcq-1
+    type: mcq
+    conceptIds: [model-data-drift]
+    quickCheck: true
+    prompt: "A model scored 94% on its test set at launch. A year later, with no code changes, its live accuracy is 85%. What is the most likely explanation?"
+    options:
+      - text: "The model's weights slowly degraded in storage"
+        explanation: "Stored weights don't change on their own. The model is exactly the one that was deployed."
+      - text: "The model was overfit from the start"
+        explanation: "Overfitting would already have shown up as a low test score at launch, not a slow decline afterward."
+      - text: "The data it now sees has moved away from the data it was trained on"
+        explanation: "Correct. That is drift: the world changed, while the model stayed frozen in the past."
+      - text: "The test set was too large"
+        explanation: "A large test set makes the launch score more trustworthy, not less. It can't cause a later decline."
+    correctIndex: 2
+  - id: model-data-drift-mcq-2
+    type: mcq
+    conceptIds: [model-data-drift]
+    prompt: "A drift monitor uses PSI (Population Stability Index) to compare this week's feature values with the training data. How does PSI relate to KL divergence from Module 3?"
+    options:
+      - text: "PSI is KL divergence measured in both directions and added, which makes it symmetric"
+        explanation: "Correct. Σ(a − e)·ln(a/e) splits into KL(a‖e) + KL(e‖a), so swapping the two windows gives the same score."
+      - text: "PSI is exactly KL divergence in one direction, so it is asymmetric"
+        explanation: "One-direction KL is asymmetric; PSI adds both directions, so it is symmetric."
+      - text: "PSI is unrelated: it measures the gap between averages"
+        explanation: "PSI compares the whole binned distribution, not just averages, and it is built from KL-style terms."
+      - text: "PSI is the Euclidean distance between the two histograms"
+        explanation: "Euclidean distance would square differences; PSI weights each bin's difference by the logarithm of the ratio of shares, as KL divergence does."
+    correctIndex: 0
+  - id: model-data-drift-recall
+    type: recall_term
+    conceptIds: [model-data-drift]
+    prompt: "What is the umbrella term for a deployed model's performance declining because the data it sees in production has moved away from its training distribution?"
+    acceptedAnswers: ["model and data drift", "model drift", "data drift", "distribution shift", "dataset shift"]
+  - id: model-data-drift-scenario
+    type: scenario
+    conceptIds: [model-data-drift]
+    prompt: "Your credit-risk model's true outcomes (defaults) arrive only months later, but you want early warning that something is changing. What should you monitor now?"
+    options:
+      - text: "Nothing until the outcomes arrive, since accuracy is the only meaningful signal"
+        explanation: "Accuracy is the most direct test, but waiting months gives no early warning. Distribution checks need no labels."
+      - text: "The distributions of input features and of predictions, compared with a reference window using PSI or a KS test"
+        explanation: "Correct. Input and prediction drift is visible immediately, without labels, and flags when a closer look is needed."
+      - text: "The training loss of the deployed model"
+        explanation: "A deployed model isn't training, so its training loss doesn't change. It tells you nothing about today's data."
+      - text: "The size of the model file"
+        explanation: "The model file doesn't change in deployment. Drift is about data, not the stored model."
+    correctIndex: 1
+  - id: model-data-drift-explain
+    type: explain
+    conceptIds: [model-data-drift]
+    prompt: "Explain why deployed models drift, and the two main ways teams detect it, including the weakness of each."
+    modelAnswer: "A model learns from a snapshot of past data and assumes, as generalization does, that future data comes from the same distribution. After deployment the world changes (users, products, sensors, seasons), so production data moves away from the training data and performance can decline, without any error message; the model itself is unchanged. The first way to detect drift is to measure performance by comparing predictions with true outcomes, which is direct but often slow because labels can take weeks or months to arrive. The second is to compare the distributions of input features and predictions in a recent window against a reference, using measures such as PSI (KL divergence in both directions), KL divergence or a KS test; this needs no labels and gives early warning, but it raises false alarms for drift that doesn't hurt and can miss changes that don't show up in the inputs. Thresholds like PSI above 0.25 are rules of thumb, not laws."
+    rubric:
+      - "Says the model assumes production data matches the training distribution, and the world changes after deployment"
+      - "Notes the model itself is unchanged and the decline is silent (no errors)"
+      - "Describes performance monitoring with true outcomes, and its weakness: delayed labels"
+      - "Describes distribution comparison of inputs and predictions (PSI, KL divergence, KS test), with no labels needed"
+      - "Notes distribution alarms can be false (harmless drift) and thresholds are rules of thumb"
+
+  # Bridge question for lesson 3 (tests the conditional-probability bridge).
+  - id: concept-vs-data-drift-mcq-1
+    type: mcq
+    conceptIds: [concept-vs-data-drift]
+    quickCheck: true
+    prompt: "A spam filter's incoming emails look much like last year's, but spammers now write messages that used to be typical of legitimate mail, so the same kind of email now has a different right answer. Which kind of drift is this?"
+    options:
+      - text: "Data drift: the inputs have changed"
+        explanation: "The emails look much the same as before. Data drift means a different mix of inputs, with answers for each input unchanged."
+      - text: "Training-serving skew"
+        explanation: "Skew is a pipeline mismatch present from day one, not the meaning of messages changing over time."
+      - text: "Localization drift"
+        explanation: "That is a robot's position estimate wandering (Module 19), unrelated to classifying emails."
+      - text: "Concept drift: the right answer for the same kind of input has changed"
+        explanation: "Correct. The relationship between input and label moved, so the model's learned rule is now wrong."
+    correctIndex: 3
+  - id: concept-vs-data-drift-mcq-2
+    type: mcq
+    conceptIds: [concept-vs-data-drift]
+    prompt: "Write the chance of an input $x$ with label $y$ as $P(x)\\,P(y \\mid x)$, using Module 3's conditional probability. Which statement is correct?"
+    options:
+      - text: "Data drift changes $P(y \\mid x)$; concept drift changes $P(x)$"
+        explanation: "Reversed. Data drift is about which inputs arrive, $P(x)$; concept drift is about the answer given an input."
+      - text: "Data drift changes $P(x)$ with $P(y \\mid x)$ fixed; concept drift changes $P(y \\mid x)$"
+        explanation: "Correct. The model estimates $P(y \\mid x)$, which is why concept drift makes its answers wrong even on familiar inputs."
+      - text: "Both kinds change only $P(y)$, the share of each label"
+        explanation: "A change in $P(y)$ with what each class looks like fixed is a third kind, label shift."
+      - text: "Neither involves probabilities; drift is only about software versions"
+        explanation: "Software mismatches are training-serving skew. Drift is precisely a change in these distributions."
+    correctIndex: 1
+  - id: concept-vs-data-drift-recall
+    type: recall_term
+    conceptIds: [concept-vs-data-drift]
+    prompt: "What kind of drift is it when inputs look the same as before, but the correct label for a given input has changed?"
+    acceptedAnswers: ["concept drift", "concept shift"]
+  - id: concept-vs-data-drift-scenario
+    type: scenario
+    conceptIds: [concept-vs-data-drift]
+    prompt: "A bank's input monitors show the applicant mix is unchanged, yet once outcomes arrive, defaults among older applicants have doubled since a recession began. What is the right response?"
+    options:
+      - text: "Gather more applications from age groups that used to be rare, and keep all old training data"
+        explanation: "That suits data drift. Here the inputs didn't change; the old data actively teaches the outdated default rates."
+      - text: "Do nothing, because the input monitors show no drift"
+        explanation: "Input monitors can't see concept drift. The outcomes show the model's predictions are now wrong."
+      - text: "Retrain on recent labeled outcomes, giving less weight to data from before the recession"
+        explanation: "Correct. This is concept drift: the input-to-answer relationship changed, so the model must learn it from recent labels."
+      - text: "Lower the decision threshold and keep the model as it is"
+        explanation: "A threshold change shifts all decisions at once, but the model's per-group risk estimates remain wrong; the underlying rule needs relearning."
+    correctIndex: 2
+  - id: concept-vs-data-drift-explain
+    type: explain
+    conceptIds: [concept-vs-data-drift]
+    prompt: "Explain the difference between data drift and concept drift, how each can be detected, and why the fix differs. Mention label shift briefly."
+    modelAnswer: "Splitting the chance of an input and its label into P(x) times P(y given x): data drift, or covariate shift, changes P(x), the mix of inputs, while the right answer for each input stays the same; concept drift changes P(y given x), so the same input now has a different right answer. A model estimates P(y given x), so under data drift its rules are still right but it meets more inputs from regions it saw rarely, while under concept drift its rules are wrong even on familiar inputs. Data drift can be spotted from inputs alone with distribution measures like PSI; concept drift usually needs true labels or proxies, because inputs look normal. For data drift you gather or upweight examples from newly common regions; for concept drift you retrain on recent labels and down-weight old data that teaches the outdated rule. Label shift is a third kind: the share of each label changes while what each class looks like stays fixed, which miscalibrates probabilities and moves the best threshold."
+    rubric:
+      - "Defines data drift as a change in the input distribution with the input-to-answer rule unchanged"
+      - "Defines concept drift as a change in the right answer for the same input (P(y given x))"
+      - "Says data drift is visible from inputs alone, while concept drift needs labels or proxies"
+      - "Explains different fixes: more or reweighted data for new regions vs retraining on recent labels and down-weighting old data"
+      - "Mentions label shift: the share of each label changes while each class looks the same"
+
+  - id: training-serving-skew-mcq-1
+    type: mcq
+    conceptIds: [training-serving-skew]
+    quickCheck: true
+    prompt: "A new model scores well offline but performs poorly from its very first day live, although nothing in the world has changed. A teammate finds the serving code converts prices to cents while training used dollars. What is this called?"
+    options:
+      - text: "Training-serving skew"
+        explanation: "Correct. The same feature is prepared differently in training and serving, so the model sees unfamiliar inputs from day one."
+      - text: "Concept drift"
+        explanation: "Concept drift is the world changing the right answers over time. Here the world didn't change; the pipeline did."
+      - text: "Overfitting"
+        explanation: "An overfit model would have done badly on the test set too. Here offline results were good."
+      - text: "A feedback loop"
+        explanation: "A feedback loop is the model's predictions shaping future training data, not a unit mismatch between two pipelines."
+    correctIndex: 0
+  - id: training-serving-skew-mcq-2
+    type: mcq
+    conceptIds: [training-serving-skew]
+    prompt: "Module 13 said a model must always receive pixels normalized exactly as in training. How does training-serving skew relate to that rule?"
+    options:
+      - text: "They are unrelated: skew only concerns tabular data"
+        explanation: "Skew applies to any input. Image preprocessing mismatches are some of the most common cases."
+      - text: "Skew is the opposite: it means serving should normalize differently to adapt to new data"
+        explanation: "Changing serving preprocessing on purpose without retraining creates skew; it doesn't fix drift."
+      - text: "Breaking that rule is one example of skew, which covers any feature prepared differently in training and serving"
+        explanation: "Correct. Different normalization constants, BGR vs RGB or a different tokenizer are all skew."
+      - text: "Pixel normalization prevents skew automatically"
+        explanation: "Normalization prevents nothing by itself; the danger is that training and serving apply it differently."
+    correctIndex: 2
+  - id: training-serving-skew-recall
+    type: recall_term
+    conceptIds: [training-serving-skew]
+    prompt: "What is the name for a mismatch between how features are computed by the training pipeline and by the production code, which makes a model perform worse live than offline from day one?"
+    acceptedAnswers: ["training-serving skew", "train-serve skew", "training serving skew", "train serving skew"]
+  - id: training-serving-skew-scenario
+    type: scenario
+    conceptIds: [training-serving-skew]
+    prompt: "Your training features are computed by nightly SQL jobs, while the live service recomputes the same features in Java. You have twice found that the two give different values. What is the most robust fix?"
+    options:
+      - text: "Retrain the model every night"
+        explanation: "Retraining on training-pipeline features doesn't change what the serving path computes, so the mismatch stays."
+      - text: "Compute features from one shared definition for both paths, for example with a feature store"
+        explanation: "Correct. One definition serving both offline training and online requests removes the second implementation that diverges."
+      - text: "Add more training data"
+        explanation: "More data from the same training pipeline doesn't make the serving features match it."
+      - text: "Lower the model's decision threshold"
+        explanation: "A threshold change shifts decisions; the inputs would still be computed inconsistently."
+    correctIndex: 1
+  - id: training-serving-skew-explain
+    type: explain
+    conceptIds: [training-serving-skew]
+    prompt: "Explain what training-serving skew is, give two typical causes, explain how it differs from drift, and describe how to prevent it."
+    modelAnswer: "Training-serving skew is a mismatch between how data is prepared for a model in training and how it is prepared at serving time, so the live model sees inputs unlike those it learned from even though the world hasn't changed. Typical causes are two separate implementations of the same feature (a batch SQL job for training and application code for serving) whose defaults, units or rounding diverge; different preprocessing such as BGR vs RGB or different normalization constants; and timing problems, like a training feature using information from after the prediction moment. Unlike drift, which builds up over time as the world changes, skew comes from your own pipelines and is present from the first day, typically showing as strong offline metrics and weak live results. Prevention means one shared feature definition, often through a feature store, recording served features and training on them, comparing training and serving feature distributions, and integration tests that push the same raw example through both paths."
+    rubric:
+      - "Defines skew as data prepared differently in training and serving, without the world changing"
+      - "Gives at least two concrete causes (separate implementations, preprocessing differences, timing or leakage)"
+      - "Contrasts with drift: skew is present from day one and comes from the pipeline, drift builds up from world changes"
+      - "Describes prevention: shared feature code or a feature store, comparing served vs training features, end-to-end tests"
+
+  - id: feedback-loops-mcq-1
+    type: mcq
+    conceptIds: [feedback-loops]
+    quickCheck: true
+    prompt: "A video app retrains its recommender every week on the clicks it collected. Why might the recommender keep pushing the same few videos, even if others would be just as popular?"
+    options:
+      - text: "Clicks only happen on videos it chose to show, so its past choices shape the data it learns from"
+        explanation: "Correct. That is a feedback loop: unshown videos never get clicks, so they never get a chance to look popular."
+      - text: "The model is overfitting to its test set"
+        explanation: "Overfitting is about memorizing training data. The problem here is how the data itself was collected."
+      - text: "The app has training-serving skew"
+        explanation: "Skew is a pipeline mismatch. Nothing here suggests features are computed differently in two places."
+      - text: "Weekly retraining is too frequent to learn anything"
+        explanation: "Retraining frequency isn't the issue; retraining on data the model itself shaped is."
+    correctIndex: 0
+  - id: feedback-loops-mcq-2
+    type: mcq
+    conceptIds: [feedback-loops]
+    prompt: "How does a feedback loop in a deployed model differ from reward hacking (Module 23)?"
+    options:
+      - text: "They are the same thing under two names"
+        explanation: "They are related but distinct: one is about exploiting a measure, the other about distorted data."
+      - text: "Reward hacking happens only in deployed recommenders; feedback loops happen only in games"
+        explanation: "Reward hacking is a general RL problem, and feedback loops appear in any deployed system whose outputs affect its data."
+      - text: "A feedback loop needs no exploiting: an honest model's predictions shape its own future training data, while reward hacking is an agent gaming a flawed score"
+        explanation: "Correct. One distorts the data the model learns from; the other games the measure it is rewarded by."
+      - text: "Feedback loops can be fixed by a better reward function, just like reward hacking"
+        explanation: "A better reward doesn't help when the problem is which data got collected; exploration and holdout groups do."
+    correctIndex: 2
+  - id: feedback-loops-recall
+    type: recall_term
+    conceptIds: [feedback-loops]
+    prompt: "What is it called when a deployed model's own predictions influence which outcomes get recorded, so retraining on those records reinforces its earlier choices?"
+    acceptedAnswers: ["feedback loop", "feedback loops", "degenerate feedback loop", "model feedback loop"]
+  - id: feedback-loops-scenario
+    type: scenario
+    conceptIds: [feedback-loops]
+    prompt: "A loan model rejects risky-looking applicants, and the bank retrains it yearly on repayment records. The team worries it can never discover that some rejected groups would actually have repaid. What helps most?"
+    options:
+      - text: "Retrain more often on the same repayment records"
+        explanation: "Rejected applicants still produce no repayment records, so more frequent retraining just repeats the same blind spot."
+      - text: "Add more layers to the model"
+        explanation: "A bigger model can't learn from outcomes that were never recorded."
+      - text: "Raise the approval threshold to be safer"
+        explanation: "Rejecting more people collects even less data about them, which makes the loop worse."
+      - text: "Approve a small, controlled share of borderline applicants (exploration), recording that they were chosen this way"
+        explanation: "Correct. Exploration produces outcomes for groups the model would otherwise never see, and recording how they were chosen lets training correct for it."
+    correctIndex: 3
+  - id: feedback-loops-explain
+    type: explain
+    conceptIds: [feedback-loops]
+    prompt: "Explain what a feedback loop in a deployed ML system is, give two examples, say why offline evaluation can miss it, and name two countermeasures."
+    modelAnswer: "A feedback loop happens when a model's predictions change the data it will later be trained on, so its past choices become baked into its future. A recommender only gets clicks on items it showed, so popular items get more popular; a loan model never learns whether rejected applicants would have repaid; a fraud model's blocked payments never get a true outcome; people may also change behavior in response to the model. Offline evaluation on the collected data can look excellent, because that data was shaped by the same model, and the missing outcomes are invisible. Countermeasures include exploration (a small share of random or uncertain decisions), recording what was shown and with what probability so training can correct for it, holdout groups served by a baseline, judging changes with A/B tests, and monitoring diversity and outcomes per slice."
+    rubric:
+      - "Defines a feedback loop as the model's outputs shaping its own future training data"
+      - "Gives at least two concrete examples (recommender exposure, selective labels in loans or fraud, behavior change)"
+      - "Explains why offline evaluation misses it: the collected data was shaped by the model and missing outcomes are invisible"
+      - "Names at least two countermeasures (exploration, recording what was shown, holdout groups, A/B tests)"
+
+  - id: retraining-triggers-mcq-1
+    type: mcq
+    conceptIds: [retraining-triggers]
+    quickCheck: true
+    prompt: "Which list correctly names the three main kinds of retraining trigger?"
+    options:
+      - text: "A new GPU, a new framework version and a new team member"
+        explanation: "These can change how training runs, but they aren't signals that the model needs fresh data."
+      - text: "A fixed schedule, a measured performance drop, and a drift alarm"
+        explanation: "Correct. Time-based, performance-based and drift-based triggers, often combined."
+      - text: "Every code commit, every pull request and every deployment"
+        explanation: "Those trigger CI/CD pipelines for code changes, not retraining because the data or performance changed."
+      - text: "High CPU usage, high memory usage and high latency"
+        explanation: "Those are serving health signals that call for scaling or optimization, not retraining."
+    correctIndex: 1
+  - id: retraining-triggers-mcq-2
+    type: mcq
+    conceptIds: [retraining-triggers]
+    prompt: "Retraining triggers extend the CI/CD idea from Module 29. What is the closest parallel?"
+    options:
+      - text: "Both run unit tests on the model's weights"
+        explanation: "Neither is mainly about unit-testing weights; the parallel is about what starts an automated pipeline."
+      - text: "Both replace the need for human review entirely"
+        explanation: "Both pipelines include checks, and important releases usually keep a human approval step."
+      - text: "Both release every change to users immediately without checks"
+        explanation: "Neither should. CI/CD runs tests first; a retrained model must beat the current one before a careful rollout."
+      - text: "CI/CD runs a pipeline when code changes; a retraining trigger runs the training pipeline when time passes, performance drops or data drifts"
+        explanation: "Correct. Same automation idea, different event: code changes for CI/CD, data and performance changes for retraining."
+    correctIndex: 3
+  - id: retraining-triggers-recall
+    type: recall_term
+    conceptIds: [retraining-triggers]
+    prompt: "What are the rules called that decide when a production model is rebuilt on fresh data, such as 'every Sunday', 'if accuracy falls below 88%' or 'if PSI exceeds 0.25'?"
+    acceptedAnswers: ["retraining triggers", "retraining trigger", "retraining policy", "retraining policies"]
+  - id: retraining-triggers-scenario
+    type: scenario
+    conceptIds: [retraining-triggers]
+    prompt: "Your churn model's true outcomes take 30 days to arrive, and you need to react to sudden changes within days. Which trigger setup fits best?"
+    options:
+      - text: "A drift alarm on inputs and predictions for early warning, with a performance threshold as a backstop once outcomes arrive"
+        explanation: "Correct. Drift checks need no labels, so they react within days; the delayed performance check confirms real harm."
+      - text: "Retrain only when measured accuracy drops below a threshold"
+        explanation: "With 30-day label delay, this reacts at least a month late to sudden changes."
+      - text: "Retrain once a year on a fixed schedule"
+        explanation: "A yearly schedule can't react within days to anything."
+      - text: "Retrain every hour, whatever happens"
+        explanation: "Hourly retraining wastes compute, has almost no new labels to learn from (they take 30 days), and raises the risk of shipping a broken model."
+    correctIndex: 0
+  - id: retraining-triggers-explain
+    type: explain
+    conceptIds: [retraining-triggers]
+    prompt: "Compare the three main retraining triggers, explain what should happen after one fires, and describe how retraining closes the ML lifecycle loop."
+    modelAnswer: "A schedule is simple and predictable but wastes compute when nothing changed and reacts slowly to sudden change. A performance trigger, retraining when measured accuracy falls below a threshold, measures real harm directly but needs true labels, which often arrive late. A drift alarm, such as PSI over a limit, gives early warning without labels but raises false alarms for harmless drift and can miss concept drift. Teams usually combine them. After a trigger, an automated pipeline pulls the latest data version, trains a candidate, and evaluates it against the current model on recent held-out data and key slices; only a winner is registered and released carefully through shadow or canary deployment, with rollback ready, and everything is recorded for reproducibility. This closes the lifecycle: data feeds training, evaluation checks it, serving releases it, monitoring watches it, and retraining brings fresh data back in, so production ML is a cycle rather than a line."
+    rubric:
+      - "Describes schedule triggers: simple, but wasteful or slow to react"
+      - "Describes performance triggers: measure real harm, but need delayed labels"
+      - "Describes drift triggers: early and label-free, but prone to false alarms and blind to concept drift"
+      - "Says a candidate must beat the current model before a careful rollout (shadow or canary, with rollback)"
+      - "Describes the lifecycle loop: data, training, evaluation, serving, monitoring, retraining"

@@ -23,8 +23,10 @@ describe("content/ (the real content)", () => {
     expect(report.stats.concepts).toBeGreaterThanOrEqual(1);
   });
 
-  it("fails strict mode while planned concepts are still unwritten", () => {
-    expect(validateContent(files, { strict: true }).ok).toBe(false);
+  it("passes strict mode: every planned concept is written (final acceptance check)", () => {
+    const strict = validateContent(files, { strict: true });
+    expect(strict.errors).toEqual([]);
+    expect(strict.ok).toBe(true);
   });
 });
 

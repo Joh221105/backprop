@@ -206,3 +206,14 @@ One line per judgment call. Newest at the bottom of each phase.
 - Wide diagrams (U-Net, FPN) scroll sideways inside their card on phones rather than shrinking text below legibility; some small SVG sub-labels in the systems diagrams render around 9-10 px on phone widths (known limitation).
 - Dashboard gains a 90-day activity heatmap: answers per study day, single-hue sequential ramp derived from `--accent`, per-cell tooltip, and a table view for screen readers.
 - The browser end-to-end check now opens every registered visual, exercises its first control and fails on any page error.
+
+## Phase 4: Content batch 7 (Part 7: ML systems and MLOps)
+
+- Four modules written in parallel while the Phase 5 widget agents ran (no shared files between the two streams).
+- Core share: M30 56%, M31 63%, M32 61%, M33 67%. Hard share 30-33%.
+- `database-sharding` is `source: notes` showing the same "Sharding" note as `data-sharding`, with a correction consistent with Module 9's.
+- The cold-start collision card lives in Module 32; `compare-inference-inference-vs-serving` already existed in Module 4.
+- Terms qualified: "System bottleneck", "Memory bandwidth" (vs "Bandwidth (network)"), "Consistency/Availability (distributed systems)", "Container (software)", "Hotspot (load)", "Cold start (system)/(ML)", "Batching (serving)", "Pruning (neural networks)", "Rollback (deployment)", "Feedback loops (ML)"; no bare "Triton" alias (the OpenAI Triton language shares the name); "covariate shift" is not an alias (it would auto-link "internal covariate shift").
+- Fact-check fixes included the Kubernetes default recovery time (about 5-6 minutes, not "within a minute"), a KV-cache scenario whose GPU size didn't match its own numbers (now 48 GB), and memory-vs-network bandwidth gaps hedged to "tens to hundreds of times".
+- With every planned concept written, `npm run validate:strict` passes; the fixture test now asserts strict mode passes (final acceptance check) instead of failing.
+- Final course: 659 concepts, 1,921 flashcards, 2,557 questions; all 23 PRD corrections present as callouts; all 20 collision groups complete with compare cards.

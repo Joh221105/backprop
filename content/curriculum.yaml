@@ -294,8 +294,8 @@ modules:
     partId: part-7-mlsys
     order: 30
     title: "Hardware for ML"
-    planned: [memory-bandwidth, compute-vs-memory-bound, arithmetic-intensity, ml-hardware-priorities,
-      gpu-utilization, gpu-interconnect, tensor-pipeline-parallelism, video-engines, system-bottleneck]
+    planned: [system-bottleneck, memory-bandwidth, arithmetic-intensity, compute-vs-memory-bound, gpu-utilization,
+      ml-hardware-priorities, gpu-interconnect, tensor-pipeline-parallelism, video-engines]
 
   - id: sys-distributed
     partId: part-7-mlsys
@@ -303,20 +303,20 @@ modules:
     title: "Distributed systems"
     planned: [distributed-system, cluster-node, horizontal-vs-vertical-scaling, load-balancing, replication,
       network-partition, consistency, availability, partition-tolerance, cap-theorem, eventual-consistency,
-      idempotency, message-queue, database-sharding, hotspot, containers, docker, kubernetes, system-cold-start]
+      message-queue, idempotency, database-sharding, hotspot, containers, docker, kubernetes, system-cold-start]
 
   - id: sys-serving
     partId: part-7-mlsys
     order: 32
     title: "Serving and deploying models"
     planned: [inference-vs-serving, serving-throughput, tokens-per-second, tail-latency, slos, batching,
-      dynamic-batching, kv-cache, ml-cold-start, quantization, distillation, pruning, model-compilation, onnx,
-      triton-inference-server, model-registry, mlflow, feature-store, shadow-deployment, canary-deployment,
-      ab-testing, rollback, on-device-ml]
+      dynamic-batching, kv-cache, quantization, distillation, pruning, on-device-ml, model-compilation, onnx,
+      triton-inference-server, model-registry, mlflow, feature-store, ml-cold-start, shadow-deployment,
+      canary-deployment, ab-testing, rollback]
 
   - id: sys-monitoring
     partId: part-7-mlsys
     order: 33
     title: "Monitoring and the ML lifecycle"
-    planned: [observability, telemetry, opentelemetry, otlp, experiment-tracking, reproducibility, data-versioning,
+    planned: [experiment-tracking, data-versioning, reproducibility, telemetry, observability, opentelemetry, otlp,
       model-data-drift, concept-vs-data-drift, training-serving-skew, feedback-loops, retraining-triggers]
