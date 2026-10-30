@@ -13,6 +13,7 @@ import { seededRandom, shuffle } from "../../core/review/lesson-check.ts";
 import { RATING_LABELS } from "../../core/review/rating.ts";
 import { conceptStatus, type ConceptStatus, isWeak } from "../../core/srs/labels.ts";
 import { isTyping } from "../components/ChoiceQuestion.tsx";
+import { FlagButton } from "../components/FlagButton.tsx";
 import { FlashcardView } from "../components/FlashcardView.tsx";
 import { RatingButtons } from "../components/RatingButtons.tsx";
 import { STATUS_LABELS } from "../components/Sidebar.tsx";
@@ -23,7 +24,7 @@ type StatusFilter = ConceptStatus | "weak" | "all";
 interface Filters {
   part: string;
   module: string;
-  source: "all" | "notes" | "added";
+  source: "all" | "notes" | "added" | "user-added";
   status: StatusFilter;
   kind: "all" | Flashcard["kind"];
   shuffle: boolean;
@@ -132,7 +133,7 @@ export function BrowsePage() {
               .map((m): [string, string] => [m.id, `${m.order}. ${m.title}`]),
           ]} />
         <Select label="Source" value={filters.source} onChange={(source) => update({ source: source as Filters["source"] })}
-          options={[["all", "Any source"], ["notes", "Your notes"], ["added", "Added"]]} />
+          options={[["all", "Any source"], ["notes", "Your notes"], ["added", "Added"], ["user-added", "Your terms"]]} />
         <Select label="Status" value={filters.status} onChange={(status) => update({ status: status as StatusFilter })}
           options={[["all", "Any status"], ...(Object.keys(STATUS_LABELS) as ConceptStatus[]).map((s): [string, string] => [s, STATUS_LABELS[s]]), ["weak", "Weak"]]} />
         <Select label="Card kind" value={filters.kind} onChange={(kind) => update({ kind: kind as Filters["kind"] })}
@@ -162,6 +163,7 @@ export function BrowsePage() {
           {flipped && (
             <div className="browse-rate">
               <RatingButtons onRate={rate} />
+              <FlagButton targetId={card.id} />
               {!scheduled && (
                 <p className="muted small">
                   This {card.kind === "compare" ? "pair" : "concept"} isn't in your reviews, so ratings here won't schedule it.{" "}

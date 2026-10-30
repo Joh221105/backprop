@@ -15,18 +15,22 @@
 import { randomUUID } from "node:crypto";
 import type { ContentBundle } from "../core/content/bundle.ts";
 import { writtenComparePairs } from "../core/content/lookup.ts";
+import { userConceptFlashcards, userConceptId } from "../core/content/user-concepts.ts";
 import { startOfStudyDay } from "../core/review/day.ts";
 import { addPromptUse } from "../core/review/prompts.ts";
 import type { AutoResult } from "../core/review/rating.ts";
 import { createScheduler, type Scheduler } from "../core/srs/scheduler.ts";
 import type { ProgressStore } from "../progress/store.ts";
-import type {
-  Attempt,
-  AttemptContext,
-  LessonProgress,
-  Rating,
-  ReviewItem,
-  Settings,
+import {
+  type Attempt,
+  type AttemptContext,
+  type Flag,
+  type LessonProgress,
+  type ProgressExport,
+  type Rating,
+  type ReviewItem,
+  type Settings,
+  UserConcept,
 } from "../schema/progress.ts";
 import type { Clock } from "./clock.ts";
 
@@ -40,6 +44,20 @@ export interface ProgressSnapshot {
   retention30d: number | null;
   /** Present only in development mode. */
   dev: { clockOffsetDays: number } | null;
+  /** Concepts the learner added themselves. */
+  userConcepts: UserConcept[];
+  flags: Flag[];
+}
+
+/** What the learner types in the Add a term form. */
+export interface NewTermInput {
+  term: string;
+  definition: string;
+  aliases?: string[];
+  moduleId?: string | null;
+  analogy?: string;
+  notes?: string;
+  related?: string[];
 }
 
 export interface AnswerInput {
@@ -90,15 +108,29 @@ export interface ProgressService {
   addToReviews(conceptId: string): ReviewItem;
   updateSettings(patch: Partial<Settings>): Promise<Settings>;
   setClockOffsetDays(days: number): void;
+  addUserConcept(input: NewTermInput): UserConcept;
+  deleteUserConcept(id: string): void;
+  flag(targetId: string, reason: string): Flag;
+  setFlagResolved(id: string, resolved: boolean): Flag;
+  exportAll(): ProgressExport;
+  importAll(data: unknown): Promise<void>;
+  resetProgress(): void;
 }
 
 export async function createProgressService(options: ProgressServiceOptions): Promise<ProgressService> {
   const { store, content, clock } = options;
   let scheduler: Scheduler = await createScheduler({ targetRetention: store.getSettings().targetRetention });
 
-  const promptIds = new Set([...content.flashcards.map((f) => f.id), ...content.questions.map((q) => q.id)]);
+  const contentPromptIds = new Set([...content.flashcards.map((f) => f.id), ...content.questions.map((q) => q.id)]);
+  /** Flashcards generated for learner-added concepts (they live in the store, not content/). */
+  const userCards = () => store.listUserConcepts().flatMap(userConceptFlashcards);
+  const isPrompt = (id: string) => contentPromptIds.has(id) || userCards().some((c) => c.id === id);
+  const isConcept = (id: string) => !!content.concepts[id] || !!store.getUserConcept(id);
   const promptKind = (id: string) =>
-    content.flashcards.find((f) => f.id === id)?.kind ?? content.questions.find((q) => q.id === id)?.type ?? "unknown";
+    content.flashcards.find((f) => f.id === id)?.kind ??
+    content.questions.find((q) => q.id === id)?.type ??
+    userCards().find((c) => c.id === id)?.kind ??
+    "unknown";
 
   /** Apply one rating to an item and return the updated item (not yet saved). */
   function applyRating(item: ReviewItem, rating: Rating, promptId: string, at: Date): ReviewItem {
@@ -151,11 +183,13 @@ export async function createProgressService(options: ProgressServiceOptions): Pr
           ? matureReviews.filter((a) => a.ratingGiven !== "again").length / matureReviews.length
           : null,
         dev: options.devMode ? { clockOffsetDays: clock.offsetDays() } : null,
+        userConcepts: store.listUserConcepts(),
+        flags: store.listFlags(),
       };
     },
 
     recordAnswer(input) {
-      if (!promptIds.has(input.promptId)) throw new ServiceError(`Unknown prompt "${input.promptId}".`, 404);
+      if (!isPrompt(input.promptId)) throw new ServiceError(`Unknown prompt "${input.promptId}".`, 404);
       const now = clock.now();
       const itemId = input.itemId ?? input.conceptId;
 
@@ -222,7 +256,7 @@ export async function createProgressService(options: ProgressServiceOptions): Pr
     },
 
     addToReviews(conceptId) {
-      if (!content.concepts[conceptId]) throw new ServiceError(`Unknown concept "${conceptId}".`, 404);
+      if (!isConcept(conceptId)) throw new ServiceError(`Unknown concept "${conceptId}".`, 404);
       const now = clock.now();
       return store.transaction(() => {
         const existing = store.getReviewItem(conceptId);
@@ -241,6 +275,91 @@ export async function createProgressService(options: ProgressServiceOptions): Pr
         scheduler = await createScheduler({ targetRetention: next.targetRetention });
       }
       return next;
+    },
+
+    addUserConcept(input) {
+      const term = input.term.trim();
+      const definition = input.definition.trim();
+      if (!term || !definition) throw new ServiceError("A term and a definition are required.");
+      if (input.moduleId && !content.modules.some((m) => m.id === input.moduleId)) {
+        throw new ServiceError(`Unknown module "${input.moduleId}".`);
+      }
+      const related = [...new Set(input.related ?? [])];
+      const unknown = related.filter((id) => !isConcept(id));
+      if (unknown.length) throw new ServiceError(`Unknown related concept(s): ${unknown.join(", ")}.`);
+
+      // A unique id: user-<slug>, then user-<slug>-2, -3... if taken.
+      const base = userConceptId(term);
+      let id = base;
+      for (let n = 2; isConcept(id) || content.plannedModuleOf[id]; n++) id = `${base}-${n}`;
+
+      const now = clock.now();
+      const concept = UserConcept.parse({
+        id,
+        term,
+        definition,
+        aliases: (input.aliases ?? []).map((a) => a.trim()).filter(Boolean),
+        moduleId: input.moduleId ?? null,
+        analogy: input.analogy?.trim() ?? "",
+        notes: input.notes?.trim() ?? "",
+        related,
+        source: "user-added",
+        createdAt: now.toISOString(),
+      });
+      store.transaction(() => {
+        store.putUserConcept(concept);
+        // PRD: the concept enters the review queue immediately.
+        store.putReviewItem(newReviewItem(id, now));
+      });
+      return concept;
+    },
+
+    deleteUserConcept(id) {
+      if (!store.getUserConcept(id)) throw new ServiceError(`Unknown learner-added concept "${id}".`, 404);
+      store.transaction(() => {
+        store.deleteUserConcept(id);
+        store.deleteReviewItem(id);
+      });
+    },
+
+    flag(targetId, reason) {
+      if (!isPrompt(targetId) && !isConcept(targetId)) throw new ServiceError(`Unknown question, card or concept "${targetId}".`, 404);
+      const flag: Flag = {
+        id: randomUUID(),
+        targetId,
+        reason: reason.trim(),
+        createdAt: clock.now().toISOString(),
+        resolved: false,
+      };
+      store.addFlag(flag);
+      return flag;
+    },
+
+    setFlagResolved(id, resolved) {
+      const flag = store.getFlag(id);
+      if (!flag) throw new ServiceError(`Unknown flag "${id}".`, 404);
+      const next = { ...flag, resolved };
+      store.putFlag(next);
+      return next;
+    },
+
+    exportAll() {
+      return store.exportAll(clock.now());
+    },
+
+    async importAll(data) {
+      store.importAll(data);
+      // The imported settings may change the target retention.
+      scheduler = await createScheduler({ targetRetention: store.getSettings().targetRetention });
+    },
+
+    resetProgress() {
+      const now = clock.now();
+      store.resetProgress();
+      // Learner-added concepts are kept, and go back into the queue as new.
+      store.transaction(() => {
+        for (const c of store.listUserConcepts()) store.putReviewItem(newReviewItem(c.id, now));
+      });
     },
 
     setClockOffsetDays(days) {

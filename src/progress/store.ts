@@ -16,10 +16,12 @@ import {
   DEFAULT_SETTINGS,
   Flag,
   LessonProgress,
+  ProgressExport,
   ReviewItem,
   Settings,
   UserConcept,
 } from "../schema/progress.ts";
+import type { z } from "zod";
 import { MIGRATIONS } from "./migrations.ts";
 
 export interface ProgressStore {
@@ -41,18 +43,35 @@ export interface ProgressStore {
   listLessonProgress(): LessonProgress[];
 
   // Learner-added concepts
-  putUserConcept(concept: UserConcept): void;
+  putUserConcept(concept: z.input<typeof UserConcept>): void;
   getUserConcept(id: string): UserConcept | null;
   listUserConcepts(): UserConcept[];
   deleteUserConcept(id: string): void;
 
   // Flagged questions and cards
-  addFlag(flag: Flag): void;
+  addFlag(flag: z.input<typeof Flag>): void;
+  getFlag(id: string): Flag | null;
+  putFlag(flag: Flag): void;
   listFlags(): Flag[];
+
+  /** Remove a review item (e.g. when its learner-added concept is deleted). */
+  deleteReviewItem(itemId: string): void;
 
   // Settings
   getSettings(): Settings;
   updateSettings(patch: Partial<Settings>): Settings;
+
+  /** Everything the learner owns, as one validated object. */
+  exportAll(now: Date): ProgressExport;
+  /** Replace ALL progress with an export (validated first). Atomic. */
+  importAll(data: unknown): void;
+  /**
+   * Clear learning progress: review items, attempts, finished lessons and
+   * flags. Learner-added concepts and settings are kept.
+   */
+  resetProgress(): void;
+  /** Write a consistent snapshot of the database to `path` (for backups). */
+  backupTo(path: string): void;
 
   /** Run several writes atomically: all of them happen, or none. */
   transaction<T>(fn: () => T): T;
@@ -73,7 +92,7 @@ export function openProgressStore(path: string): ProgressStore {
 
   const json = (value: unknown) => JSON.stringify(value);
 
-  return {
+  const store: ProgressStore = {
     // --- Review items -------------------------------------------------------
     getReviewItem(itemId) {
       const row = db.prepare("SELECT data FROM review_items WHERE item_id = ?").get(itemId) as Row | undefined;
@@ -165,9 +184,24 @@ export function openProgressStore(path: string): ProgressStore {
       const valid = Flag.parse(flag);
       db.prepare("INSERT INTO flags (id, data) VALUES (?, ?)").run(valid.id, json(valid));
     },
+    getFlag(id) {
+      const row = db.prepare("SELECT data FROM flags WHERE id = ?").get(id) as Row | undefined;
+      return row ? Flag.parse(JSON.parse(row.data)) : null;
+    },
+    putFlag(flag) {
+      const valid = Flag.parse(flag);
+      db.prepare(
+        `INSERT INTO flags (id, data) VALUES (?, ?)
+         ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
+      ).run(valid.id, json(valid));
+    },
     listFlags() {
       const rows = db.prepare("SELECT data FROM flags ORDER BY id").all() as unknown as Row[];
       return rows.map((r) => Flag.parse(JSON.parse(r.data)));
+    },
+
+    deleteReviewItem(itemId) {
+      db.prepare("DELETE FROM review_items WHERE item_id = ?").run(itemId);
     },
 
     // --- Settings -----------------------------------------------------------------
@@ -177,12 +211,51 @@ export function openProgressStore(path: string): ProgressStore {
       return Settings.parse({ ...DEFAULT_SETTINGS, ...(row ? JSON.parse(row.data) : {}) });
     },
     updateSettings(patch) {
-      const next = Settings.parse({ ...this.getSettings(), ...patch });
+      const next = Settings.parse({ ...store.getSettings(), ...patch });
       db.prepare(
         `INSERT INTO settings (id, data) VALUES (1, ?)
          ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
       ).run(json(next));
       return next;
+    },
+
+    // --- Export, import, reset, backup ----------------------------------------------
+    exportAll(now) {
+      return ProgressExport.parse({
+        app: "backprop",
+        formatVersion: 1,
+        exportedAt: now.toISOString(),
+        settings: store.getSettings(),
+        reviewItems: store.listReviewItems(),
+        attempts: store.listAttempts(),
+        lessons: store.listLessonProgress(),
+        userConcepts: store.listUserConcepts(),
+        flags: store.listFlags(),
+      });
+    },
+    importAll(data) {
+      // Validate everything before touching the database, so a bad file changes nothing.
+      const valid = ProgressExport.parse(data);
+      store.transaction(() => {
+        for (const table of ["review_items", "attempts", "lesson_progress", "user_concepts", "flags", "settings"]) {
+          db.exec(`DELETE FROM ${table}`);
+        }
+        store.updateSettings(valid.settings);
+        valid.reviewItems.forEach(store.putReviewItem);
+        valid.attempts.forEach(store.addAttempt);
+        valid.lessons.forEach(store.putLessonProgress);
+        valid.userConcepts.forEach(store.putUserConcept);
+        valid.flags.forEach(store.putFlag);
+      });
+    },
+    resetProgress() {
+      store.transaction(() => {
+        for (const table of ["review_items", "attempts", "lesson_progress", "flags"]) db.exec(`DELETE FROM ${table}`);
+      });
+    },
+    backupTo(path) {
+      // VACUUM INTO writes a consistent, compact copy while the database stays open.
+      db.prepare("VACUUM INTO ?").run(path);
     },
 
     transaction(fn) {
@@ -204,6 +277,7 @@ export function openProgressStore(path: string): ProgressStore {
       db.close();
     },
   };
+  return store;
 }
 
 /** Every table keeps the full record as JSON in a `data` column. node:sqlite returns untyped rows. */

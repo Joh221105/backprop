@@ -23,6 +23,13 @@ export function Sidebar({ id, open, route }: { id: string; open: boolean; route:
 
   return (
     <nav id={id} className={`sidebar${open ? " open" : ""}`} aria-label="Curriculum">
+      <ul className="side-tools">
+        <li><a href={href.search()}>Glossary search</a></li>
+        <li><a href={href.add()}>Add a term</a></li>
+        <li><a href={href.terms()}>Your terms</a></li>
+        <li><a href={href.flagged()}>Flagged content</a></li>
+        <li><a href={href.settings()}>Settings</a></li>
+      </ul>
       {content.parts.map((part) => (
         <section key={part.id} className="side-part">
           <h2 className="side-part-title">{part.title}</h2>

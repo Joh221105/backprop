@@ -45,15 +45,28 @@ export function buildLessonCheck({ bundle, lessonId, learnedConceptIds, seed }: 
 
   const picked: Question[] = [];
   const pickedIds = new Set(earlierQuestions.map((q) => q.id));
-  /** Take questions round-robin across the lesson's concepts until `limit` is reached. */
+  // How often each question type has been used, so the check mixes all types.
+  const typeCount = new Map<string, number>();
+  for (const q of earlierQuestions) typeCount.set(q.type, (typeCount.get(q.type) ?? 0) + 1);
+
+  /**
+   * Take questions round-robin across the lesson's concepts until `limit` is
+   * reached. From each concept, take the question whose type is least used so far.
+   */
   const fill = (pools: Question[][], limit: number) => {
-    for (let round = 0; picked.length < limit && pools.some((p) => p.length > round); round++) {
-      for (const pool of pools) {
-        const q = pool[round];
-        if (q && !pickedIds.has(q.id) && picked.length < limit) {
-          picked.push(q);
-          pickedIds.add(q.id);
+    const remaining = pools.map((p) => p.filter((q) => !pickedIds.has(q.id)));
+    while (picked.length < limit && remaining.some((p) => p.length > 0)) {
+      for (const pool of remaining) {
+        if (picked.length >= limit || pool.length === 0) continue;
+        let best = 0;
+        for (let i = 1; i < pool.length; i++) {
+          if ((typeCount.get(pool[i]!.type) ?? 0) < (typeCount.get(pool[best]!.type) ?? 0)) best = i;
         }
+        const [q] = pool.splice(best, 1);
+        if (pickedIds.has(q!.id)) continue;
+        picked.push(q!);
+        pickedIds.add(q!.id);
+        typeCount.set(q!.type, (typeCount.get(q!.type) ?? 0) + 1);
       }
     }
   };

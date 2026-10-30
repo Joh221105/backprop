@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { ContentBundle } from "../../src/core/content/bundle.ts";
 import type { Prompt } from "../../src/core/content/lookup.ts";
-import { comparePairId, parseComparePairId } from "../../src/core/content/lookup.ts";
+import { comparePairId, isReviewable, parseComparePairId } from "../../src/core/content/lookup.ts";
 import { displayMathOnOwnLines } from "../../src/core/markdown.ts";
 import { startOfStudyDay } from "../../src/core/review/day.ts";
 import { buildLessonCheck } from "../../src/core/review/lesson-check.ts";
@@ -122,6 +122,16 @@ describe("prompt rotation", () => {
   });
 });
 
+describe("reviewable items", () => {
+  it("skips items whose concept is no longer in the content", () => {
+    const bundle = { concepts: { a: {}, b: {} } } as unknown as ContentBundle;
+    expect(isReviewable(bundle, "a")).toBe(true);
+    expect(isReviewable(bundle, "gone")).toBe(false);
+    expect(isReviewable(bundle, "compare:a+b")).toBe(true);
+    expect(isReviewable(bundle, "compare:a+gone")).toBe(false);
+  });
+});
+
 describe("compare pair ids", () => {
   it("are order independent and parse back", () => {
     expect(comparePairId("b", "a")).toBe("compare:a+b");
@@ -158,10 +168,14 @@ describe("end-of-lesson check", () => {
     for (const c of ["a", "b", "c", "old"]) expect(qs.some((q) => q.conceptIds.includes(c))).toBe(true);
   });
 
-  it("prefers questions other than the quick checks, and skips types the app can't grade yet", () => {
+  it("prefers questions other than the quick checks", () => {
     const ids = check(2).map((q) => q.id);
     expect(ids.filter((id) => id.endsWith("-qc"))).toEqual([]);
-    expect(ids).not.toContain("a-recall");
+  });
+
+  it("mixes question types", () => {
+    const types = new Set(check(3).map((q) => q.type));
+    expect(types).toEqual(new Set(["mcq", "scenario", "recall_term"]));
   });
 
   it("is reproducible for a seed", () => {

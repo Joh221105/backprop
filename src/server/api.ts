@@ -9,6 +9,13 @@
  *   POST /api/reviews/:conceptId      "Add to reviews"
  *   PUT  /api/settings                update settings
  *   PUT  /api/dev/clock               dev only: { offsetDays }
+ *   POST /api/user-concepts           add a term
+ *   DELETE /api/user-concepts/:id     delete a learner-added concept
+ *   POST /api/flags                   flag a question/card { targetId, reason }
+ *   PUT  /api/flags/:id               { resolved }
+ *   GET  /api/export                  download all progress as JSON
+ *   POST /api/import                  restore an export (replaces everything)
+ *   POST /api/reset                   { confirm: "RESET" } clears learning progress
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
@@ -27,6 +34,20 @@ const AnswerBody = z.strictObject({
 });
 const CompleteBody = z.strictObject({ score: z.number().min(0).max(1) });
 const ClockBody = z.strictObject({ offsetDays: z.number().min(0) });
+const NewTermBody = z.strictObject({
+  term: z.string().trim().min(1).max(200),
+  definition: z.string().trim().min(1).max(2000),
+  aliases: z.array(z.string()).optional(),
+  moduleId: z.string().nullable().optional(),
+  analogy: z.string().max(2000).optional(),
+  notes: z.string().max(5000).optional(),
+  related: z.array(z.string()).optional(),
+});
+const FlagBody = z.strictObject({ targetId: z.string().min(1), reason: z.string().max(2000) });
+const FlagUpdateBody = z.strictObject({ resolved: z.boolean() });
+/** Typing this word confirms a reset (PRD: Reset progress requires typing a confirmation word). */
+export const RESET_WORD = "RESET";
+const ResetBody = z.strictObject({ confirm: z.literal(RESET_WORD) });
 
 /** Returns true if the request was an API request (handled), false otherwise. */
 export async function handleApi(
@@ -75,6 +96,53 @@ export async function handleApi(
       return send(res, 200, { progress: service.snapshot() });
     }
 
+    if (method === "POST" && path === "/api/user-concepts") {
+      const concept = service.addUserConcept(NewTermBody.parse(await readJson(req)));
+      return send(res, 200, { concept, progress: service.snapshot() });
+    }
+
+    const userConcept = path.match(/^\/api\/user-concepts\/([a-z0-9-]+)$/);
+    if (method === "DELETE" && userConcept) {
+      service.deleteUserConcept(userConcept[1]!);
+      return send(res, 200, { progress: service.snapshot() });
+    }
+
+    if (method === "POST" && path === "/api/flags") {
+      const { targetId, reason } = FlagBody.parse(await readJson(req));
+      const flag = service.flag(targetId, reason);
+      return send(res, 200, { flag, progress: service.snapshot() });
+    }
+
+    const flagMatch = path.match(/^\/api\/flags\/([a-z0-9-]+)$/);
+    if (method === "PUT" && flagMatch) {
+      const { resolved } = FlagUpdateBody.parse(await readJson(req));
+      service.setFlagResolved(flagMatch[1]!, resolved);
+      return send(res, 200, { progress: service.snapshot() });
+    }
+
+    if (method === "GET" && path === "/api/export") {
+      const data = service.exportAll();
+      const date = data.exportedAt.slice(0, 10);
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="backprop-progress-${date}.json"`,
+        "Cache-Control": "no-store",
+      });
+      res.end(JSON.stringify(data, null, 2));
+      return true;
+    }
+
+    if (method === "POST" && path === "/api/import") {
+      await service.importAll(await readJson(req, IMPORT_LIMIT_BYTES));
+      return send(res, 200, { progress: service.snapshot() });
+    }
+
+    if (method === "POST" && path === "/api/reset") {
+      ResetBody.parse(await readJson(req));
+      service.resetProgress();
+      return send(res, 200, { progress: service.snapshot() });
+    }
+
     return send(res, 404, { error: `No route for ${method} ${path}` });
   } catch (err) {
     if (err instanceof z.ZodError) return send(res, 400, { error: "Invalid request", issues: err.issues });
@@ -90,9 +158,18 @@ function send(res: ServerResponse, status: number, body: unknown): true {
   return true;
 }
 
-async function readJson(req: IncomingMessage): Promise<unknown> {
+/** Ordinary requests are small; imports can carry years of attempts. */
+const BODY_LIMIT_BYTES = 1024 * 1024;
+const IMPORT_LIMIT_BYTES = 200 * 1024 * 1024;
+
+async function readJson(req: IncomingMessage, limit = BODY_LIMIT_BYTES): Promise<unknown> {
   const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(chunk as Buffer);
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > limit) throw new ServiceError("Request body is too large.", 413);
+    chunks.push(chunk as Buffer);
+  }
   const text = Buffer.concat(chunks).toString("utf8");
   return text ? JSON.parse(text) : {};
 }

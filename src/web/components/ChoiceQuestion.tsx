@@ -116,5 +116,12 @@ export function ChoiceQuestion({ question, onCommit, keyboard = true, skipLinks 
 /** True when a key press is going into a text field, so shortcuts should not fire. */
 export function isTyping(e: KeyboardEvent): boolean {
   const el = e.target as HTMLElement | null;
-  return !!el && (el.tagName === "INPUT" && (el as HTMLInputElement).type === "text" || el.tagName === "TEXTAREA" || el.isContentEditable || el.tagName === "SELECT");
+  if (!el) return false;
+  if (el.tagName === "INPUT") {
+    // Checkboxes, radios, sliders and buttons don't take typed text.
+    return !NON_TEXT_INPUTS.has((el as HTMLInputElement).type);
+  }
+  return el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable;
 }
+
+const NON_TEXT_INPUTS = new Set(["checkbox", "radio", "range", "button", "submit", "reset", "file", "color"]);

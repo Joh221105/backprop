@@ -7,11 +7,12 @@
  */
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { Rating, ReviewItem } from "../../schema/progress.ts";
-import { conceptOfPrompt, parseComparePairId, type Prompt, promptsForItem } from "../../core/content/lookup.ts";
+import { parseComparePairId, type Prompt, promptsForItem } from "../../core/content/lookup.ts";
 import { choosePrompt } from "../../core/review/prompts.ts";
-import { RATING_LABELS, suggestChoiceRating } from "../../core/review/rating.ts";
-import { ChoiceQuestion } from "../components/ChoiceQuestion.tsx";
+import { RATING_LABELS } from "../../core/review/rating.ts";
+import { FlagButton } from "../components/FlagButton.tsx";
 import { FlashcardView } from "../components/FlashcardView.tsx";
+import { QuestionView, type QuestionOutcome } from "../components/QuestionView.tsx";
 import { RatingButtons } from "../components/RatingButtons.tsx";
 import { formatFromNow, useDailyQueue } from "../hooks.ts";
 import { href } from "../router.ts";
@@ -95,9 +96,10 @@ function ReviewCard({
 }) {
   const app = useApp();
   const [flipped, setFlipped] = useState(false);
-  const [choice, setChoice] = useState<{ chosenIndex: number; correct: boolean } | null>(null);
+  const [outcome, setOutcome] = useState<QuestionOutcome | null>(null);
   const [saving, setSaving] = useState(false);
   const pair = parseComparePairId(item.itemId);
+  // The attempt is about the item's concept (a question may also mention others).
   const conceptId = pair ? pair[0] : item.itemId;
   const flip = useCallback(() => setFlipped((f) => !f), []);
 
@@ -108,11 +110,11 @@ function ReviewCard({
       try {
         const updated = await app.answer({
           promptId: prompt.id,
-          conceptId: prompt.source === "question" ? conceptOfPrompt(prompt) : conceptId,
+          conceptId,
           itemId: item.itemId,
           context: "review",
-          response: choice ?? { flipped: true },
-          autoResult: choice ? (choice.correct ? "correct" : "wrong") : "self-graded",
+          response: outcome?.response ?? { flipped: true },
+          autoResult: outcome?.autoResult ?? "self-graded",
           rating,
         });
         onRated(rating, updated);
@@ -120,7 +122,7 @@ function ReviewCard({
         setSaving(false);
       }
     },
-    [app, prompt, conceptId, item.itemId, choice, onRated, saving],
+    [app, prompt, conceptId, item.itemId, outcome, onRated, saving],
   );
 
   const term = app.content.concepts[conceptId]?.term;
@@ -130,21 +132,26 @@ function ReviewCard({
       {prompt.source === "flashcard" ? (
         <>
           <FlashcardView card={prompt.card} flipped={flipped} onFlip={flip} />
-          {flipped && <RatingButtons onRate={rate} disabled={saving} />}
+          {flipped && (
+            <>
+              <RatingButtons onRate={rate} disabled={saving} />
+              <FlagButton targetId={prompt.id} />
+            </>
+          )}
         </>
-      ) : prompt.question.type === "mcq" || prompt.question.type === "scenario" ? (
+      ) : (
         <>
-          <ChoiceQuestion question={prompt.question} onCommit={setChoice} keyboard={!choice} />
-          {choice && (
+          <QuestionView question={prompt.question} onDone={setOutcome} />
+          {outcome && (
             <>
               <p className="muted small">
                 About <a href={href.concept(conceptId)}>{term}</a>
               </p>
-              <RatingButtons onRate={rate} suggested={suggestChoiceRating(choice.correct)} disabled={saving} />
+              <RatingButtons onRate={rate} suggested={outcome.suggested ?? undefined} disabled={saving} />
             </>
           )}
         </>
-      ) : null}
+      )}
     </section>
   );
 }

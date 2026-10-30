@@ -1,7 +1,7 @@
 /** Thin fetch wrappers for the local API (src/server/api.ts). */
 import type { ContentBundle } from "../core/content/bundle.ts";
-import type { AnswerInput, ProgressSnapshot } from "../server/service.ts";
-import type { LessonProgress, ReviewItem, Settings } from "../schema/progress.ts";
+import type { AnswerInput, NewTermInput, ProgressSnapshot } from "../server/service.ts";
+import type { LessonProgress, ReviewItem, Settings, UserConcept } from "../schema/progress.ts";
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -31,4 +31,15 @@ export const api = {
     request<{ progress: ProgressSnapshot }>("PUT", "/api/settings", patch),
   setClockOffset: (offsetDays: number) =>
     request<{ progress: ProgressSnapshot }>("PUT", "/api/dev/clock", { offsetDays }),
+  addTerm: (input: NewTermInput) =>
+    request<{ concept: UserConcept; progress: ProgressSnapshot }>("POST", "/api/user-concepts", input),
+  deleteTerm: (id: string) => request<{ progress: ProgressSnapshot }>("DELETE", `/api/user-concepts/${id}`),
+  flag: (targetId: string, reason: string) =>
+    request<{ progress: ProgressSnapshot }>("POST", "/api/flags", { targetId, reason }),
+  setFlagResolved: (id: string, resolved: boolean) =>
+    request<{ progress: ProgressSnapshot }>("PUT", `/api/flags/${id}`, { resolved }),
+  importData: (data: unknown) => request<{ progress: ProgressSnapshot }>("POST", "/api/import", data),
+  reset: (confirm: string) => request<{ progress: ProgressSnapshot }>("POST", "/api/reset", { confirm }),
+  /** URL the browser downloads the export from. */
+  exportUrl: "/api/export",
 };

@@ -14,6 +14,7 @@ import { extname, join, normalize, resolve } from "node:path";
 import { buildContentBundle } from "../core/content/bundle.ts";
 import { validateAndIndex } from "../core/validate/index.ts";
 import { loadContentDir } from "../content/loader.ts";
+import { runDailyBackup } from "../progress/backup.ts";
 import { openProgressStore } from "../progress/store.ts";
 import { handleApi } from "./api.ts";
 import { createClock } from "./clock.ts";
@@ -37,6 +38,20 @@ const dataDir = resolve(process.env.BACKPROP_DATA_DIR ?? join(root, "data"));
 mkdirSync(dataDir, { recursive: true });
 const store = openProgressStore(join(dataDir, "progress.db"));
 const service = await createProgressService({ store, content, clock: createClock(), devMode });
+
+// Daily backup (keep the last 7): at startup and then every hour, using real time.
+const backupDir = join(dataDir, "backups");
+const backup = () => {
+  try {
+    const plan = runDailyBackup(store, backupDir, new Date());
+    if (plan.create) console.log(`Backed up progress to ${join(backupDir, plan.create)}`);
+  } catch (err) {
+    console.error("Daily backup failed:", err);
+  }
+};
+backup();
+const backupTimer = setInterval(backup, 60 * 60 * 1000);
+backupTimer.unref();
 
 // --- HTTP ------------------------------------------------------------------------
 const distDir = join(root, "dist", "web");

@@ -179,13 +179,57 @@ async function main() {
   const correctIndexOf = (id: string): number => content.questions.find((q: { id: string }) => q.id === id).correctIndex;
   const lesson = content.lessons[0];
 
-  /** Answer the question on screen correctly (finds its id from the radio group name). */
-  const answerCorrectly = async () => {
-    const name = await waitFor(() => page.eval<string>(`document.querySelector('.options input[type=radio]')?.name`), "a question");
-    const index = correctIndexOf(name.replace(/^q-/, ""));
-    await page.eval(`document.querySelectorAll('.options input[type=radio]')[${index}].click()`);
-    await page.clickButton("Check answer");
-    await waitFor(() => page.eval<boolean>(`!!document.querySelector('.verdict.good')`), "a correct verdict");
+  const questionById = (id: string) => content.questions.find((q: { id: string }) => q.id === id);
+
+  /** Type into a React-controlled field (set the value natively, then fire an input event). */
+  const typeInto = (selector: string, text: string) =>
+    page.eval(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, "value").set.call(el, ${JSON.stringify(text)});
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+
+  /**
+   * Answer whatever question is on screen, correctly. Returns true when the
+   * question is self-graded, so the caller must then pick a rating.
+   */
+  const answerCorrectly = async (): Promise<boolean> => {
+    const kind = await waitFor(
+      () =>
+        page.eval<string>(`(() => {
+          const radio = document.querySelector('.options input[type=radio]');
+          if (radio) return "choice:" + radio.name.replace(/^q-/, "");
+          const recall = document.querySelector('input[id^=recall-]');
+          if (recall) return "recall:" + recall.id.replace(/^recall-/, "");
+          const written = document.querySelector('textarea[id^=written-]');
+          if (written) return "written:" + written.id.replace(/^written-/, "");
+          return "";
+        })()`),
+      "a question",
+    );
+    const [type, id] = kind.split(/:(.*)/s) as [string, string];
+    const q = questionById(id);
+    if (type === "choice") {
+      await page.eval(`document.querySelectorAll('.options input[type=radio]')[${q.correctIndex}].click()`);
+      await page.clickButton("Check answer");
+      await waitFor(() => page.eval<boolean>(`!!document.querySelector('.verdict.good')`), "a correct verdict");
+      return false;
+    }
+    if (type === "recall") {
+      await typeInto(`#recall-${id}`, content.concepts[q.conceptIds[0]].term);
+      await page.clickButton("Check answer");
+      await waitFor(() => page.eval<boolean>(`!!document.querySelector('.verdict.good')`), "a correct recall verdict");
+      return false;
+    }
+    // Written answers: type the model answer, reveal, tick every rubric point.
+    await typeInto(`#written-${id}`, q.modelAnswer);
+    await page.clickButton(q.type === "explain" ? "Compare with the model answer" : "Show the model answer");
+    if (q.type === "explain") {
+      await page.eval(`document.querySelectorAll('.rubric input[type=checkbox]').forEach((b) => b.click())`);
+      await page.clickButton("Done:");
+    }
+    return true;
   };
 
   await waitFor(() => page.eval<boolean>(`!!document.querySelector('.dashboard')`), "the dashboard");
@@ -207,14 +251,21 @@ async function main() {
   }
 
   let questions = 0;
+  const typesSeen = new Set<string>();
   for (;;) {
-    await answerCorrectly();
+    const name = await page.eval<string>(
+      `(document.querySelector('.options input[type=radio]')?.name ?? document.querySelector('[id^=recall-],[id^=written-]')?.id ?? "")`,
+    );
+    typesSeen.add(questionById(name.replace(/^(q|recall|written)-/, ""))?.type ?? "?");
+    const selfGraded = await answerCorrectly();
+    if (selfGraded) await page.clickButton("Good");
     questions++;
     const finished = await page.eval<boolean>(`[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Finish lesson')`);
     await page.clickButton(finished ? "Finish lesson" : "Next question");
     if (finished) break;
   }
   check(questions >= 5 && questions <= 8, `the lesson check had ${questions} questions (5 to 8)`);
+  check(typesSeen.size >= 3, `the lesson check mixed question types: ${[...typesSeen].join(", ")}`);
   await waitFor(() => page.eval<boolean>(`document.body.innerText.includes('Lesson complete')`), "the lesson result");
   const result = await page.text();
   check(result.includes("100%"), "the lesson check scored 100%");
@@ -265,7 +316,66 @@ async function main() {
     check(after > firstIntervals.get(id)!, `${id}: interval grew from ${firstIntervals.get(id)!.toFixed(1)} to ${after.toFixed(1)} days`);
   }
 
-  console.log(`\nPhase 2 gate passed in the browser. Screenshots: ${shots}`);
+  console.log("Phase 2 gate passed.\n");
+
+  // --- 5. Phase 3 features -----------------------------------------------------
+  console.log("Phase 3 features:");
+
+  // Add a term: only two fields, then it is due right away.
+  await page.goto("#/add");
+  await waitFor(() => page.eval<boolean>(`!!document.querySelector('.add-term input')`), "the add-term form");
+  const started = Date.now();
+  await page.eval(`(() => {
+    const [term, def] = document.querySelectorAll('.add-term .form > label input');
+    for (const [el, v] of [[term, "Mixup augmentation"], [def, "Blend two training images and their labels into one example."]]) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, v);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  })()`);
+  await page.clickButton("Add term");
+  await waitFor(() => page.eval<boolean>(`document.body.innerText.includes("It's in your review queue now")`), "the added confirmation");
+  check(Date.now() - started < 5000, "adding a term takes two fields and one click");
+  const afterAdd = await (await fetch(`${BASE}/api/progress`)).json();
+  const added = afterAdd.userConcepts.find((c: { term: string }) => c.term === "Mixup augmentation");
+  check(!!added && afterAdd.reviewItems.some((i: { itemId: string }) => i.itemId === added.id), "the new term is in the review queue");
+  await page.screenshot("7-add-term");
+
+  // Search tolerates typos and finds learner-added terms too.
+  await page.goto("#/search?q=mixpu%20augmentaton");
+  await waitFor(() => page.eval<boolean>(`!!document.querySelector('.results .result-term')`), "search results");
+  check((await page.text()).includes("Mixup augmentation"), "a typo search finds the learner's term");
+  await page.goto("#/search?q=dot%20prodct");
+  await waitFor(() => page.eval<boolean>(`document.querySelector('.results')?.innerText.includes('Dot product')`), "typo search for a content term");
+  check(true, "a typo search finds 'Dot product'");
+  await page.screenshot("8-search");
+
+  // Flag a question during review of the new term.
+  await page.goto("#/review");
+  await waitFor(() => page.eval<boolean>(`!!document.querySelector('.review-card')`), "the review card");
+  const isCard = await page.eval<boolean>(`!!document.querySelector('.review-card .flashcard')`);
+  if (isCard) await page.eval(`document.querySelector('.review-card .flashcard').click()`);
+  else await answerCorrectly();
+  await page.clickButton("Flag as wrong or confusing");
+  await typeInto(".flag-form textarea", "Testing the flag button");
+  await page.clickButton("Save flag");
+  await waitFor(() => page.eval<boolean>(`document.body.innerText.includes('Flagged.')`), "the flag confirmation");
+  await page.goto("#/flagged");
+  await waitFor(() => page.eval<boolean>(`document.body.innerText.includes('Testing the flag button')`), "the flagged list");
+  check(true, "a flagged prompt appears on the Flagged content page");
+
+  // Settings: theme applies to the page.
+  await page.goto("#/settings");
+  await waitFor(() => page.eval<boolean>(`!!document.querySelector('input[name=theme]')`), "the settings page");
+  await page.eval(`[...document.querySelectorAll('input[name=theme]')][1].click()`); // Light
+  await waitFor(() => page.eval<boolean>(`document.documentElement.dataset.theme === 'light'`), "the light theme");
+  check(true, "choosing the light theme applies it");
+  await page.screenshot("9-settings-light");
+
+  // Export contains everything, including the new term.
+  const exported = await (await fetch(`${BASE}/api/export`)).json();
+  check(exported.app === "backprop" && exported.userConcepts.length === 1 && exported.flags.length === 1, "the export includes terms and flags");
+
+  console.log(`\nEnd-to-end checks passed in the browser. Screenshots: ${shots}`);
 }
 
 main()

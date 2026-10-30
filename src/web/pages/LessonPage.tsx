@@ -9,11 +9,13 @@
  */
 import { useMemo, useRef, useState } from "react";
 import type { Question } from "../../schema/content.ts";
-import type { ReviewItem } from "../../schema/progress.ts";
+import type { Rating, ReviewItem } from "../../schema/progress.ts";
 import { buildLessonCheck } from "../../core/review/lesson-check.ts";
 import { suggestChoiceRating } from "../../core/review/rating.ts";
-import { ChoiceQuestion, type ChoiceResult } from "../components/ChoiceQuestion.tsx";
+import type { ChoiceResult } from "../components/ChoiceQuestion.tsx";
 import { ConceptLink, ConceptView } from "../components/ConceptView.tsx";
+import { QuestionView, type QuestionOutcome } from "../components/QuestionView.tsx";
+import { RatingButtons } from "../components/RatingButtons.tsx";
 import { formatFromNow } from "../hooks.ts";
 import { href, navigate } from "../router.ts";
 import { useApp } from "../state.tsx";
@@ -122,7 +124,7 @@ function recordChoice(
   app: ReturnType<typeof useApp>,
   question: Question,
   result: ChoiceResult,
-  context: "quick-check" | "lesson-check",
+  context: "quick-check",
   conceptId: string,
 ) {
   return app.answer({
@@ -162,6 +164,8 @@ function LessonCheck({ lessonId, onBack }: { lessonId: string; onBack: () => voi
   const [results, setResults] = useState<Array<{ question: Question; correct: boolean }>>([]);
   const [finished, setFinished] = useState<{ score: number; created: ReviewItem[] } | null>(null);
   const [saving, setSaving] = useState(false);
+  // A self-graded answer (definition or explain) waiting for the learner's rating.
+  const [selfGrade, setSelfGrade] = useState<QuestionOutcome | null>(null);
   // Answers still being saved; completing the lesson waits for them so their ratings count.
   const pending = useRef<Promise<unknown>[]>([]);
   const question = questions[index];
@@ -189,25 +193,48 @@ function LessonCheck({ lessonId, onBack }: { lessonId: string; onBack: () => voi
     );
   }
 
-  if (question.type !== "mcq" && question.type !== "scenario") return null;
   const isLast = index === questions.length - 1;
+
+  /** Save the rating for every concept the question tests, and count it for the score. */
+  const record = (outcome: QuestionOutcome, rating: Rating) => {
+    setResults((prev) => [...prev, { question, correct: rating !== "again" }]);
+    for (const conceptId of question.conceptIds) {
+      pending.current.push(
+        app.answer({
+          promptId: question.id,
+          conceptId,
+          context: "lesson-check",
+          response: outcome.response,
+          autoResult: outcome.autoResult,
+          rating,
+        }),
+      );
+    }
+  };
 
   return (
     <section className="lesson-check" aria-labelledby="check-title">
       <h2 id="check-title">
         Lesson check <span className="muted small">Question {index + 1} of {questions.length}</span>
       </h2>
-      <ChoiceQuestion
+      <QuestionView
         key={question.id}
         question={question}
-        onCommit={(result) => {
-          setResults((prev) => [...prev, { question, correct: result.correct }]);
-          // Rate each concept the question tests (questions may cover two concepts).
-          for (const conceptId of question.conceptIds) {
-            pending.current.push(recordChoice(app, question, result, "lesson-check", conceptId));
-          }
+        onDone={(outcome) => {
+          // Automatic grades are saved straight away; self-graded answers wait for a rating.
+          if (outcome.selfGraded) setSelfGrade(outcome);
+          else record(outcome, outcome.suggested ?? "again");
         }}
       />
+      {selfGrade && !answeredCurrent && (
+        <RatingButtons
+          suggested={selfGrade.suggested ?? undefined}
+          onRate={(rating) => {
+            record(selfGrade, rating);
+            setSelfGrade(null);
+          }}
+        />
+      )}
       <div className="lesson-nav">
         {index === 0 && (
           <button className="button" onClick={onBack}>

@@ -3,12 +3,18 @@ import type { ContentBundle } from "../core/content/bundle.ts";
 import type { ProgressSnapshot } from "../server/service.ts";
 import { api } from "./api.ts";
 import { Sidebar } from "./components/Sidebar.tsx";
+import { isTyping } from "./components/ChoiceQuestion.tsx";
+import { AddTermPage } from "./pages/AddTermPage.tsx";
 import { BrowsePage } from "./pages/BrowsePage.tsx";
 import { ConceptPage } from "./pages/ConceptPage.tsx";
 import { Dashboard } from "./pages/Dashboard.tsx";
+import { FlaggedPage } from "./pages/FlaggedPage.tsx";
 import { LessonPage } from "./pages/LessonPage.tsx";
 import { ReviewPage } from "./pages/ReviewPage.tsx";
-import { href, type Route, useRoute } from "./router.ts";
+import { SearchPage } from "./pages/SearchPage.tsx";
+import { SettingsPage } from "./pages/SettingsPage.tsx";
+import { TermsPage } from "./pages/TermsPage.tsx";
+import { href, navigate, type Route, useRoute } from "./router.ts";
 import { AppProvider } from "./state.tsx";
 
 export function App() {
@@ -38,6 +44,18 @@ function Shell() {
   // Close the mobile menu whenever the page changes.
   useEffect(() => setMenuOpen(false), [route]);
 
+  // "/" opens search from anywhere (unless typing in a field).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "/" && !isTyping(e) && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        navigate(href.search());
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
     <div className="shell">
       <a className="skip-link" href="#main">Skip to content</a>
@@ -55,6 +73,8 @@ function Shell() {
           <a href={href.dashboard()} aria-current={route.page === "dashboard" ? "page" : undefined}>Home</a>
           <a href={href.review()} aria-current={route.page === "review" ? "page" : undefined}>Review</a>
           <a href={href.cards()} aria-current={route.page === "cards" ? "page" : undefined}>Flashcards</a>
+          <a href={href.search()} aria-current={route.page === "search" ? "page" : undefined} aria-keyshortcuts="/">Search</a>
+          <a href={href.add()} aria-current={route.page === "add" ? "page" : undefined} className="add-link">+ Add</a>
         </nav>
       </header>
       <Sidebar id="sidebar" open={menuOpen} route={route} />
@@ -77,6 +97,17 @@ function Page({ route }: { route: Route }) {
       return <ReviewPage />;
     case "cards":
       return <BrowsePage />;
+    case "search":
+      // Keyed by query so navigating to a new search URL starts fresh.
+      return <SearchPage key={route.query} initialQuery={route.query} />;
+    case "add":
+      return <AddTermPage />;
+    case "terms":
+      return <TermsPage />;
+    case "flagged":
+      return <FlaggedPage />;
+    case "settings":
+      return <SettingsPage />;
     case "not-found":
       return (
         <div className="page">

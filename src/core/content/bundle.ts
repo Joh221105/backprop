@@ -17,8 +17,13 @@ import type {
 } from "../../schema/content.ts";
 import type { ContentIndex } from "../validate/types.ts";
 
-/** A concept plus where it sits in the curriculum. */
-export interface BundleConcept extends Concept {
+/**
+ * A concept plus where it sits in the curriculum. Learner-added concepts are
+ * merged in at runtime with source "user-added", no lesson, and possibly no module.
+ */
+export interface BundleConcept extends Omit<Concept, "source" | "lessonId"> {
+  source: Concept["source"] | "user-added";
+  lessonId: string | null;
   moduleId: string;
   partId: string;
   /** Position in the whole curriculum (0 = first authored concept). */

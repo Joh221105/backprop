@@ -5,11 +5,20 @@ Backprop is a local, offline study app for AI/ML/CV concepts. **docs/PRD.md is t
 ## Status
 
 - **Phase 1 (Foundation): done.** Content schema, progress store, FSRS scheduler, validator.
-- **Phase 2 (Vertical slice): done, awaiting review.**
+- **Phase 2 (Vertical slice): done.**
   - Content: Module 1 (Vectors and matrices) and Module 13 (Digital images), 30 concepts.
   - App: Learn mode with quick checks and end-of-lesson checks, MCQ and scenario questions, flashcards (review and free browse), daily review session, basic dashboard, and a dev-only time-travel clock.
   - The gate is tested two ways: in `tests/unit/service.test.ts`, and in a real browser with `npm run e2e`.
-- **Next: Phase 3.** Typed recall (fuzzy matching), explain questions with rubric self-grading, glossary search, add-a-term, settings page, export/import, daily auto-backup (keep 7), and the flagged-content page.
+- **Phase 3 (Full feature set): done, awaiting review.**
+  - All four question types: typed recall with tolerant matching, and explain with rubric self-grading.
+  - Glossary search (typo-tolerant) and an A to Z index.
+  - Add-a-term, with a "Needs authoring" list.
+  - Settings: caps, retention, theme, font size.
+  - Export, import and reset (confirmation word RESET).
+  - Daily auto-backup to `data/backups/`, keeping 7.
+  - Flag button and flagged-content page.
+  - Automated WCAG AA contrast test. `npm run e2e` now also covers Phase 3 features.
+- **Next: Phase 4, content batches.** One Part per batch, in curriculum order (Part 6 any time before Part 7). Part 1 still needs Modules 2 and 3. After each batch: validator green, an independent fact-check pass, a short batch report, then the learner spot-checks about 10% before the next batch.
 - The full curriculum map (659 planned ids) and all 20 term-collision groups are in `content/`.
 - `source-notes/` holds the learner's original notes, unedited: `tech_and_ml_notes.md`, `computer_vision_glossary.md`, `extra_terms.tsv`. Never modify them. Copy entries verbatim into `notesOriginal` (TSV entries as `Term: note`), and apply the PRD's Accuracy corrections through `notesCorrection`.
 
@@ -64,6 +73,10 @@ src/core/                pure functions, no I/O, shared by server and browser:
 src/content/loader.ts    reads content files from disk
 src/progress/            SQLite progress store + append-only migrations
 src/server/              main.ts (HTTP + static/Vite), api.ts (routes), service.ts (all progress writes), clock.ts
+src/core/matching.ts     typed-recall matching (tolerant), recall and rubric ratings
+src/core/search.ts       glossary search (typo-tolerant)
+src/core/content/user-concepts.ts  learner-added concepts merged into the bundle
+src/progress/backup.ts   daily backups (keep 7)
 src/web/                 React UI: pages/, components/, state.tsx, router.ts (hash routes), styles.css
 scripts/                 validate-content, seed, generate-json-schema, e2e-gate
 tests/unit/              Vitest tests

@@ -1,6 +1,6 @@
 /** Hooks that derive views of progress from the app state. */
 import { useEffect, useMemo, useState } from "react";
-import { lessonOfItem } from "../core/content/lookup.ts";
+import { isReviewable, lessonOfItem } from "../core/content/lookup.ts";
 import { buildDailyQueue, type QueueResult } from "../core/review/queue.ts";
 import { useApp } from "./state.tsx";
 
@@ -11,7 +11,8 @@ export function useDailyQueue(): QueueResult {
   return useMemo(
     () =>
       buildDailyQueue({
-        items: progress.reviewItems,
+        // Skip items whose concept was removed from content (their progress is kept).
+        items: progress.reviewItems.filter((i) => isReviewable(content, i.itemId)),
         now: now(),
         newPerDay: progress.settings.newPerDay,
         reviewsPerDay: progress.settings.reviewsPerDay,

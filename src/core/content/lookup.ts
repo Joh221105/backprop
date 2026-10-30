@@ -10,8 +10,14 @@ export type Prompt =
   | { source: "flashcard"; id: string; kind: Flashcard["kind"]; card: Flashcard }
   | { source: "question"; id: string; kind: Question["type"]; question: Question };
 
-/** Question types the app can grade so far. Recall and explain arrive in Phase 3. */
-export const SUPPORTED_QUESTION_TYPES: ReadonlySet<Question["type"]> = new Set(["mcq", "scenario"]);
+/** Question types the app can show and grade. */
+export const SUPPORTED_QUESTION_TYPES: ReadonlySet<Question["type"]> = new Set([
+  "mcq",
+  "scenario",
+  "recall_term",
+  "recall_definition",
+  "explain",
+]);
 
 /** Id of the review item for a confusable pair: "compare:<a>+<b>" with ids sorted. */
 export function comparePairId(a: string, b: string): string {
@@ -42,6 +48,17 @@ export function promptsForItem(bundle: ContentBundle, itemId: string): Prompt[] 
   return [...cards, ...questions];
 }
 
+/**
+ * Can this review item be shown? False when content changed and its concept
+ * (or one side of a compare pair) no longer exists. Such items stay in the
+ * progress store untouched, so nothing is lost if the concept comes back.
+ */
+export function isReviewable(bundle: ContentBundle, itemId: string): boolean {
+  const pair = parseComparePairId(itemId);
+  if (pair) return !!bundle.concepts[pair[0]] && !!bundle.concepts[pair[1]];
+  return !!bundle.concepts[itemId];
+}
+
 /** The concept a card or question mainly belongs to (first concept for multi-concept questions). */
 export function conceptOfPrompt(prompt: Prompt): string {
   if (prompt.source === "question") return prompt.question.conceptIds[0]!;
@@ -50,7 +67,7 @@ export function conceptOfPrompt(prompt: Prompt): string {
 
 /** The lesson that teaches a concept, or undefined if the concept isn't written. */
 export function lessonOfConcept(bundle: ContentBundle, conceptId: string): string | undefined {
-  return bundle.concepts[conceptId]?.lessonId;
+  return bundle.concepts[conceptId]?.lessonId ?? undefined;
 }
 
 /** The lesson an item belongs to, for interleaving. Compare pairs use their first written concept. */

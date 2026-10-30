@@ -152,3 +152,20 @@ export const Settings = z.strictObject({
 export type Settings = z.infer<typeof Settings>;
 
 export const DEFAULT_SETTINGS: Settings = Settings.parse({});
+
+/**
+ * Everything the learner owns, as one JSON file (PRD: Export all progress and
+ * user-added concepts as one JSON file. Import restores it).
+ */
+export const ProgressExport = z.strictObject({
+  app: z.literal("backprop"),
+  formatVersion: z.literal(1),
+  exportedAt: z.iso.datetime(),
+  settings: Settings,
+  reviewItems: z.array(ReviewItem),
+  attempts: z.array(Attempt),
+  lessons: z.array(LessonProgress),
+  userConcepts: z.array(UserConcept),
+  flags: z.array(Flag),
+});
+export type ProgressExport = z.infer<typeof ProgressExport>;

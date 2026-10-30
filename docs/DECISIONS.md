@@ -88,3 +88,28 @@ One line per judgment call. Newest at the bottom of each phase.
 - Dashboard retention = share of reviews of items in Review state in the last 30 days not rated Again.
 - Dev-only time travel shifts the server clock forward (dashboard panel in `npm run dev`); refused in production.
 - Browser end-to-end test (`npm run e2e`) drives installed Chrome/Edge over the DevTools protocol with Node's built-in WebSocket, so no test framework install is needed.
+
+## Phase 3: Full feature set
+
+- Typed recall matching: normalized (case, punctuation, hyphens, accents), spaces ignored for exact matches; up to 2 edits when the expected answer is over 6 characters; swapping two neighbouring letters counts as one edit.
+- A near miss asks "Is that what you meant?": yes saves Hard, no saves Again (PRD: fuzzy match the learner confirms = Hard).
+- Definition recall and explain answers must be written before the model answer is revealed (commit before feedback).
+- Explain rating from ticked rubric points (80%+ Good, 50-79% Hard, else Again) is a suggestion; the learner can pick any rating, in lessons too.
+- In lesson checks, automatically graded answers save their suggested rating; self-graded ones show rating buttons. A rating other than Again counts as correct for the lesson score.
+- End-of-lesson checks now use all question types and pick the least-used type for each concept, so the check mixes types.
+- Search: exact > prefix > word prefix > substring > typo match (per whole name or per word) > definition substring; typo allowance 0 under 4 letters, 1 under 8, else 2. Linear scan; tested under 100 ms for 800 concepts.
+- Search results show module, status and source; colliding meanings appear as separate rows told apart by their module.
+- A to Z index groups by first letter with the same filters as free browse. Keyboard: "/" opens search.
+- Learner-added concepts get ids `user-<slug>` (unique suffix if taken), live in the progress store, and are merged into the bundle in the browser and recognized by the server; term auto-linking ignores them so a duplicate never makes a real term ambiguous.
+- Each learner-added concept gets two generated flashcards (term to meaning, meaning to term) and a new review item due immediately.
+- "Needs authoring" = a learner-added concept missing an analogy, explanation or example (always true for quick adds).
+- Adding a term whose name already exists shows a note with a link but does not block.
+- Learner-added concepts can be deleted (with their review item); editing is left for later.
+- Reset clears review items, attempts, finished lessons and flags, keeps learner-added concepts (re-queued as new) and settings; it needs the typed word RESET, checked by the server too.
+- Import validates the whole file first and replaces everything atomically; a bad file changes nothing. Import requests may be up to 200 MB, other requests 1 MB.
+- Export format: `{ app: "backprop", formatVersion: 1, exportedAt, settings, reviewItems, attempts, lessons, userConcepts, flags }`.
+- Daily backups use SQLite `VACUUM INTO` to `data/backups/progress-YYYY-MM-DD.db` (local date), at startup and hourly, keeping the newest 7; other files in the folder are ignored.
+- Flags can target questions, flashcards or concepts; the Flagged page can mark them resolved or reopen them.
+- Theme and font size apply via `data-theme` and the root font size; font size 80% to 160%.
+- The review queue skips items whose concept is no longer in the content (progress kept untouched), so content changes can't stall a session.
+- An automated test checks WCAG AA contrast for every text/background token pair in both themes (4.5:1), and status/focus graphics (3:1).
