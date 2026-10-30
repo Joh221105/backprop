@@ -7,9 +7,10 @@
 # simply not written yet, and to check that prerequisites come earlier.
 # A concept must be listed here before it can be written in a module file.
 #
-# Only Module 1 (plus three ids the sample concept refers to) is filled in so
-# far. Each content batch fills in its Part's modules. Planned order within a
-# module is provisional until that module is written.
+# Ids come from the PRD's curriculum map, one per table entry, plus the
+# extra meanings needed by the term-collision table (e.g. os-kernel).
+# Planned order inside a module is provisional until that module is written;
+# the content batch for a Part may reorder, split or rename its ids.
 
 parts:
   - { id: part-1-math, order: 1, title: "Math toolkit", after: [] }
@@ -23,67 +24,299 @@ parts:
   - { id: part-7-mlsys, order: 7, title: "ML systems and MLOps", after: [part-5-gen, part-6-computing] }
 
 modules:
+  # ---------------------------------------------------------------------------
   # Part 1: Math toolkit
+  # ---------------------------------------------------------------------------
   - id: math-vectors
     partId: part-1-math
     order: 1
     title: "Vectors and matrices"
-    planned:
-      - scalar
-      - vector
-      - dimensions
-      - vector-norm
-      - euclidean-distance
-      - dot-product
-      - cosine-similarity
-      - projection
-      - matrix
-      - matrix-multiplication
-      - linear-transformation
-      - weight-matrix
-      - tensor
-      - bivariate
-  - { id: math-calculus, partId: part-1-math, order: 2, title: "Calculus for learning" }
-  - { id: math-probability, partId: part-1-math, order: 3, title: "Probability and statistics" }
+    planned: [scalar, vector, dimensions, bivariate, vector-norm, euclidean-distance, dot-product, cosine-similarity,
+      matrix, matrix-multiplication, linear-transformation, weight-matrix, projection, tensor]
 
+  - id: math-calculus
+    partId: part-1-math
+    order: 2
+    title: "Calculus for learning"
+    planned: [function, derivative, partial-derivative, gradient, chain-rule, local-vs-global-minimum, convex-function]
+
+  - id: math-probability
+    partId: part-1-math
+    order: 3
+    title: "Probability and statistics"
+    planned: [random-variable, probability-distribution, mean, variance, standard-deviation, gaussian-distribution,
+      outlier, correlation, phi-coefficient, conditional-probability, bayes-rule, prior-and-posterior, likelihood,
+      bayesian-inference, maximum-likelihood-estimation, logarithm, information-entropy, kl-divergence,
+      monte-carlo-estimation]
+
+  # ---------------------------------------------------------------------------
   # Part 2: Machine learning foundations
-  - { id: ml-basics, partId: part-2-ml, order: 4, title: "What is machine learning" }
-  - { id: ml-learning, partId: part-2-ml, order: 5, title: "How models learn" }
-  - { id: ml-classical, partId: part-2-ml, order: 6, title: "Classical ML models" }
-  - { id: ml-metrics, partId: part-2-ml, order: 7, title: "Measuring performance" }
+  # ---------------------------------------------------------------------------
+  - id: ml-basics
+    partId: part-2-ml
+    order: 4
+    title: "What is machine learning"
+    planned: [model, feature, label, dataset, parameters, hyperparameter, training, inference, ml-artifacts,
+      supervised-learning, unsupervised-learning, self-supervised-learning, reinforcement-learning-preview,
+      classification-vs-regression, feature-space, train-validation-test-split, data-slice, generalization,
+      overfitting, underfitting, bias-variance-tradeoff, data-leakage, class-imbalance, curse-of-dimensionality,
+      inductive-bias, size-invariance, permutation-invariance]
 
+  - id: ml-learning
+    partId: part-2-ml
+    order: 5
+    title: "How models learn"
+    planned: [loss-function, mean-squared-error, cross-entropy, gradient-descent, learning-rate, batch, mini-batch,
+      epoch, stochastic-gradient-descent, optimizer, convergence, regularization, weight-decay, early-stopping,
+      cross-validation, lr-annealing, simulated-annealing, relaxation-algorithms]
+
+  - id: ml-classical
+    partId: part-2-ml
+    order: 6
+    title: "Classical ML models"
+    planned: [linear-regression, logistic-regression, k-nearest-neighbors, decision-tree, ensemble-learning, bagging,
+      random-forest, boosting, xgboost, support-vector-machine, kernel-trick, kernel-covariance, gaussian-process,
+      spline, generalized-additive-model, k-means-clustering, centroid, inertia, principal-component-analysis,
+      hyperparameter-search]
+
+  - id: ml-metrics
+    partId: part-2-ml
+    order: 7
+    title: "Measuring performance"
+    planned: [baseline, confusion-matrix, true-false-positives-negatives, accuracy, precision-metric, recall-metric,
+      f1-score, decision-threshold, roc-curve, roc-auc, pr-curve, calibration, benchmark, bleu, rouge, bertscore,
+      trichotomic]
+
+  # ---------------------------------------------------------------------------
   # Part 3: Deep learning
-  - { id: dl-networks, partId: part-3-dl, order: 8, title: "Neural networks" }
-  - { id: dl-training, partId: part-3-dl, order: 9, title: "Training deep networks" }
-  - { id: dl-representations, partId: part-3-dl, order: 10, title: "Representations", planned: [embedding] }
-  - { id: dl-sequences, partId: part-3-dl, order: 11, title: "Sequences and transformers", planned: [attention] }
-  - { id: dl-graphs, partId: part-3-dl, order: 12, title: "Graphs and continuous time" }
+  # ---------------------------------------------------------------------------
+  - id: dl-networks
+    partId: part-3-dl
+    order: 8
+    title: "Neural networks"
+    planned: [neuron, layer, multilayer-perceptron, deep-learning, activation-function, activation-value, relu,
+      sigmoid-and-tanh, gelu, softmax, logits, forward-pass, backpropagation, vanishing-gradient, exploding-gradient,
+      weight-initialization, xavier-init, kaiming-init, dropout, batch-normalization, layer-normalization,
+      residual-connection, resnet, bottleneck-layer]
 
+  - id: dl-training
+    partId: part-3-dl
+    order: 9
+    title: "Training deep networks"
+    planned: [momentum, adam, learning-rate-schedule, lr-warmup, decay-phase, cosine-decay, linear-decay,
+      inverse-sqrt-decay, gradient-clipping, gradient-accumulation, numeric-precision, mixed-precision-training,
+      checkpoint, training-validation-curves, data-augmentation, pretraining, foundation-model, transfer-learning,
+      frozen-layers, fine-tuning, lora, distributed-data-parallel, data-sharding, model-parallelism,
+      parameter-sharding]
+
+  - id: dl-representations
+    partId: part-3-dl
+    order: 10
+    title: "Representations"
+    planned: [embedding, encoder, decoder, autoencoder, bottleneck-encoder-decoder, latent-space, embedding-space,
+      representation-learning, contrastive-learning, contrastive-loss, latent-dynamics,
+      dimensionality-reduction-visualization]
+
+  - id: dl-sequences
+    partId: part-3-dl
+    order: 11
+    title: "Sequences and transformers"
+    planned: [sequence-data, token, tokenization, vocabulary, bpe-tokenization, rnn, lstm, gru, attention,
+      self-attention, query-key-value, multi-head-attention, positional-encoding, transformer,
+      encoder-vs-decoder-models, causal-masking, context-window, context-rot, salient-tokens, temperature-sampling,
+      top-k-top-p-sampling, flash-attention, mixture-of-experts, moe-router, dense-moe, sparse-moe]
+
+  - id: dl-graphs
+    partId: part-3-dl
+    order: 12
+    title: "Graphs and continuous time"
+    planned: [graph, graph-node, edge, adjacency, graph-neural-network, message-passing, node-classification,
+      edge-prediction, graph-classification, time-series, irregular-sampling, ordinary-differential-equation,
+      neural-ode]
+
+  # ---------------------------------------------------------------------------
   # Part 4: Computer vision
-  - { id: cv-images, partId: part-4-cv, order: 13, title: "Digital images" }
-  - { id: cv-classical, partId: part-4-cv, order: 14, title: "Classical image processing" }
-  - { id: cv-features, partId: part-4-cv, order: 15, title: "Classical features and geometry" }
-  - { id: cv-cnn, partId: part-4-cv, order: 16, title: "Convolutional neural networks" }
-  - { id: cv-detection, partId: part-4-cv, order: 17, title: "Object detection" }
-  - { id: cv-segmentation, partId: part-4-cv, order: 18, title: "Segmentation and dense prediction" }
-  - { id: cv-3d, partId: part-4-cv, order: 19, title: "3D vision, sensing and robotics" }
-  - { id: cv-video, partId: part-4-cv, order: 20, title: "Video and vision-language" }
+  # ---------------------------------------------------------------------------
+  - id: cv-images
+    partId: part-4-cv
+    order: 13
+    title: "Digital images"
+    planned: [pixel, image-as-array, resolution, aspect-ratio, channels, rgb, bgr, grayscale, hsv-hsl, cmyk,
+      bit-depth, image-compression, lossy-vs-lossless, histogram, histogram-equalization, pixel-normalization]
 
+  - id: cv-classical
+    partId: part-4-cv
+    order: 14
+    title: "Classical image processing"
+    planned: [opencv, image-noise, salt-and-pepper-noise, image-convolution, kernel-image-mask, box-blur,
+      gaussian-blur, median-blur, bilateral-filter, image-gradient, sobel-scharr, laplacian, edge-thinning-nms,
+      hysteresis-thresholding, canny-edge-detector, binary-thresholding, otsu-thresholding, adaptive-thresholding,
+      structuring-element, dilation, erosion, opening, closing]
+
+  - id: cv-features
+    partId: part-4-cv
+    order: 15
+    title: "Classical features and geometry"
+    planned: [keypoints, harris-corner-detector, feature-descriptor, scale-rotation-invariance, sift, surf, fast,
+      orb, hog, feature-matching, affine-transformation, homography, ransac, image-stitching, pinhole-camera-model,
+      camera-intrinsics-extrinsics, camera-calibration, epipolar-geometry]
+
+  - id: cv-cnn
+    partId: part-4-cv
+    order: 16
+    title: "Convolutional neural networks"
+    planned: [convolutional-layer, cnn-convolution, kernel-cnn, weight-sharing, feature-map, stride, padding,
+      translation-equivariance, translation-invariance, max-pooling, average-pooling, receptive-field,
+      cnn-hierarchy, flatten, classification-head, backbone, image-classification, imagenet, dilated-convolution,
+      upsampling, transposed-convolution, depthwise-separable-convolution, vision-transformer]
+
+  - id: cv-detection
+    partId: part-4-cv
+    order: 17
+    title: "Object detection"
+    planned: [object-detection, bounding-box, bounding-box-formats, ground-truth, confidence-score, iou,
+      detection-nms, anchor-boxes, region-proposal, two-stage-vs-one-stage, faster-rcnn, detection-head,
+      localization-loss, yolo, ssd-detector, anchor-free-detectors, focal-loss, retinanet, feature-pyramid-network,
+      mean-average-precision]
+
+  - id: cv-segmentation
+    partId: part-4-cv
+    order: 18
+    title: "Segmentation and dense prediction"
+    planned: [semantic-segmentation, mask, instance-segmentation, panoptic-segmentation, one-by-one-convolution, unet,
+      encoder-decoder-skip-connections, linknet, pyramid-pooling-module, pspnet, mask-rcnn, mean-iou,
+      dice-coefficient, promptable-segmentation, keypoint-pose, pose-estimation, depth-estimation, optical-flow]
+
+  - id: cv-3d
+    partId: part-4-cv
+    order: 19
+    title: "3D vision, sensing and robotics"
+    planned: [stereo-vision, depth-camera, time-of-flight, lidar, mechanical-vs-solid-state-lidar, radar, point-cloud,
+      voxel, azimuth, imu, odometry, wheel-odometry, dead-reckoning, drift, six-dof-pose, sensor-fusion, slam,
+      structure-from-motion, photogrammetry, nerf, gaussian-splatting, synthetic-data, sim-to-real-gap,
+      nvidia-replicator, isaac-lab]
+
+  - id: cv-video
+    partId: part-4-cv
+    order: 20
+    title: "Video and vision-language"
+    planned: [frame-rate, codec, video-encoding-decoding, bit-rate, frame-cap, screen-tearing, frame-stuttering,
+      multimodal-model, clip, zero-shot-classification, image-captioning, visual-question-answering,
+      vision-language-model, vision-language-action-model]
+
+  # ---------------------------------------------------------------------------
   # Part 5: Language, agents and generative AI
-  - { id: gen-llm, partId: part-5-gen, order: 21, title: "Large language models" }
-  - { id: gen-rag, partId: part-5-gen, order: 22, title: "Retrieval and RAG", planned: [dense-search] }
-  - { id: gen-rl, partId: part-5-gen, order: 23, title: "Reinforcement learning" }
-  - { id: gen-models, partId: part-5-gen, order: 24, title: "Generative models" }
-  - { id: gen-trust, partId: part-5-gen, order: 25, title: "Trustworthy and collaborative learning" }
+  # ---------------------------------------------------------------------------
+  - id: gen-llm
+    partId: part-5-gen
+    order: 21
+    title: "Large language models"
+    planned: [nlp, language-model-pretraining, next-token-prediction, llm, perplexity, prompt,
+      zero-few-shot-prompting, in-context-learning, chain-of-thought, computational-trace, instruction-tuning,
+      hallucination, tool-use, function-calling, ai-agent, react-agent, agentic-cluster, llm-as-judge]
 
+  - id: gen-rag
+    partId: part-5-gen
+    order: 22
+    title: "Retrieval and RAG"
+    planned: [corpus, index, chunking-strategy, sparse-search, tf-idf, bm25, dense-search, bi-encoder,
+      approximate-nearest-neighbor, vector-database, top-k-retrieval, hybrid-search, reciprocal-rank-fusion,
+      cross-encoder, reranker, rag, recall-at-k, faithfulness, ragas]
+
+  - id: gen-rl
+    partId: part-5-gen
+    order: 23
+    title: "Reinforcement learning"
+    planned: [rl-agent, environment, state, action, reward, return, episode, policy, deterministic-policy,
+      stochastic-policy, decision-space, exploration-vs-exploitation, value-function, q-value, credit-assignment,
+      value-based-methods, policy-based-methods, td-learning, actor-critic, advantage, ppo, policy-entropy,
+      entropy-collapse, grpo, offline-rl, world-model, reward-model, rlhf, rlvr, reward-hacking]
+
+  - id: gen-models
+    partId: part-5-gen
+    order: 24
+    title: "Generative models"
+    planned: [generative-vs-discriminative, vae, gan, nash-equilibrium, mode-collapse, energy-based-model,
+      diffusion-model, noise-schedule, ddpm, sampling-steps, score-function, score-based-generative-model,
+      latent-diffusion, classifier-free-guidance, text-to-image, image-inpainting, super-resolution, fid]
+
+  - id: gen-trust
+    partId: part-5-gen
+    order: 25
+    title: "Trustworthy and collaborative learning"
+    planned: [interpretability, saliency-map, concept-bottleneck-model, concept-embedding-model,
+      uncertainty-estimation, dataset-bias-fairness, differential-privacy, federated-learning, personalized-fl]
+
+  # ---------------------------------------------------------------------------
   # Part 6: Computing foundations (independent track)
-  - { id: comp-hardware, partId: part-6-computing, order: 26, title: "Inside a computer" }
-  - { id: comp-runtime, partId: part-6-computing, order: 27, title: "Programs at runtime" }
-  - { id: comp-networks, partId: part-6-computing, order: 28, title: "Networks and the internet" }
-  - { id: comp-software, partId: part-6-computing, order: 29, title: "Software engineering practices" }
+  # ---------------------------------------------------------------------------
+  - id: comp-hardware
+    partId: part-6-computing
+    order: 26
+    title: "Inside a computer"
+    planned: [bit-and-byte, binary, floating-point-number, instruction, processor, cpu, core, clock-speed, register,
+      alu-fpu, control-unit, memory-vs-storage, memory-hierarchy, cache, l1-l2-l3-cache, cache-hit, cache-miss, ram,
+      dram, sram, ssd-drive, motherboard, bus, pcie-slot, dimm-slot, gpu, graphics-card, vram, hbm,
+      through-silicon-via, memory-wall, flops, cuda, cuda-kernel, cuda-tensor-cores, tpu, asic, dsp,
+      operating-system, os-kernel, driver, linux-ubuntu]
 
+  - id: comp-runtime
+    partId: part-6-computing
+    order: 27
+    title: "Programs at runtime"
+    planned: [compiler-vs-interpreter, process, thread, stack, heap, pointer, return-address, buffer, buffer-overflow,
+      memory-leak, garbage-collection, concurrency, parallelism, asynchronous-code, race-condition, lock-mutex,
+      deadlock]
+
+  - id: comp-networks
+    partId: part-6-computing
+    order: 28
+    title: "Networks and the internet"
+    planned: [frequency-wavelength, radio-frequency-tradeoffs, cell-towers, four-g-lte, five-g, satellite-sos,
+      internet-vs-carrier-calls, wifi, router, modem, isp, ethernet, hub, network-switch, switching-capacity,
+      mac-address, protocol, packet, internet-protocol, ip-address, public-vs-private-ip, static-vs-dynamic-ip, nat,
+      port, dns, tcp, udp, client-server, http, tls, fips, api, json, rest, grpc, bandwidth, throughput, latency,
+      bits-vs-bytes-units, link-aggregation, decibel, antenna-gain, dbi, dbd, wifi-halow, lora-radio,
+      wireless-trilemma, fleet, gis]
+
+  - id: comp-software
+    partId: part-6-computing
+    order: 29
+    title: "Software engineering practices"
+    planned: [version-control, pull-request, dependency, virtual-environment, sdk, abstraction-layer, semantic-layer,
+      unit-test, integration-test, test-driven-development, ci-cd, logging, data-validation-pydantic,
+      flask-vs-fastapi, backlog]
+
+  # ---------------------------------------------------------------------------
   # Part 7: ML systems and MLOps
-  - { id: sys-hardware, partId: part-7-mlsys, order: 30, title: "Hardware for ML" }
-  - { id: sys-distributed, partId: part-7-mlsys, order: 31, title: "Distributed systems" }
-  - { id: sys-serving, partId: part-7-mlsys, order: 32, title: "Serving and deploying models" }
-  - { id: sys-monitoring, partId: part-7-mlsys, order: 33, title: "Monitoring and the ML lifecycle" }
+  # ---------------------------------------------------------------------------
+  - id: sys-hardware
+    partId: part-7-mlsys
+    order: 30
+    title: "Hardware for ML"
+    planned: [memory-bandwidth, compute-vs-memory-bound, arithmetic-intensity, ml-hardware-priorities,
+      gpu-utilization, gpu-interconnect, tensor-pipeline-parallelism, video-engines, system-bottleneck]
+
+  - id: sys-distributed
+    partId: part-7-mlsys
+    order: 31
+    title: "Distributed systems"
+    planned: [distributed-system, cluster-node, horizontal-vs-vertical-scaling, load-balancing, replication,
+      network-partition, consistency, availability, partition-tolerance, cap-theorem, eventual-consistency,
+      idempotency, message-queue, database-sharding, hotspot, containers, docker, kubernetes, system-cold-start]
+
+  - id: sys-serving
+    partId: part-7-mlsys
+    order: 32
+    title: "Serving and deploying models"
+    planned: [inference-vs-serving, serving-throughput, tokens-per-second, tail-latency, slos, batching,
+      dynamic-batching, kv-cache, ml-cold-start, quantization, distillation, pruning, model-compilation, onnx,
+      triton-inference-server, model-registry, mlflow, feature-store, shadow-deployment, canary-deployment,
+      ab-testing, rollback, on-device-ml]
+
+  - id: sys-monitoring
+    partId: part-7-mlsys
+    order: 33
+    title: "Monitoring and the ML lifecycle"
+    planned: [observability, telemetry, opentelemetry, otlp, experiment-tracking, reproducibility, data-versioning,
+      model-data-drift, concept-vs-data-drift, training-serving-skew, feedback-loops, retraining-triggers]

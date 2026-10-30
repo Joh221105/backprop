@@ -1,8 +1,47 @@
 # yaml-language-server: $schema=./schema/collisions.schema.json
 #
-# Term collisions: one word, several meanings, each its own concept.
-# Every written member needs a `disambiguation` note and a compare card
-# pairing it with another member. Groups are added as their concepts are
-# planned (see the PRD's "Term collisions to disambiguate" table).
+# Term collisions (PRD: Term collisions to disambiguate): one word or a
+# confusable set, each meaning its own concept. Every written member needs a
+# `disambiguation` note and a compare card pairing it with another member.
 
-groups: []
+groups:
+  - word: Kernel
+    conceptIds: [kernel-cnn, kernel-image-mask, kernel-covariance, kernel-trick, os-kernel, cuda-kernel]
+  - word: Precision
+    conceptIds: [precision-metric, numeric-precision]
+  - word: SSD
+    conceptIds: [ssd-drive, ssd-detector]
+  - word: LoRA vs LoRa
+    conceptIds: [lora, lora-radio]
+  - word: Convolution
+    conceptIds: [image-convolution, cnn-convolution]
+  - word: NMS
+    conceptIds: [detection-nms, edge-thinning-nms]
+  - word: Entropy
+    conceptIds: [information-entropy, policy-entropy]
+  - word: Bottleneck
+    conceptIds: [bottleneck-encoder-decoder, bottleneck-layer, system-bottleneck]
+  - word: Gradient
+    conceptIds: [gradient, image-gradient]
+  - word: Cold start
+    conceptIds: [system-cold-start, ml-cold-start]
+  - word: Sharding
+    conceptIds: [data-sharding, database-sharding, parameter-sharding]
+  - word: Annealing
+    conceptIds: [lr-annealing, simulated-annealing]
+  - word: Node
+    conceptIds: [graph-node, cluster-node, neuron]
+  - word: Feature
+    conceptIds: [feature, feature-map]
+  - word: Latent space vs embedding space vs feature space
+    conceptIds: [latent-space, embedding-space, feature-space]
+  - word: Batch norm vs layer norm
+    conceptIds: [batch-normalization, layer-normalization]
+  - word: Bandwidth vs throughput vs latency
+    conceptIds: [bandwidth, throughput, latency]
+  - word: Inference vs serving
+    conceptIds: [inference, inference-vs-serving]
+  - word: Concurrency vs parallelism
+    conceptIds: [concurrency, parallelism]
+  - word: Process vs thread
+    conceptIds: [process, thread]
