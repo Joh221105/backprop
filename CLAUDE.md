@@ -22,8 +22,9 @@ Backprop is a local, offline study app for AI/ML/CV concepts. **docs/PRD.md is t
 - **Phase 4 batch 2 (Part 2: ML foundations): done, spot-checked.** Modules 4-7 (82 concepts).
 - **Phase 4 batch 3 (Part 3: Deep learning): done, spot-checked.** Modules 8-12 (100 concepts).
 - **Phase 4 batch 4 (Part 4: Computer vision): done, spot-checked.** Modules 13-20 (157 concepts).
-- **Phase 4 batch 5 (Part 5: Language, agents and generative AI): done, awaiting the learner's spot-check.** Modules 21-25 (94 concepts).
-- **Next: Phase 4 batch 6 (Part 6: Computing foundations, Modules 26-29), after the spot-check.** Part 6 is an independent track: it may not build on Parts 1-5. Then Part 6 (computing, any time before Part 7) and Part 7. Writer brief template: one agent per module, then fact-check agents. One Part per batch, in curriculum order (Part 6 any time before Part 7). After each batch: validator green, an independent fact-check pass, a short batch report, then the learner spot-checks about 10% before the next batch.
+- **Phase 4 batch 5 (Part 5: Language, agents and generative AI): done, spot-checked.** Modules 21-25 (94 concepts).
+- **Phase 4 batch 6 (Part 6: Computing foundations): done, awaiting the learner's spot-check.** Modules 26-29 (123 concepts). Part 6 is an independent track: it may not build on Parts 1-5.
+- **Next: Phase 4 batch 7 (Part 7: ML systems and MLOps, Modules 30-33), after the spot-check.** Part 7 builds on Parts 5 and 6. Then Phase 5 (visuals and polish). Then Part 6 (computing, any time before Part 7) and Part 7. Writer brief template: one agent per module, then fact-check agents. One Part per batch, in curriculum order (Part 6 any time before Part 7). After each batch: validator green, an independent fact-check pass, a short batch report, then the learner spot-checks about 10% before the next batch.
 - The full curriculum map (659 planned ids) and all 20 term-collision groups are in `content/`.
 - `source-notes/` holds the learner's original notes, unedited: `tech_and_ml_notes.md`, `computer_vision_glossary.md`, `extra_terms.tsv`. Never modify them. Copy entries verbatim into `notesOriginal` (TSV entries as `Term: note`), and apply the PRD's Accuracy corrections through `notesCorrection`.
 

@@ -1,0 +1,2415 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 27: Programs at runtime (Part 6: Computing foundations, independent track).
+# What happens when code runs: compiling or interpreting it, the memory a running
+# program uses (stack, heap, pointers), the bugs that live there (buffer overflow,
+# memory leaks), processes and threads, and doing several things at once safely
+# (concurrency, parallelism, async code, race conditions, locks, deadlocks).
+# Part 6 builds on nothing outside itself: prerequisites point only to Module 26
+# or earlier concepts here. Parts 1-5 appear only in `related`.
+
+moduleId: comp-runtime
+
+lessons:
+  - id: comp-runtime-1
+    moduleId: comp-runtime
+    title: "From code to memory: how a program runs"
+    order: 1
+    conceptIds: [compiler-vs-interpreter, pointer, stack, return-address, heap]
+  - id: comp-runtime-2
+    moduleId: comp-runtime
+    title: "When memory goes wrong: overflows, leaks and cleanup"
+    order: 2
+    conceptIds: [buffer, buffer-overflow, memory-leak, garbage-collection]
+  - id: comp-runtime-3
+    moduleId: comp-runtime
+    title: "Processes, threads and doing many things at once"
+    order: 3
+    conceptIds: [process, thread, concurrency, parallelism, asynchronous-code]
+  - id: comp-runtime-4
+    moduleId: comp-runtime
+    title: "Sharing safely: races, locks and deadlocks"
+    order: 4
+    conceptIds: [race-condition, lock-mutex, deadlock]
+
+concepts:
+  # -------------------------------------------------------------------------
+  # Lesson 1: From code to memory
+  # -------------------------------------------------------------------------
+  - id: compiler-vs-interpreter
+    term: "Compiler vs interpreter"
+    aliases: ["compiled vs interpreted languages"]
+    lessonId: comp-runtime-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [instruction, cpu]
+    related: [model-compilation, cuda, sdk, process]
+    compareWith: []
+    bridges:
+      - conceptId: instruction
+        relation: extends
+        sentence: "A CPU can only run machine instructions; a compiler and an interpreter are the two ways to get from the code you write to those instructions."
+    definition: "A compiler translates a whole program into machine instructions before it runs, producing a file the CPU can execute directly. An interpreter reads the program and carries it out step by step while it runs, with no separate translated file."
+    analogy: "Translating a book versus hiring a live interpreter. A translator turns the whole cookbook into your language once, ahead of time; afterwards you cook from it fast with no translator around. A live interpreter stands next to you and translates each line as you reach it: you can start immediately and change the recipe on the fly, but every line costs a bit of the interpreter's time, every time."
+    analogyLimit: "Real systems blur the line: most 'interpreted' languages first compile to an in-between form called bytecode, and some translate the busiest parts to machine code while the program runs (JIT). The book picture has no such middle ground."
+    simpleExplanation: null
+    deepExplanation: |
+      The CPU understands only **machine instructions** (Module 26): tiny numbered commands such as
+      "add these two registers". You write **source code** in a human-friendly language. Something
+      must bridge the gap.
+
+      1. **Compiler (ahead of time).** A program such as `gcc` reads all of your C code, checks it,
+         and writes an **executable**: a file of machine instructions for one kind of CPU and
+         operating system. You then run that file directly, without the compiler. Translation cost
+         is paid once, so the program runs fast. Many mistakes, such as a misspelled variable, are
+         caught before the program ever runs. C, C++, Rust and Go usually work this way.
+      2. **Interpreter (while running).** A program reads your code and carries out each step as it
+         goes. You can run code instantly, even one line at a time in a console, and the same
+         script runs on any machine with the interpreter. The price: the interpreter does work for
+         every step on every run, so pure interpreted code is usually slower, and many mistakes only
+         appear when the faulty line actually runs.
+      3. **The middle ground.** Most modern languages mix the two. Standard Python (CPython)
+         compiles your file to **bytecode**, a compact list of simple steps for a "virtual machine",
+         and then interprets that bytecode. Java does the same, and then a **JIT (just-in-time)
+         compiler** turns the most-used bytecode into real machine code while the program runs.
+         JavaScript engines in browsers also use JIT compilers.
+
+      "Compiled" and "interpreted" describe a language's usual *tools*, not the language itself:
+      PyPy, for example, runs Python with a JIT compiler.
+    example: |
+      **C (compiled):** `gcc hello.c -o hello` produces a file `hello` full of machine
+      instructions. You can copy it to another computer with the same CPU type and operating
+      system and run it there with no compiler installed. A misspelled variable name stops `gcc`
+      before any executable is made.
+
+      **Python (bytecode, then interpreted):** `python report.py` starts running at once. Suppose
+      line 40 has a misspelled name inside an `if` branch that only runs on Fridays. The script works
+      fine Monday to Thursday, then crashes on Friday with a `NameError`, because the interpreter
+      only discovered the mistake when it reached that line. (Python does cache its bytecode in
+      `__pycache__` folders, but that bytecode still needs the interpreter to run.)
+    confusions: |
+      **"Python is never compiled."** CPython does compile, just to bytecode rather than machine
+      code; what it skips is the ahead-of-time step to machine instructions. **"Interpreted means
+      slow, always."** JIT compilers can make interpreted-style languages fast in the busy parts.
+      **Compiler vs compiling a model:** "model compilation" in ML (Module 32) means optimizing a
+      trained network for specific hardware; it borrows the word but works on a network, not on
+      source code.
+    visual:
+      kind: diagram
+      spec: "Three lanes, left to right. Lane 1 'Compiler': source code → compiler → executable file (machine instructions) → CPU runs it (compiler no longer needed). Lane 2 'Interpreter': source code → interpreter reads and executes each step live → CPU. Lane 3 'Bytecode + JIT': source → bytecode → virtual machine interprets, with a side arrow 'hot code' → JIT → machine code."
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: pointer
+    term: "Pointer (programming)"
+    aliases: ["memory pointer"]
+    lessonId: comp-runtime-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [ram, bit-and-byte]
+    related: [heap, stack, garbage-collection, buffer-overflow]
+    compareWith: []
+    bridges:
+      - conceptId: ram
+        relation: extends
+        sentence: "Every byte of RAM has a numbered address; a pointer is simply a value that holds one of those numbers, so it says where some data lives."
+    definition: "A value that holds a memory address: the location in RAM where some data is stored, rather than the data itself. Following the pointer to that address to read or change the data is called dereferencing."
+    analogy: "A coat-check ticket. The ticket is not your coat; it is a small slip with a number that says where your coat hangs. Handing someone the ticket is much cheaper than carrying the coat around, and anyone with the ticket can go and change what is on that hanger."
+    analogyLimit: "A coat-check attendant checks that a ticket is real. A raw pointer in a language like C is just a number, so nothing stops it from pointing at the wrong place, at memory that was already freed, or at nothing at all."
+    simpleExplanation: null
+    deepExplanation: |
+      RAM is a long row of bytes, and each byte has an **address**: a number, like a house number on
+      a very long street (Module 26). A **pointer** is a variable whose value is one of those
+      addresses.
+
+      Why have them?
+
+      1. **Sharing without copying.** A 10 MB image can be passed to a function as an 8-byte
+         pointer (on today's 64-bit machines, addresses are 8 bytes) instead of copying 10 MB.
+      2. **Finding data whose place is decided at run time.** When a program asks for memory while
+         running (the heap, later in this lesson), it gets back a pointer to the new block. The
+         pointer is the only way to find that block again.
+      3. **Linking data together.** A list item can hold a pointer to the next item, so items can
+         live anywhere in memory.
+
+      **Languages differ in how much they show you.** In C and C++ you can see pointers, do
+      arithmetic on them, and point them anywhere, which is powerful and dangerous. In Python,
+      Java or JavaScript every variable that holds an object is a **reference**, a pointer the
+      language manages for you: you cannot see the number or do arithmetic on it, and it cannot
+      point at garbage.
+
+      **Common pointer bugs** (mainly in C and C++): a **null pointer** (address 0, meaning
+      "nothing") being followed, which crashes; a **dangling pointer** that still holds the address
+      of memory that was already given back; and pointer arithmetic that walks past the end of the
+      data it was meant to stay inside.
+    example: |
+      An array of four 4-byte integers starts at address 1000 (a made-up, simplified address).
+      The items live at 1000, 1004, 1008 and 1012. A pointer `p` holding 1000 points at item 0.
+      Item 3 is at 1000 + 3 × 4 = **1012**: that is exactly what C computes for `p[3]`.
+
+      In Python, `b = a` where `a` is a list does not copy the list. Both names hold a reference to
+      the same list, so `b.append(5)` also changes what you see through `a`.
+    confusions: |
+      **Pointer vs the data:** copying a pointer copies the address, not the data, so two pointers
+      can change the same thing (the Python `b = a` surprise). **Pointer vs reference:** a reference
+      is a managed pointer: same idea, but the language hides the number and keeps it valid.
+      **Pointer vs index:** an index (item 3) counts positions inside one array; a pointer is an
+      absolute address in the whole memory.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: stack
+    term: "Call stack"
+    aliases: ["stack memory", "program stack"]
+    lessonId: comp-runtime-1
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [ram, pointer, register]
+    related: [heap, return-address, thread, buffer-overflow]
+    compareWith: [heap]
+    bridges:
+      - conceptId: ram
+        relation: special-case-of
+        sentence: "The stack is one region of a program's RAM, used in a strict last-in, first-out order for the data of function calls."
+      - conceptId: pointer
+        relation: extends
+        sentence: "The CPU tracks the top of the stack with a pointer, the stack pointer, kept in a register: adding a call just moves that pointer."
+    definition: "A region of a program's memory that holds the data of the functions currently running: one block (a frame) per call, added when a function starts and removed when it returns. It works last in, first out, so the most recent call is always on top."
+    analogy: "The kitchen's pile of recipe cards. A cook working on lasagne reaches the step 'make the sauce', puts the sauce card on top of the pile and works from it. When the sauce is done, the sauce card is thrown away and the lasagne card underneath is exactly where it was left. Only the top card is ever in use, and cards come off in the reverse order they went on."
+    analogyLimit: "A real pile of cards can grow as tall as you like. The call stack has a fixed size, often a few megabytes, and a program that piles on too many calls crashes with a stack overflow."
+    simpleExplanation: |
+      When a function is called, the program needs somewhere to keep that call's local variables
+      and a note of where to go back to afterwards. It puts them in a block on top of the call stack.
+      If that function calls another, a new block goes on top. When a function finishes, its block
+      is removed and the function underneath carries on. Because blocks are only ever added or
+      removed at the top, this is extremely fast and needs no cleanup by the programmer.
+    deepExplanation: |
+      **Frames.** Each function call gets a **stack frame**: a block of memory holding the call's
+      **local variables**, some of its **arguments** (many are passed in registers instead), any
+      saved register values, and the **return address**, which says where in the calling code to
+      continue afterwards (next concept).
+
+      **Push and pop.** The CPU keeps the address of the top of the stack in a register called the
+      **stack pointer**. Calling a function moves the stack pointer to make room for a new frame
+      (a **push**); returning moves it back (a **pop**). Nothing is searched for and nothing needs to
+      be tidied: the old frame's bytes are simply treated as free space and overwritten by the next
+      call. That is why stack memory is so fast, and why it is **automatic**: local variables
+      disappear the moment their function returns.
+
+      **Last in, first out (LIFO).** A function always returns before the function that called it,
+      so frames leave in the reverse order they arrived. The stack's shape at any moment is the
+      chain of calls currently in progress; an error message's "stack trace" is a printout of it.
+
+      **Limits.**
+
+      - **Fixed, modest size.** Commonly about 8 MB for a program's main thread on Linux and 1 MB on
+        Windows by default (both adjustable). Every thread (a separate line of execution inside a program, Lesson 3) gets its own stack.
+      - **Known sizes only.** The compiler must know how much room each frame needs, so data whose
+        size is decided while running, or that must outlive the function, goes on the heap instead.
+      - **Stack overflow.** Recursion that never stops, or very deep recursion, keeps adding frames
+        until the stack runs out, and the program crashes. Python guards against this with a
+        recursion limit (1,000 calls deep by default) that raises an error before the real stack fills.
+
+      Do not confuse the call stack with the general "stack" data structure: the call stack is one
+      use of that LIFO idea, built into how programs run.
+    example: |
+      `main()` calls `area(3, 4)`, which calls `multiply(3, 4)`.
+
+      1. Stack: [`main`]
+      2. `main` calls `area`: [`main`, `area` (w = 3, h = 4, return address in `main`)]
+      3. `area` calls `multiply`: [`main`, `area`, `multiply` (a = 3, b = 4, return address in `area`)]
+      4. `multiply` returns 12: its frame is popped, leaving [`main`, `area`]
+      5. `area` returns 12: [`main`]
+
+      Stack overflow, with made-up but plausible sizes: if each frame of a recursive function takes
+      1 KB and the stack is 8 MB, the program can go about 8 × 1024 = **8,192** calls deep before it
+      crashes.
+    confusions: |
+      **Stack vs heap:** the stack holds call frames, is automatic and LIFO, and is small; the heap
+      (later in this lesson) holds data of any size that you ask for explicitly and that lives until
+      it is freed. **Call stack vs stack data structure:** the call stack is a specific region the
+      CPU and compiler manage; a stack data structure is any LIFO container in your own code.
+      **Stack overflow vs buffer overflow:** a stack overflow is running out of stack space; a buffer
+      overflow (Lesson 2) is writing past the end of one piece of data.
+    visual:
+      kind: interactive
+      spec: "A vertical stack of frames growing upward. Buttons 'call' and 'return' step through main → area(3,4) → multiply(3,4) and back; each frame shows its local variables and a return-address tag pointing to a line in the caller's code; a 'stack pointer' arrow marks the top. A 'recurse forever' button keeps pushing frames until a red 'stack overflow' bar is hit."
+    # From source-notes/tech_and_ml_notes.md ("How RAM storage is separated"). Accurate; the
+    # explanation adds frames and return addresses.
+    notesOriginal: |
+      How RAM storage is separated:
+      - Stack: LIFO, things with known size, very fast (neatly stacked), but small (if stack overflows, it crashes)
+    notesCorrection: null
+
+  - id: return-address
+    term: "Return address"
+    aliases: []
+    lessonId: comp-runtime-1
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [stack, instruction]
+    related: [buffer-overflow, pointer]
+    compareWith: []
+    bridges:
+      - conceptId: stack
+        relation: extends
+        sentence: "Every frame on the call stack carries a return address: the bookmark that says where the caller should continue once this call ends."
+    definition: "The memory address of the instruction the CPU should run after the current function finishes: the spot in the calling code right after the call. It is saved on the call stack when the function is called."
+    analogy: "A bookmark on the recipe card underneath. Before the cook starts the sauce card, they mark 'continue at step 4' on the lasagne card. When the sauce is done, the bookmark says exactly where to pick up."
+    analogyLimit: "A cook would notice a bookmark that had been moved to a nonsense page. The CPU does not question the return address: whatever number is stored there when the function ends is where it jumps."
+    simpleExplanation: null
+    deepExplanation: |
+      A program is a list of instructions in memory, and the CPU keeps the address of the next one
+      to run in a register (the **program counter**, or instruction pointer). A function call is a
+      jump to somewhere else in that list. To jump **back**, the CPU must remember where it came from.
+
+      Steps of a call on a typical CPU:
+
+      1. The calling code reaches a **call** instruction.
+      2. The CPU saves the address of the instruction right after the call, the **return address**,
+         onto the call stack, as part of the new function's frame.
+      3. The CPU jumps to the start of the function, which runs.
+      4. At the end, a **return** instruction takes the return address off the stack and jumps to it.
+      5. The caller carries on from the very next instruction.
+
+      Because each frame keeps its own return address, calls can nest to any depth (until the stack
+      runs out) and still unwind in the right order.
+
+      **Why security people care.** The return address sits in ordinary stack memory, right next to
+      the function's local variables. If a bug lets a program write past the end of a local
+      variable, it can overwrite the return address, and when the function returns the CPU jumps
+      wherever the corrupted value says. That is the classic danger of a buffer overflow (Lesson 2),
+      and why modern systems add defences around the return address.
+    example: |
+      In `main`, the instruction `call greet` sits at address 0x401020 and takes 5 bytes, so the
+      next instruction is at 0x401025 (made-up addresses; 0x means the number is written in
+      hexadecimal, base 16). When `greet` is called, 0x401025 is saved in its frame. When `greet`
+      finishes, the CPU reads 0x401025 from the stack and jumps there, continuing `main` right after
+      the call.
+    confusions: |
+      **Return address vs return value:** the return value is the result a function hands back (such
+      as 12 from `multiply`); the return address is where the CPU continues afterwards. **Return
+      address vs pointer:** a return address is a kind of address, like a pointer's value, but it
+      points into the program's instructions, not at data, and the CPU manages it automatically.
+    # From source-notes/tech_and_ml_notes.md (inside the Buffer entry). The same block is shown on
+    # buffer-overflow. Accurate.
+    notesOriginal: |
+      - Buffer Overflow
+        - when you allocate 4 Bytes in your RAM to hold data, e.g., a 4 letter word
+          - someone types in a 24 letter word, and there is no validation to check length of word, trying to cram 24 letters into 4 bytes, causes it to overflow and corrupt adjacent cells
+            - can be used to run malicious commands by targeting the Return Address (tells CPU where to go after running a sub-task)
+    notesCorrection: null
+
+  - id: heap
+    term: "Heap memory"
+    aliases: ["free store"]
+    lessonId: comp-runtime-1
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [ram, pointer, stack]
+    related: [memory-leak, garbage-collection, thread, process]
+    compareWith: [stack]
+    bridges:
+      - conceptId: stack
+        relation: contrasts
+        sentence: "The stack hands out memory automatically in strict call order; the heap hands out blocks of any size on request, in any order, and they stay until freed."
+      - conceptId: pointer
+        relation: extends
+        sentence: "Every heap allocation comes back as a pointer: the address is the only way to find that block again."
+    definition: "A large region of a program's memory for data whose size or lifetime is only known while the program runs. The program asks for a block of any size, gets back a pointer to it, and the block stays until it is freed, by the programmer or automatically."
+    analogy: "The kitchen's big storeroom. A cook can put a container of any size on any free shelf and gets a shelf label (the pointer) to find it again. Containers stay there after the dish that needed them is done, until someone clears them. Finding free space and keeping track of labels takes more effort than grabbing the top recipe card from the pile."
+    analogyLimit: "Storeroom shelves are visible to everyone and easy to audit. Heap blocks are just bytes; if the last label for a block is lost, nobody can find it again, yet the space stays taken."
+    simpleExplanation: null
+    deepExplanation: |
+      The stack cannot hold everything. Its frames vanish when a function returns, and the compiler
+      must know each frame's size in advance. But programs constantly need memory that is **sized at
+      run time** (a list that grows as a user adds items, an image whose size comes from the file)
+      or that must **outlive the function** that created it. That is what the heap is for.
+
+      How it works:
+
+      1. **Allocate.** The program asks an **allocator** (part of the language's runtime library)
+         for, say, 4,000,000 bytes. The allocator finds a free stretch of the heap, marks it as used,
+         and returns a **pointer** to it. In C this is `malloc`; in C++ `new`; in Python or Java,
+         every object you create is placed on the heap for you.
+      2. **Use.** The program reaches the block through the pointer, from any function that has a
+         copy of it.
+      3. **Free.** When the data is no longer needed, the block must be given back: by hand in C
+         (`free`) and C++ (`delete`), or automatically by garbage collection (Lesson 2) in Python,
+         Java, JavaScript and Go.
+
+      **Trade-offs.** The heap is large (it can use most of the RAM the operating system gives the
+      program) and flexible, but slower than the stack: allocating means searching for a fitting
+      gap and doing bookkeeping, reaching data means following a pointer, and after many
+      allocations and frees the free space breaks into scattered gaps (**fragmentation**). Forget to
+      free a block and it stays taken for nothing: a memory leak (Lesson 2).
+
+      The heap here has nothing to do with the "heap" data structure (a tree used for priority
+      queues). They just share the name.
+    example: |
+      A C program reads a photo whose size, 1000 × 1000 gray pixels at 1 byte each, it only learns
+      from the file. It allocates 1000 × 1000 = **1,000,000 bytes** on the heap with `malloc` and gets
+      back a pointer, say to address 5,000,000 (made up). A local variable `img` on the stack holds
+      just that 8-byte pointer. The function can return `img` to its caller: the stack frame
+      disappears, but the 1,000,000-byte block stays on the heap until someone calls `free(img)`.
+    confusions: |
+      **Heap vs stack:** heap blocks have any size and live until freed; stack frames have fixed sizes
+      and vanish when their function returns. A local variable can be a pointer on the stack that
+      points to a block on the heap: both are involved. **Heap memory vs heap data structure:**
+      unrelated despite the shared name. **Heap vs RAM:** the heap is one region of the RAM a program
+      uses; the stack and the program's code are other regions.
+    visual:
+      kind: diagram
+      spec: "A program's memory drawn as one tall bar: code at the bottom, then the heap (scattered blocks of different sizes with free gaps between them), empty space, and the stack at the top (neat frames). An arrow from a variable 'img' in a stack frame points to a 1,000,000-byte block on the heap."
+    # From source-notes/tech_and_ml_notes.md ("How RAM storage is separated"). Accurate; the note's
+    # "have to clean up" applies to manual languages, and garbage collection is taught in Lesson 2.
+    notesOriginal: |
+      How RAM storage is separated:
+      - Heap: Large, empty space, can drop in any sized items, slower (messy), have to look at pointers to find the data, have to clean up unused memory or it causes memory leak (using RAM for no reason)
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 2: When memory goes wrong
+  # -------------------------------------------------------------------------
+  - id: buffer
+    term: "Buffer (memory)"
+    aliases: ["data buffer"]
+    lessonId: comp-runtime-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [ram]
+    related: [buffer-overflow, packet, bandwidth, vram]
+    compareWith: []
+    bridges:
+      - conceptId: ram
+        relation: special-case-of
+        sentence: "A buffer is an ordinary stretch of RAM with one job: holding data for a moment while it moves between two places that work at different speeds or in different chunk sizes."
+    definition: "A fixed-size area of memory that temporarily holds data while it moves from one place to another, such as from a file, a network or a keyboard into a program. It lets the sender and the receiver work at their own pace."
+    analogy: "The pass in a restaurant kitchen: the shelf where finished plates wait between the cooks and the waiters. Cooks put plates down when they are ready; waiters pick them up when they are free. Neither has to wait for the other at every single plate, but the shelf only holds so many plates."
+    analogyLimit: "A full shelf is obvious to a cook, who stops adding plates. A program only knows a buffer is full if the code checks the size; without that check it keeps writing past the end (a buffer overflow, next)."
+    simpleExplanation: null
+    deepExplanation: |
+      Data rarely flows smoothly from where it comes from to where it is used. A disk delivers it in
+      blocks, a network in bursts of packets, a keyboard one key at a time, while the program wants
+      to process it in its own chunks. A **buffer** sits in between.
+
+      How it is used:
+
+      1. **Set aside** a fixed number of bytes, for example 4,096.
+      2. **Fill** it from the source (one read from the file or network fills up to 4,096 bytes).
+      3. **Drain** it: the program processes what is in the buffer.
+      4. **Repeat** until the data runs out.
+
+      Why bother:
+
+      - **Fewer, bigger trips.** Each request to a disk or network has a fixed overhead, so moving
+        data in large chunks is much cheaper than moving it one byte at a time.
+      - **Smoothing out speed differences.** A video player keeps a few seconds of video in a buffer,
+        so a short network hiccup doesn't freeze the picture. That is the "buffering..." you see when
+        the buffer runs empty.
+      - **Decoupling.** The producer and the consumer can each run at their own pace.
+
+      A buffer can live on the stack (a fixed array declared inside a function) or on the heap. Its
+      key property is that its **size is fixed**: code that puts data into it must never put in more
+      than fits.
+    example: |
+      A program reads a 1,000,000-byte file using a 4,096-byte buffer. 244 full reads cover
+      244 × 4,096 = 999,424 bytes, and one last read gets the remaining 576 bytes: **245 reads** in
+      total instead of a million one-byte reads.
+    confusions: |
+      **Buffer vs cache:** a cache (Module 26) keeps copies of data you might need *again* to avoid
+      slow trips; a buffer holds data *in transit* once. **Buffer vs the heap or stack:** those are
+      regions of memory; a buffer is a use of some memory inside either. **Buffer (memory) vs replay
+      buffer:** a replay buffer in reinforcement learning (Module 23) is a store of past experience
+      for training, a different idea that borrowed the word.
+    # From source-notes/tech_and_ml_notes.md. Accurate. Its sub-bullets are shown on buffer-overflow.
+    notesOriginal: |
+      Buffer: temporary storage in RAM that holds data while it is being moved from one place to another
+    notesCorrection: null
+
+  - id: buffer-overflow
+    term: "Buffer overflow"
+    aliases: ["buffer overrun"]
+    lessonId: comp-runtime-2
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [buffer, stack, return-address]
+    related: [pointer, compiler-vs-interpreter, data-validation-pydantic]
+    compareWith: [memory-leak]
+    bridges:
+      - conceptId: buffer
+        relation: extends
+        sentence: "A buffer has a fixed size; a buffer overflow is what happens when code writes more data into it than fits, and the extra spills into whatever memory comes next."
+      - conceptId: return-address
+        relation: contrasts
+        sentence: "The return address should only ever be written by the CPU during a call; a stack buffer overflow is dangerous because it can overwrite that return address with attacker-chosen data."
+    definition: "A bug where a program writes more data into a buffer than it can hold, so the extra bytes overwrite neighbouring memory. It can crash the program, corrupt data, or, in the worst case, let an attacker change what the program does."
+    analogy: "Twenty-four plates pushed onto a pass shelf built for four. The extra plates slide onto the next shelf over, knocking off whatever was there, including the card telling the cook which recipe step to go back to. If someone deliberately places a fake card in the pile, the cook may follow the fake instructions."
+    analogyLimit: "Plates fall off visibly. Overflowing bytes silently replace other bytes, and the program may run on with corrupted data and only crash, or misbehave, much later."
+    simpleExplanation: |
+      A buffer is a fixed-size box of memory, and right next to it in memory sit other important
+      things. If the program copies in more data than the box holds and never checks the length, the
+      extra data spills over and overwrites those neighbours. When the neighbour is the return address
+      on the call stack, the program will jump to the wrong place when the function ends: usually it
+      just crashes, but a carefully crafted input could steer it to run an attacker's choice of code.
+      The fix is to always check lengths, or to use a language that checks them for you.
+    deepExplanation: |
+      **Why it can happen at all.** In C and C++, an array is just a starting address plus a size the
+      programmer is expected to respect. Copying with functions that don't check sizes (the classic
+      `strcpy` and `gets`) keeps writing until the input ends, whatever the buffer's size. Memory has
+      no fences between variables, so the extra bytes land in whatever comes next.
+
+      **The stack case.** Suppose a function has a local 16-byte buffer for a name. Its stack frame
+      holds the buffer, then some saved values, then the **return address**. Because the copy runs
+      toward that return address, an overlong name first corrupts the saved values and then
+      overwrites the return address itself. When the function returns, the CPU jumps to whatever
+      address is now stored there.
+
+      - With random junk, the address is meaningless and the program **crashes**.
+      - With bytes an attacker chose, the jump can lead to code the attacker wants to run, which is
+        why buffer overflows have been one of the most serious kinds of security bug for decades
+        (the 1988 Morris worm spread partly through one).
+
+      Overflows on the heap are dangerous too: they corrupt neighbouring heap blocks and the
+      allocator's bookkeeping.
+
+      **Defences, in layers.**
+
+      1. **Check lengths.** Validate input size; use copying functions that take a maximum length.
+      2. **Memory-safe languages.** Python, Java, JavaScript, Go and Rust never let a write land
+         outside the data's own memory: most check every array access against its size and stop
+         with an error (JavaScript instead grows the array).
+      3. **Compiler and operating-system protections.** A **stack canary** is a secret value placed
+         just before the return address and checked before returning; if it changed, the program is
+         stopped. **Non-executable memory** stops data regions from being run as code. **Address
+         space layout randomization (ASLR)** places memory regions at random addresses each run, so
+         an attacker can't predict where to jump.
+
+      These protections make attacks much harder but do not make unchecked code safe: the first two
+      layers are the real fix.
+    example: |
+      A function reserves an 8-byte buffer for a user name and copies the input in with no length
+      check. A user types a 20-character name. The first 8 bytes fill the buffer; the remaining
+      20 - 8 = **12 bytes** are written past its end, over the neighbouring memory in the stack frame.
+      (In C a text string also needs one extra 0 byte to mark its end, so a 20-letter name actually
+      needs 21 bytes: 13 bytes spill over. That end marker is also why a 4-letter word needs 5 bytes,
+      not 4.)
+
+      Run the same idea in Python and the language refuses: writing past the end of a list raises an
+      `IndexError` instead of touching other memory.
+    confusions: |
+      **Buffer overflow vs stack overflow:** a stack overflow is the whole call stack running out of
+      space (often from runaway recursion); a buffer overflow is one piece of data spilling into its
+      neighbours, on the stack or the heap. **Buffer overflow vs memory leak:** an overflow writes
+      where it shouldn't; a leak never gives memory back. **"Only a crash bug."** An overflow that
+      merely crashes in testing may still be exploitable, so it is treated as a security bug.
+    visual:
+      kind: interactive
+      spec: "A stack frame drawn as a row of byte cells: an 8-byte buffer (blue), saved values (gray), then the return address (orange) pointing back to the caller's code. A text box lets the learner type a name; characters fill cells left to right, and beyond 8 they spill into the gray and then orange cells, which turn red. A toggle 'length check on' stops the copy at 8 bytes."
+    # From source-notes/tech_and_ml_notes.md (inside the Buffer entry). Accurate in substance; the
+    # string end-marker detail is added in the example rather than as a correction.
+    notesOriginal: |
+      - Buffer Overflow
+        - when you allocate 4 Bytes in your RAM to hold data, e.g., a 4 letter word
+          - someone types in a 24 letter word, and there is no validation to check length of word, trying to cram 24 letters into 4 bytes, causes it to overflow and corrupt adjacent cells
+            - can be used to run malicious commands by targeting the Return Address (tells CPU where to go after running a sub-task)
+    notesCorrection: null
+
+  - id: memory-leak
+    term: "Memory leak"
+    aliases: []
+    lessonId: comp-runtime-2
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [heap, pointer]
+    related: [garbage-collection, logging, process]
+    compareWith: [buffer-overflow]
+    bridges:
+      - conceptId: heap
+        relation: extends
+        sentence: "Heap blocks stay taken until they are freed; a memory leak is heap memory that is never freed even though the program no longer needs it."
+      - conceptId: pointer
+        relation: extends
+        sentence: "In C, losing the last pointer to a heap block makes that block impossible to free: the address was the only way back to it."
+    definition: "Memory a program keeps holding after it no longer needs it, because it is never given back. The program's memory use then grows over time, which can slow the machine and eventually crash the program."
+    analogy: "Containers left in the storeroom after their dishes are long finished. Each one takes a shelf. Nobody needs them, but nobody clears them either, so over weeks the storeroom fills until there's no room for today's ingredients."
+    analogyLimit: "A full storeroom is visible at a glance. A leak is invisible from inside the code: the program just looks slowly bigger in a memory monitor, and the cause can be one forgotten line run millions of times."
+    simpleExplanation: null
+    deepExplanation: |
+      A leak is about **memory that is no longer needed but still held**. How it happens depends on
+      who frees memory.
+
+      **In manual languages (C, C++).** Every heap block must be freed by hand. Two classic ways to
+      leak:
+
+      1. **Forgetting to free**, often on an early return or error path that skips the `free` call.
+      2. **Losing the pointer**: overwriting the only variable that held a block's address. The block
+         is still marked as used, but nothing can reach it to free it.
+
+      **In garbage-collected languages (Python, Java, JavaScript, Go).** The garbage collector (next
+      concept) frees any object the program can no longer reach. So "forgot to free" can't happen,
+      but leaks still do: if your program **keeps a reference** to data it will never use again, the
+      collector must assume it is still needed. Common causes:
+
+      - a cache or dictionary that only ever grows,
+      - a global list where every request appends something,
+      - event handlers or callbacks registered and never removed.
+
+      **Why small leaks matter.** A leak of a few kilobytes per request is invisible in a quick test
+      but adds up in a server that runs for weeks. Memory use climbs, the machine slows as the
+      operating system starts swapping memory to disk, and finally the program is killed or crashes
+      for lack of memory. When the process ends, the operating system takes back all its memory, so
+      leaks matter most in long-running programs.
+
+      **Finding them.** Watch memory use over time (it should level off, not keep climbing), then use
+      tools that show which objects or allocation sites keep growing.
+    example: |
+      A web server leaks 2 KB on every request, through a log list that is never cleared (made-up but
+      realistic numbers). At 500,000 requests a day it grows by 500,000 × 2 KB = **1,000,000 KB, about
+      1 GB per day**. In a one-minute test, 100 requests leak 200 KB, which nobody notices. On a
+      server with 4 GB to spare, the process runs out of memory and is killed after about
+      4 GB / 1 GB per day = **4 days**.
+    confusions: |
+      **"Garbage collection means no leaks."** It removes unreachable objects only; reachable but
+      useless data (a growing cache) still leaks. **Leak vs high memory use:** a program that needs a
+      lot of memory and levels off is not leaking; a leak keeps growing with time or work done.
+      **Memory leak vs buffer overflow:** a leak never returns memory; an overflow writes past the
+      end of a buffer.
+    # From source-notes/tech_and_ml_notes.md ("How RAM storage is separated"): the note defines a
+    # memory leak inside the Heap line. Same line as on `heap`. Accurate.
+    notesOriginal: |
+      How RAM storage is separated:
+      - Heap: Large, empty space, can drop in any sized items, slower (messy), have to look at pointers to find the data, have to clean up unused memory or it causes memory leak (using RAM for no reason)
+    notesCorrection: null
+
+  - id: garbage-collection
+    term: "Garbage collection"
+    aliases: ["garbage collector", "automatic memory management"]
+    lessonId: comp-runtime-2
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [heap, memory-leak, pointer]
+    related: [compiler-vs-interpreter, process]
+    compareWith: []
+    bridges:
+      - conceptId: memory-leak
+        relation: fixes-flaw-in
+        sentence: "Garbage collection fixes the manual-freeing kind of memory leak: the runtime frees heap objects that nothing can reach any more, so forgetting to free is impossible."
+      - conceptId: pointer
+        relation: extends
+        sentence: "The collector decides what is garbage by following pointers (references): anything no chain of references reaches can be freed."
+    definition: "Automatic freeing of heap memory: the language runtime finds objects the program can no longer reach and gives their memory back, so the programmer never frees memory by hand. Python, Java, JavaScript, C# and Go all use it."
+    analogy: "A cleaner who walks the storeroom and checks every container against the open order tickets. Anything no ticket refers to, directly or through another container's label, is thrown out. Cooks never have to remember to clear shelves, but the cleaner's rounds take time, and a container still listed on some forgotten ticket is never removed."
+    analogyLimit: "A cleaner can use judgment about what looks abandoned. The collector cannot: it frees only what is unreachable, so data you still reference but will never use again stays forever."
+    simpleExplanation: null
+    deepExplanation: |
+      **The idea: reachability.** A program can only use an object if it can get to it, starting from
+      its **roots** (local variables on the stacks, global variables) and following references.
+      Anything that no chain of references reaches is garbage: no code can ever use it again, so its
+      memory can safely be freed.
+
+      Two main ways to find garbage:
+
+      1. **Reference counting.** Each object keeps a count of how many references point to it. When
+         the count drops to 0, it is freed at once. Simple and immediate, but two objects that refer
+         to each other (a **cycle**) keep each other's count at 1 forever. CPython uses reference
+         counting plus an extra collector that looks for unreachable cycles.
+      2. **Tracing (mark and sweep).** Every so often, the collector starts from the roots, **marks**
+         everything it can reach, then **sweeps** away everything unmarked. Cycles are no problem.
+         Java, JavaScript engines, C# and Go use tracing collectors.
+
+      **What it costs.** Collection uses CPU time and some extra memory, and some collectors briefly
+      **pause** the program while they work. Modern collectors keep pauses short, but programs with
+      strict timing needs (games, trading systems, some embedded code) often prefer manual memory
+      management or languages such as Rust, which free memory at compile-time-determined points
+      without a collector.
+
+      **What it does not fix.** It prevents leaks from forgotten frees and the dangling-pointer bugs of
+      manual freeing. It cannot free objects you still reference by accident, so leaks through
+      lingering references remain possible.
+    example: |
+      In Python: `a = [1, 2, 3]` creates a list with a reference count of 1. `b = a` raises it to 2.
+      `del a` drops it to 1 (the list survives: `b` still uses it). `b = None` drops it to **0**, and
+      the list is freed immediately.
+
+      A cycle: `x = {}`, `y = {}`, then `x["other"] = y` and `y["other"] = x`. After `del x` and `del y`,
+      each dictionary still has a count of 1 from the other, so counting alone never frees them;
+      Python's cycle collector finds that neither is reachable from the program and frees both.
+    confusions: |
+      **Garbage collection vs leak-proof:** reachable but unused data is never collected. **Garbage
+      collection vs the stack:** stack frames were always freed automatically on return; garbage
+      collection is about the heap. **Garbage collection vs deleting a variable:** `del a` in Python
+      removes a name, not necessarily the object; the object goes only when nothing references it.
+    notesOriginal: null
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 3: Processes, threads and doing many things at once
+  # -------------------------------------------------------------------------
+  - id: process
+    term: "Process (operating system)"
+    aliases: ["OS process"]
+    lessonId: comp-runtime-3
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [operating-system, ram, stack, heap]
+    related: [os-kernel, containers, cpu, compiler-vs-interpreter]
+    compareWith: [thread]
+    bridges:
+      - conceptId: operating-system
+        relation: extends
+        sentence: "The operating system's main job of sharing one machine among many programs is done process by process: each running program gets its own walled-off memory and its turn on the CPU."
+      - conceptId: heap
+        relation: extends
+        sentence: "Each process owns a full memory layout of its own: its code, its heap, and a stack for each of its threads."
+    definition: "A running instance of a program, with its own private memory space that the operating system walls off from every other process. Opening the same app twice gives two processes."
+    analogy: "A separate restaurant with its own kitchen. Everything inside, the storeroom, the counters and the recipe cards, belongs to that restaurant alone. A fire in one restaurant's kitchen doesn't spread to the restaurant next door, and the two can only cooperate by sending orders to each other, not by reaching into each other's fridges."
+    analogyLimit: "Restaurants each have their own building and staff. Processes share one machine: the operating system keeps switching the same CPU cores between them, and it can deliberately set up shared memory between processes if asked."
+    simpleExplanation: null
+    deepExplanation: |
+      A **program** is a file on disk: instructions waiting to be run. A **process** is that program
+      **running**, plus everything it needs to run, managed by the operating system (Module 26).
+
+      What a process owns:
+
+      - **Its own memory space**: its code, its heap, and its stacks. The operating system and CPU
+        give each process its own private view of memory (**virtual memory**), so address 5,000 in one
+        process and address 5,000 in another are different bytes of physical RAM.
+      - **Resources**: open files, network connections, permissions.
+      - **At least one thread** (next concept), the part that actually runs instructions.
+
+      **Why the walls matter.** One process cannot read or overwrite another's memory by accident or
+      on purpose; if it tries, the operating system stops it. So a crash stays contained: one
+      misbehaving program doesn't take others down. This is why web browsers run tabs in separate
+      processes.
+
+      **The costs.** Creating a process is relatively heavy: the operating system must build a new
+      memory space and its bookkeeping. And because memory is separate, processes must cooperate
+      through deliberate channels, called **inter-process communication**: pipes, network sockets,
+      files, or a shared memory region set up on purpose. Switching the CPU from one process to
+      another also costs more than switching between threads of the same process.
+
+      Every process has a number, its **process ID (PID)**, which you see in Task Manager on Windows,
+      Activity Monitor on macOS, or `ps` and `top` on Linux.
+    example: |
+      You open two terminal windows and run `python train.py` in each. The operating system creates
+      two processes with different PIDs, say 4120 and 4121. Each has its own copy of every variable:
+      if the first sets `epoch = 10`, the second's `epoch` is unaffected. If the first crashes with an
+      error, the second keeps running. To share results, they must write to a file or send messages,
+      for example over a socket.
+    confusions: |
+      **Process vs program:** the program is the file; the process is one running instance, and one
+      program can have many processes. **Process vs thread:** a process is the container with its own
+      memory; threads are the workers inside it that share that memory. **Process vs CPU core:** a core
+      is hardware that runs instructions; a process is software the operating system schedules onto
+      cores, and there are usually far more processes than cores.
+    disambiguation: "Process and thread are often mixed up. A process is a running program with its own private memory, walled off from other processes. A thread is a single line of execution inside a process, sharing that process's memory with its other threads."
+    # From source-notes/tech_and_ml_notes.md. Accurate ("can't touch" is the default; shared memory
+    # between processes is possible only when set up deliberately, explained above).
+    notesOriginal: |
+      Process: unit of execution, independent program with its own memory space, two processes cant touch each other's memory
+      - heavy to create, crashes stay contained
+    notesCorrection: null
+
+  - id: thread
+    term: "Thread"
+    aliases: ["thread of execution"]
+    lessonId: comp-runtime-3
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [process, stack, heap, core]
+    related: [race-condition, lock-mutex, cuda-kernel, os-kernel]
+    compareWith: [process, asynchronous-code]
+    bridges:
+      - conceptId: process
+        relation: contrasts
+        sentence: "Processes are walled off from each other; threads live inside one process and share its memory, which makes them cheap to create and quick to share data, but able to trip over each other."
+      - conceptId: stack
+        relation: extends
+        sentence: "Each thread gets its own call stack, because each one is in the middle of its own chain of function calls."
+    definition: "A single sequence of instructions running inside a process. A process can have many threads; each has its own call stack and place in the code, but all of them share the process's heap and other memory."
+    analogy: "Several cooks working in the same kitchen. Each cook has their own pile of recipe cards (their own stack) and is at their own step, but they all share the same storeroom and counters (the heap). That makes passing ingredients instant, and it is also how two cooks end up reaching for the same pan."
+    analogyLimit: "Cooks can see and talk to each other and naturally avoid collisions. Threads have no awareness of each other at all: unless the code adds explicit coordination, they will happily overwrite each other's work."
+    simpleExplanation: null
+    deepExplanation: |
+      A process is the container; a **thread** is what actually runs. Every process starts with one
+      thread, and the program can start more.
+
+      **Private to each thread:**
+
+      - its own **call stack** (its local variables and chain of calls),
+      - its own place in the code (its own program counter) and register values.
+
+      **Shared by all threads of a process:**
+
+      - the **heap** and global variables,
+      - the program's code, open files and network connections.
+
+      **Why use threads?**
+
+      1. **Keep responsive.** One thread waits for a slow download while another keeps the user
+         interface reacting to clicks.
+      2. **Use several cores.** The operating system can run different threads of one process on
+         different CPU cores at the same instant.
+      3. **Cheap cooperation.** Threads are lighter to create than processes, and sharing data is as
+         easy as reading the same variable: no pipes or messages needed.
+
+      **The catch.** Shared memory is shared risk. Two threads changing the same data at once can
+      corrupt it (a race condition, Lesson 4), and fixing that with locks brings its own failure, the
+      deadlock, where threads wait for each other forever (also Lesson 4). And because threads share one memory space, a thread that crashes the process (for
+      example by reading an invalid address) takes every other thread down with it.
+
+      The operating system's scheduler decides which threads run on which cores and when. On one
+      core it switches between threads every few milliseconds, which is how a single core can make
+      progress on many threads (concurrency, next).
+    example: |
+      A photo app has one process with three threads. Thread 1 draws the window and handles clicks.
+      Thread 2 loads a 50 MB photo from disk. Thread 3 builds small preview images. All three see the
+      same photo data on the heap, so thread 3 can start on previews the moment thread 2 has loaded
+      the photo, with no copying. Each thread's local variables, though, sit on its own stack: thread
+      2's loop counter `i` and thread 3's `i` are different variables.
+    confusions: |
+      **Thread vs process:** separate memory (process) vs shared memory inside one process (thread).
+      **Thread vs core:** a core is hardware; a thread is software scheduled onto a core, and there can
+      be thousands of threads on a machine with 8 cores. **More threads does not always mean faster:**
+      in standard Python (CPython), a lock called the global interpreter lock lets only one thread run
+      Python code at a time, so threads help with waiting but not with pure computation (see
+      parallelism). **Thread vs async task:** async code runs many tasks on a single thread (end of
+      this lesson).
+    disambiguation: "Process and thread are often mixed up. A thread is a single line of execution inside a process and shares that process's memory with its other threads. A process is a whole running program with its own private memory, walled off from other processes."
+    # From source-notes/tech_and_ml_notes.md. Accurate.
+    notesOriginal: |
+      Thread: same as process, but within a process and shares the process's memory with other threads in the same process
+      - light to create, shared memory can cause race conditions and deadlocks
+    notesCorrection: null
+
+  - id: concurrency
+    term: "Concurrency"
+    aliases: []
+    lessonId: comp-runtime-3
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [thread, process, core, operating-system]
+    related: [message-queue, flask-vs-fastapi]
+    compareWith: [parallelism]
+    bridges:
+      - conceptId: thread
+        relation: extends
+        sentence: "Threads are the usual way to write concurrent code: several threads, each a task in progress, whose work the operating system interleaves."
+      - conceptId: core
+        relation: contrasts
+        sentence: "A core runs one stream of instructions at a time, yet a single core can still be concurrent by switching quickly between tasks."
+    definition: "Structuring a program so that several tasks are in progress during the same stretch of time, with their steps interleaved. The tasks may take turns on one core or truly run at once; concurrency is about dealing with many things at once, not necessarily doing them at the same instant."
+    analogy: "One cook handling three dishes. Put the rice on, chop vegetables while it cooks, stir the soup, back to the vegetables. All three dishes are in progress over the same half hour, though at any single moment the cook's hands are on only one of them."
+    analogyLimit: "A cook decides when to switch. With threads, the operating system usually decides, and it can switch at almost any instruction, which is exactly what makes shared data dangerous (race conditions, Lesson 4)."
+    simpleExplanation: |
+      Concurrency means having several tasks under way during the same period, with the computer
+      moving between them. Even a single core can do this: it runs a bit of one task, then switches to
+      another, so quickly that all of them seem to progress together. The point is to keep the
+      computer busy and responsive, for example by working on something else while one task waits for
+      a file or the network. Concurrency is about how tasks are organized; whether two of them really
+      run at the same instant is a separate question, called parallelism.
+    deepExplanation: |
+      **The problem it solves.** Most programs spend a lot of time **waiting**: for a disk, a network
+      reply, a user's click. A program that does one task at a time sits idle during every wait.
+      Concurrency lets other tasks use that time, and keeps an app responsive while slow work runs.
+
+      **How one core does it: time slicing.** The operating system's scheduler gives a thread the core
+      for a short **time slice** (typically a few milliseconds), then saves that thread's registers and
+      loads another's, a **context switch**. A thread that starts waiting for input gives up the core
+      at once. To a human, dozens of threads seem to run simultaneously. On one core this is genuine
+      concurrency (several tasks truly in progress); only the simultaneity is an illusion.
+
+      **Concurrency vs parallelism.** Go co-creator Rob Pike's summary: concurrency is about *dealing
+      with* lots of things at once; parallelism is about *doing* lots of things at once.
+
+      | | One core | Several cores |
+      | --- | --- | --- |
+      | Interleaved tasks | Concurrent, not parallel | Concurrent and parallel |
+      | Single task | Neither | Parallel only if the task itself is split up |
+
+      With several cores, the scheduler runs some threads truly at once *and* interleaves the rest, so
+      real programs are usually both.
+
+      **Ways to write concurrent code:**
+
+      - **Several processes:** strong isolation, sharing by messages.
+      - **Several threads:** shared memory, cheap, but needs care.
+      - **Async code** on one thread (end of this lesson): tasks take turns at points where they would
+        wait.
+
+      **The price.** Once steps of different tasks interleave, the order of events is no longer fixed:
+      it can differ every run. If tasks share data, some orders give wrong results. Those bugs, race
+      conditions and deadlocks, are Lesson 4.
+    example: |
+      Two tasks, A and B, each need 30 ms of computing (made-up numbers).
+
+      - **One at a time:** A runs 0-30 ms, B runs 30-60 ms. A finishes at 30, B at 60.
+      - **Concurrent on one core, 10 ms slices:** A 0-10, B 10-20, A 20-30, B 30-40, A 40-50, B 50-60.
+        A finishes at **50 ms**, B at **60 ms**. Nothing finished sooner overall; both simply made
+        progress throughout.
+      - **Parallel on two cores:** both finish at **30 ms**.
+
+      Concurrency pays off when tasks wait. If B spends 100 ms waiting for a network reply, a
+      concurrent program runs A during that wait instead of sitting idle.
+    confusions: |
+      **Concurrency vs parallelism:** interleaving tasks over time vs running them at the same
+      instant. One core can be concurrent but never parallel. **Concurrency is not automatically a
+      speed-up:** for pure computation on one core, it adds switching overhead; it helps when tasks
+      wait. **Concurrency vs asynchronous code:** async code is one way to get concurrency, on a single
+      thread.
+    visual:
+      kind: diagram
+      spec: "Three timelines over 0-60 ms. Row 1 'sequential': one bar A (0-30) then B (30-60). Row 2 'concurrent, one core': alternating 10 ms blocks A B A B A B on a single track. Row 3 'parallel, two cores': two tracks, A on core 1 and B on core 2, both 0-30. Caption: concurrency = interleaving over time; parallelism = at the same instant."
+    disambiguation: "Concurrency and parallelism are often used as synonyms but mean different things. Concurrency is interleaving several tasks over the same period, which a single core can do by switching between them. Parallelism is running tasks at literally the same instant, which needs several cores."
+    # From source-notes/tech_and_ml_notes.md. Accurate. "Faked" refers to the look of
+    # simultaneity; the explanation notes that one-core interleaving is real concurrency.
+    notesOriginal: |
+      Concurrency: managing multiple tasks that overlap in time
+      - a core can be conccurent by rapidly swapping between tasks (do a little bit of A, then switch to B, then back to A)
+      - Can be faked on one core by interweaving tasks to make it look simultaneous
+    notesCorrection: null
+
+  - id: parallelism
+    term: "Parallelism"
+    aliases: ["parallel computing", "parallel processing"]
+    lessonId: comp-runtime-3
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [concurrency, core, thread]
+    related: [gpu, model-parallelism, distributed-data-parallel, tensor-pipeline-parallelism, cuda]
+    compareWith: [concurrency]
+    bridges:
+      - conceptId: concurrency
+        relation: contrasts
+        sentence: "Concurrency interleaves tasks over time and can happen on one core; parallelism runs tasks at literally the same instant and needs several cores."
+      - conceptId: core
+        relation: extends
+        sentence: "Each core runs its own stream of instructions, so a machine with several cores can run that many streams at the same moment."
+    definition: "Running several computations at literally the same instant on separate hardware, such as several CPU cores or the many cores of a GPU. Its goal is to finish work sooner by splitting it."
+    analogy: "Four cooks, each chopping their own pile of onions at the same time. Four piles get done in about the time one cook needs for one pile, as long as the onions can be split up and the cooks don't have to keep waiting on each other."
+    analogyLimit: "Adding cooks to a kitchen soon hits limits you can see, such as counter space. In computing the limits are less visible: the parts of a job that can't be split, and the time spent coordinating and moving data between cores."
+    simpleExplanation: null
+    deepExplanation: |
+      Parallelism needs **multiple pieces of hardware working at once**: several CPU cores, several
+      machines, or the thousands of small cores in a GPU (Module 26). Software must also **split the
+      work** into parts that can run independently.
+
+      **Ways to run in parallel on a CPU:** several threads of one process scheduled on different cores,
+      or several processes. A GPU applies one operation to huge numbers of values at once, which is why
+      neural networks, made of matrix arithmetic, run so well on it.
+
+      **The limit: the part you can't split (Amdahl's law).** If a fraction $p$ of a job can run in
+      parallel and the rest must run in order, then with $n$ cores the best possible speed-up is
+
+      $$\text{speed-up} = \frac{1}{(1 - p) + p / n}$$
+
+      Here $1 - p$ is the share that stays sequential and $p / n$ is the parallel share divided among
+      $n$ cores. Even with endless cores, the speed-up can never pass $1 / (1 - p)$.
+
+      **Other limits.** Splitting work, combining results and coordinating threads all cost time, and
+      cores sharing data must take turns on it (locks, Lesson 4).
+
+      **A Python caveat.** In CPython, the standard Python, the **global interpreter lock (GIL)** is a
+      rule that only one thread at a time may run Python code. Threads still give concurrency (great
+      for waiting on networks or disks), but pure-Python computation in several threads does not run
+      in parallel. The usual fix is several **processes** (the `multiprocessing` module), or libraries
+      such as NumPy that do heavy work outside Python code. Since Python 3.13 there is also an optional
+      "free-threaded" build of CPython without the GIL.
+    example: |
+      Resizing 400 independent photos takes 10 ms each (made-up numbers). On 1 core:
+      400 × 10 = **4,000 ms**. On 4 cores with the photos split evenly: 4,000 / 4 = **1,000 ms**.
+
+      Now suppose 10% of a job must run in order ($p = 0.9$). With 4 cores the best speed-up is
+      1 / (0.1 + 0.9 / 4) = 1 / 0.325 ≈ **3.1×**, not 4×. With unlimited cores it can never pass
+      1 / 0.1 = **10×**.
+    confusions: |
+      **Parallelism vs concurrency:** at the same instant vs interleaved over time; parallelism needs
+      several cores. **More threads vs more parallelism:** parallelism is capped by the number of cores
+      (and, in CPython, by the GIL), not by how many threads you start. **Parallelism vs distributed
+      training:** data and model parallelism in deep learning (Module 9) apply this idea across many
+      GPUs and machines.
+    disambiguation: "Concurrency and parallelism are often used as synonyms but mean different things. Parallelism is running tasks at literally the same instant on separate cores. Concurrency is interleaving several tasks over the same period, which even a single core can do by switching between them."
+    # From source-notes/tech_and_ml_notes.md. Accurate.
+    notesOriginal: |
+      Parallelism: running tasks simultaneously on multiple cores
+    notesCorrection: null
+
+  - id: asynchronous-code
+    term: "Asynchronous code"
+    aliases: ["asynchronous programming", "async/await", "async programming"]
+    lessonId: comp-runtime-3
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [concurrency, thread]
+    related: [flask-vs-fastapi, api, client-server, message-queue]
+    compareWith: [thread]
+    bridges:
+      - conceptId: concurrency
+        relation: special-case-of
+        sentence: "Async code is one way to get concurrency: many tasks interleave, but they take turns on a single thread at the points where they would otherwise wait."
+      - conceptId: thread
+        relation: contrasts
+        sentence: "With threads, the operating system can switch tasks at almost any moment; with async code, a task only gives way where the code says `await`."
+    definition: "Code that starts a slow operation, such as a network request, and moves on to other work instead of waiting for it, picking up the result when it is ready. In Python and JavaScript it is written with `async` and `await`, and many tasks share one thread."
+    analogy: "A cook who puts pasta on to boil, sets a timer, and chops vegetables instead of staring at the pot. When the timer rings, they drain the pasta, then check what else is ready. One cook keeps many dishes moving because most of each dish's time is waiting, not cooking."
+    analogyLimit: "A cook will glance at a pot that is about to boil over. An async task never gets interrupted: if one task does a long calculation without pausing, every other task waits until it finishes."
+    simpleExplanation: |
+      Much of a program's time can be spent waiting, for a website to reply or a file to load.
+      Asynchronous code doesn't sit idle during those waits: a task starts the slow operation, says
+      "wake me when it's done", and steps aside so other tasks can run. A coordinator keeps a list of
+      waiting tasks and resumes each one when its result arrives. All of this happens on a single
+      thread, so it is concurrency without threads: great for programs that wait a lot, but no help for
+      programs that are busy calculating.
+    deepExplanation: |
+      **The problem.** A synchronous (ordinary) call **blocks**: the thread stops until the result
+      arrives. A web server that fetches data from three other services one after another spends most
+      of its time blocked. Threads are one fix, but each thread costs memory (its own stack) and
+      brings the risk of race conditions. Async code is another fix.
+
+      **The mechanism.**
+
+      1. An `async` function (a **coroutine**) is a task that can pause in the middle and resume later.
+      2. When it reaches `await` on a slow operation, it hands the operation to the system and
+         **gives up the thread**, saving where it was.
+      3. An **event loop**, a scheduler running on that thread, keeps a list of tasks and the
+         operations they wait on. It runs whichever task is ready next.
+      4. When the operation finishes (data arrives from the network), the event loop **resumes** the
+         paused task right after its `await`.
+
+      Many thousands of waiting tasks fit on one thread this way, because a paused task costs far less
+      memory than a thread.
+
+      **Where it is used.** JavaScript is built around an event loop, in browsers and in Node.js.
+      Python offers it through `asyncio`; web frameworks such as FastAPI (Module 29) use it to handle
+      many requests at once.
+
+      **Edge cases and rules.**
+
+      - **Cooperative, not preemptive.** Tasks switch only at `await`. A long calculation, or an
+        ordinary blocking call such as `time.sleep` or a non-async database library, **freezes every
+        task** on the loop. Heavy computation belongs in a separate thread or process.
+      - **Waiting, not computing.** Async speeds up **I/O-bound** work (mostly waiting on input and
+        output). It does nothing for **CPU-bound** work (mostly calculating), which needs parallelism.
+      - **Fewer, but not zero, races.** Because switches happen only at `await`, code between two
+        awaits runs without interruption. But shared data that is read before an `await` and written
+        after it can still be changed by another task in between.
+    example: |
+      A program fetches three web pages, each taking about 200 ms to reply, with almost no computing
+      (made-up numbers).
+
+      - **Synchronous:** 200 + 200 + 200 ≈ **600 ms**: each request waits for the one before.
+      - **Async on one thread:** all three requests are started, the loop waits for replies, and the
+        whole job takes about **200 ms**, the length of the slowest wait.
+
+      Now three tasks that each *calculate* for 200 ms: async still takes about **600 ms**, because
+      there is nothing to wait on and only one thread to calculate with.
+    confusions: |
+      **Async vs threads:** async runs many tasks on one thread with switches only at `await`; threads
+      are switched by the operating system at almost any point. **Async vs parallelism:** async code on
+      one thread never runs two things at the same instant. **Async vs "runs in the background":** an
+      async task still runs on the same thread; it only stops blocking others while it waits.
+    visual:
+      kind: diagram
+      spec: "One horizontal thread timeline. Three tasks (colored) each make a short 'start request' block, then an 'awaiting' dashed segment; the event loop (a circle above the timeline) resumes each task with a short 'handle reply' block when its reply arrives. Below, a second timeline shows the synchronous version: three full request waits in a row, three times as long."
+    notesOriginal: null
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 4: Sharing safely
+  # -------------------------------------------------------------------------
+  - id: race-condition
+    term: "Race condition"
+    aliases: []
+    lessonId: comp-runtime-4
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [thread, concurrency, heap]
+    related: [consistency, idempotency, asynchronous-code]
+    compareWith: [deadlock]
+    bridges:
+      - conceptId: thread
+        relation: extends
+        sentence: "Threads share their process's memory; a race condition is what happens when two of them change the same shared data without coordinating."
+      - conceptId: concurrency
+        relation: extends
+        sentence: "Concurrency makes the order of steps vary from run to run; a race condition is a bug whose outcome depends on which order happened."
+    definition: "A bug where the result depends on the unpredictable timing of two or more threads or tasks that use the same data. Most runs work, but occasionally the steps interleave badly and an update is lost or data is corrupted."
+    analogy: "Two cooks updating the same whiteboard tally of dishes served. Both read '5', both finish a dish, both rub it out and write '6'. Two dishes were served, but the board says one more, not two, and whether it happens depends entirely on whether they happened to look at the board at the same moment."
+    analogyLimit: "Cooks would probably notice each other at the board. Threads cannot see each other, and their steps can interleave at a scale of nanoseconds, so the collision is invisible and may happen once in a million runs."
+    simpleExplanation: |
+      Two threads share some data, such as a counter. Each one reads the current value, works out a
+      new value, and writes it back. If both read before either writes, they both start from the same
+      old value, and one update overwrites the other and is lost. Whether this happens depends on
+      exact timing, so the program usually works and fails only now and then. The fix is to make sure
+      only one thread at a time can do the read-change-write steps on shared data.
+    deepExplanation: |
+      **Why simple-looking code is not one step.** `count = count + 1` looks like a single action, but
+      the CPU does it in three: **read** `count` from memory into a register, **add** 1 in the
+      register, **write** the register back to memory. Between any two of those steps, the operating
+      system may switch to another thread, or another core may run its own steps at the same instant.
+
+      **The lost update, step by step** (counter starts at 5, threads A and B each add 1):
+
+      | Step | Thread A | Thread B | count in memory |
+      | --- | --- | --- | --- |
+      | 1 | reads 5 | | 5 |
+      | 2 | | reads 5 | 5 |
+      | 3 | adds 1 → 6 | adds 1 → 6 | 5 |
+      | 4 | writes 6 | | 6 |
+      | 5 | | writes 6 | **6** |
+
+      It should be 7. If A had finished before B read, the answer would have been right.
+
+      **Why they are so hard to find.** The bad interleaving needs a narrow timing window, so the code
+      passes tests, works on the developer's laptop, and fails rarely in production under heavy load.
+      Adding print statements or a debugger changes the timing and can make the bug vanish.
+
+      **Two common shapes.**
+
+      - **Read-modify-write:** the counter above.
+      - **Check-then-act:** "if the seat is free, book it". Two threads both see "free" before either
+        books, and the seat is sold twice.
+
+      **The fixes** all make the critical steps happen as one indivisible unit:
+
+      - a **lock** around the steps, so only one thread runs them at a time (next concept),
+      - **atomic operations**, special CPU instructions that read, change and write in one
+        uninterruptible step,
+      - **not sharing**: give each thread its own data, or pass messages instead of sharing memory.
+
+      Even Python's GIL does not prevent this: `count += 1` takes several bytecode steps, and a thread
+      switch can fall between them. Async code is not immune either, when data is read before an
+      `await` and written after it.
+    example: |
+      Two threads each add 1 to a shared counter 1,000,000 times, with no coordination. The right total
+      is 2,000,000. Run after run, the program may print different, smaller totals, because every lost
+      update subtracts one (the exact numbers vary with the machine and language). With a lock around
+      the increment, it prints 2,000,000 every time, at the cost of the threads taking turns.
+    confusions: |
+      **Race condition vs deadlock:** in a race, threads collide and get a wrong result; in a deadlock,
+      threads wait for each other and stop completely. **"It passed the tests, so there's no race."**
+      Races hide from tests because they depend on timing. **Race condition vs data race:** a data race
+      is the narrower case of two threads touching the same memory at the same time, at least one
+      writing, with no coordination; race conditions also include check-then-act bugs where every
+      single access is safe but the order is wrong.
+    visual:
+      kind: interactive
+      spec: "Two thread lanes (A and B) and a shared 'count' box starting at 5. Each lane has three step buttons: read, add 1, write. The learner clicks steps in any order; the box and each thread's register update live. Interleavings that lose an update flash the final value 6 in red; a 'with lock' toggle greys out B's buttons while A holds the lock, so the result is always 7."
+    # From source-notes/tech_and_ml_notes.md. Accurate.
+    notesOriginal: |
+      Race Condition: bug where outcome depends on timing
+      - when two async threads both read a counter of 5, add 1, both write 6. The counter should be 7, but because they both access the same resource, one of the update got lost
+      - nondeterministic because it can work most of the time, except for the one time the timing doesnt add up
+      - fix: enforce one at time access to shared data
+    notesCorrection: null
+
+  - id: lock-mutex
+    term: "Lock (mutex)"
+    aliases: ["mutex", "mutual exclusion lock"]
+    lessonId: comp-runtime-4
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [race-condition, thread]
+    related: [deadlock, os-kernel, consistency]
+    compareWith: []
+    bridges:
+      - conceptId: race-condition
+        relation: fixes-flaw-in
+        sentence: "A lock fixes the race condition's lost update: only the thread holding the lock may do the read-change-write steps, so they can never interleave with another thread's."
+    definition: "A tool that lets only one thread at a time run a protected piece of code. A thread must acquire the lock before entering and release it after; any other thread that tries to acquire it waits until it is free."
+    analogy: "The kitchen's single key to the spice cabinet. A cook who wants the cabinet takes the key from its hook, uses the cabinet, and hangs the key back. Anyone else who wants the cabinet waits at the hook. The cabinet itself has no idea who is inside; the rule only works because every cook agrees to use the key."
+    analogyLimit: "A cook who forgets the rule can still open an unlocked cabinet, and the same is true of threads: a lock only protects data if every piece of code that touches it uses the lock."
+    simpleExplanation: null
+    deepExplanation: |
+      **Mutex** is short for **mutual exclusion**: while one thread is inside, every other thread is
+      excluded.
+
+      How it is used:
+
+      1. **Acquire** the lock. If no one holds it, the thread takes it and carries on at once. If
+         another thread holds it, this thread **blocks** (waits) until it is released.
+      2. **Run the critical section**: the steps that must not interleave, such as reading, changing
+         and writing a shared counter.
+      3. **Release** the lock, letting one waiting thread take it.
+
+      In Python this is `with lock:` followed by the critical section; the `with` block releases the
+      lock automatically, even if an error occurs. Forgetting to release a lock (for example on an error
+      path) leaves every other thread waiting forever.
+
+      **Costs and trade-offs.**
+
+      - **Waiting.** Only one thread can be inside at a time, so threads that need the lock queue up.
+        Heavy use of one lock (**contention**) can make a multi-threaded program barely faster than a
+        single-threaded one.
+      - **Granularity.** One big lock around everything is simple but serializes the program; many
+        small locks allow more parallelism but are harder to get right.
+      - **Discipline.** The lock does not know which data it protects. Every piece of code that touches
+        the shared data must take the same lock, or the protection is void.
+      - **Deadlock.** Once threads hold several locks, they can end up waiting on each other forever
+        (next concept).
+
+      A lock is the most common example of **synchronization**, the general name for tools that
+      coordinate threads.
+    example: |
+      The race condition's counter, now protected (Python):
+
+      ```python
+      lock = threading.Lock()
+
+      def add_one():
+          global count
+          with lock:              # acquire; wait here if another thread holds it
+              count = count + 1   # read, add, write: no other thread can interleave
+                                  # leaving the block releases the lock
+      ```
+
+      Threads A and B both call `add_one` with `count` at 5. A acquires the lock first; B blocks. A
+      reads 5 and writes 6, then releases. B acquires, reads 6 and writes **7**. The lost update is gone.
+    confusions: |
+      **Lock vs the data:** a lock protects data only by convention; it is a separate object that every
+      thread agrees to take. **Lock vs atomic operation:** an atomic instruction makes one small update
+      indivisible without a lock; a lock can protect a whole sequence of steps. **Lock vs GIL:** Python's
+      global interpreter lock is a lock inside the interpreter itself; it does not protect your own
+      multi-step updates, so you still need your own locks.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: deadlock
+    term: "Deadlock"
+    aliases: []
+    lessonId: comp-runtime-4
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [lock-mutex, thread, race-condition]
+    related: [distributed-system, os-kernel]
+    compareWith: [race-condition]
+    bridges:
+      - conceptId: lock-mutex
+        relation: extends
+        sentence: "Locks make threads wait for each other; a deadlock is when that waiting forms a closed loop, so no thread can ever continue."
+      - conceptId: race-condition
+        relation: contrasts
+        sentence: "A race condition is threads colliding and producing a wrong result; a deadlock is threads stopping completely, each waiting for another, often caused by the locks added to prevent races."
+    definition: "A standstill where two or more threads each hold something the others need and wait for the others to let go, so none of them can ever continue. The program freezes without crashing."
+    analogy: "Two cooks, one knife and one cutting board. Cook A grabs the knife and waits for the board; cook B grabs the board and waits for the knife. Each is polite enough not to snatch, so both stand there forever, and every dish behind them stops too."
+    analogyLimit: "Real cooks would notice and sort it out in seconds. Threads have no such awareness: unless the code is designed to avoid or detect deadlocks, they wait forever."
+    simpleExplanation: |
+      A deadlock happens when threads end up waiting for each other in a circle. Thread A holds one
+      lock and waits for a second; thread B holds that second lock and waits for the first. Neither will
+      let go of what it has, so neither can ever get what it needs, and both freeze. Nothing crashes and
+      no error appears: the program simply stops making progress. The usual fix is to make every thread
+      take locks in the same agreed order, so a circle can never form.
+    deepExplanation: |
+      **Four conditions, all needed at once.** In 1971, Coffman and colleagues showed that a deadlock
+      can only happen when all four of these hold:
+
+      1. **Mutual exclusion:** a resource (such as a lock) can be held by only one thread at a time.
+      2. **Hold and wait:** a thread keeps what it already holds while waiting for more.
+      3. **No preemption:** nothing can force a thread to give up what it holds.
+      4. **Circular wait:** there is a loop of threads, each waiting for something the next one holds.
+
+      **Prevention means breaking at least one condition.**
+
+      - **Lock ordering** breaks circular wait: give every lock a rank and always acquire in rank
+        order (always A before B). A loop then cannot form. This is the most common fix.
+      - **Acquire all or nothing** breaks hold and wait: take every needed lock at once, or, if any is
+        busy, release the ones you got and retry.
+      - **Timeouts** ("try for 100 ms, then give up and back off") turn a permanent freeze into a
+        recoverable failure.
+      - **Fewer locks:** less sharing, or atomic operations, so there's less to wait for.
+
+      **Detection.** Some systems (databases, for example) draw a **wait-for graph**: an arrow from
+      each waiting thread to the thread it waits for. A cycle in the graph is a deadlock; the system
+      breaks it by aborting one of the waiting operations.
+
+      **Why it is hard to catch.** Like a race condition, a deadlock depends on timing: A and B must
+      each grab their first lock before the other grabs its second. The code can run fine for months
+      and freeze one day under load.
+
+      **Not the only kind of stuck.** In **livelock**, threads keep reacting to each other (both step
+      aside, both step back) without progressing. In **starvation**, one thread never gets its turn
+      while others do. Neither is a deadlock, but both stall work.
+    example: |
+      A bank app moves money between accounts, locking both accounts during a transfer. Thread 1 runs
+      "transfer from X to Y": it locks X, then wants Y. At the same moment thread 2 runs "transfer from
+      Y to X": it locks Y, then wants X. Each holds one lock and waits for the other's: all four
+      conditions hold, and both transfers freeze forever.
+
+      **Fix with lock ordering:** always lock the account with the smaller account number first. Both
+      threads now try to lock the same account first (say X); one gets it, the other waits holding
+      nothing, and the first finishes both locks and the transfer. No loop can form.
+    confusions: |
+      **Deadlock vs race condition:** stopped forever vs a wrong result. Locks fix races and can cause
+      deadlocks. **Deadlock vs a slow program:** a deadlocked program uses almost no CPU, because its
+      threads are all waiting; a slow one is busy. **Deadlock vs livelock:** livelocked threads keep
+      acting (and using CPU) without progress. **Deadlock vs crash:** nothing crashes and usually
+      nothing is logged; the program simply stops responding.
+    visual:
+      kind: diagram
+      spec: "Two threads (circles) and two locks (squares, X and Y). Solid arrows from each lock to the thread holding it (X → Thread 1, Y → Thread 2); dashed arrows from each thread to the lock it wants (Thread 1 → Y, Thread 2 → X), closing a loop highlighted in red and labeled 'circular wait'. A second panel shows lock ordering: both threads want X first, so the loop is broken."
+    # From source-notes/tech_and_ml_notes.md. Incomplete rather than wrong: locks are the commonest
+    # cause, but any resource held exclusively can deadlock; expanded in the explanation.
+    notesOriginal: |
+      Deadlock: when two or more threads hold resources that the other needs, complete standstill
+      - caused by locks meant to fix race conditions
+    notesCorrection: null
+
+flashcards:
+  # --- Lesson 1 ---------------------------------------------------------------
+  - id: compiler-vs-interpreter-t2m
+    kind: term_to_meaning
+    conceptId: compiler-vs-interpreter
+    front: "Compiler vs interpreter"
+    back: |
+      A compiler translates the whole program into machine instructions before it runs; an
+      interpreter carries the program out step by step while it runs. Many languages mix both
+      (bytecode, JIT).
+
+      *Analogy:* translating the whole cookbook once vs a live interpreter reading each line aloud.
+  - id: compiler-vs-interpreter-m2t
+    kind: meaning_to_term
+    conceptId: compiler-vs-interpreter
+    front: "_____: the two ways to get from source code to running code: translate it all to machine instructions ahead of time, or read and carry it out step by step while it runs."
+    back: "Compiler vs interpreter"
+  - id: compiler-vs-interpreter-cloze
+    kind: cloze
+    conceptId: compiler-vs-interpreter
+    front: "Standard Python (CPython) first compiles a script into _____, which its virtual machine then interprets."
+    back: "Bytecode: a compact list of simple steps, not machine instructions for the CPU."
+
+  - id: pointer-t2m
+    kind: term_to_meaning
+    conceptId: pointer
+    front: "Pointer (programming)"
+    back: |
+      A value that holds a memory address: where some data lives in RAM, not the data itself.
+      Following it to the data is dereferencing.
+
+      *Analogy:* a coat-check ticket that says which hanger your coat is on.
+  - id: pointer-m2t
+    kind: meaning_to_term
+    conceptId: pointer
+    front: "_____: a value that holds the memory address of some data rather than the data itself, so passing it around shares the data without copying it."
+    back: "Pointer"
+
+  - id: stack-t2m
+    kind: term_to_meaning
+    conceptId: stack
+    front: "Call stack"
+    back: |
+      The memory region holding the data of the functions currently running: one frame per call,
+      pushed on call and popped on return, last in first out. Fast, automatic and small.
+
+      *Analogy:* a pile of recipe cards where only the top card is in use.
+  - id: stack-m2t
+    kind: meaning_to_term
+    conceptId: stack
+    front: "_____: the last-in, first-out region of memory where each function call gets a frame for its local variables and return address, freed automatically when the function returns."
+    back: "Call stack (the stack)"
+  - id: stack-cloze
+    kind: cloze
+    conceptId: stack
+    front: "Recursion that never stops keeps adding frames until the program crashes with a _____."
+    back: "Stack overflow: the call stack has a fixed size, often a few megabytes."
+
+  - id: return-address-t2m
+    kind: term_to_meaning
+    conceptId: return-address
+    front: "Return address"
+    back: |
+      The address of the instruction to run after the current function finishes, saved on the call
+      stack when the function is called.
+
+      *Analogy:* a bookmark on the recipe card underneath saying which step to resume.
+  - id: return-address-m2t
+    kind: meaning_to_term
+    conceptId: return-address
+    front: "_____: the location in the calling code that the CPU jumps back to when a function ends, stored in that function's stack frame."
+    back: "Return address"
+
+  - id: heap-t2m
+    kind: term_to_meaning
+    conceptId: heap
+    front: "Heap memory"
+    back: |
+      A large memory region for data whose size or lifetime is only known at run time. You request a
+      block of any size, get a pointer to it, and it stays until freed (by hand or by garbage collection).
+
+      *Analogy:* the storeroom: any-sized containers on any free shelf, found again by their shelf label.
+  - id: heap-m2t
+    kind: meaning_to_term
+    conceptId: heap
+    front: "_____: the region of a program's memory where blocks of any size are allocated on request, reached through pointers, and kept until they are freed."
+    back: "Heap (heap memory)"
+
+  # --- Lesson 2 ---------------------------------------------------------------
+  - id: buffer-t2m
+    kind: term_to_meaning
+    conceptId: buffer
+    front: "Buffer (memory)"
+    back: |
+      A fixed-size area of memory that holds data for a moment while it moves between two places,
+      letting each side work at its own pace.
+
+      *Analogy:* the pass shelf where plates wait between the cooks and the waiters.
+  - id: buffer-m2t
+    kind: meaning_to_term
+    conceptId: buffer
+    front: "_____: a fixed-size stretch of memory that temporarily holds data in transit, for example while it is read from a file or network in chunks."
+    back: "Buffer"
+
+  - id: buffer-overflow-t2m
+    kind: term_to_meaning
+    conceptId: buffer-overflow
+    front: "Buffer overflow"
+    back: |
+      Writing more data into a buffer than it holds, so the extra bytes overwrite neighbouring
+      memory, possibly including a return address. Causes crashes, corruption or security holes.
+
+      *Analogy:* 24 plates on a shelf for 4, spilling onto the shelf holding the cook's bookmark.
+  - id: buffer-overflow-m2t
+    kind: meaning_to_term
+    conceptId: buffer-overflow
+    front: "_____: a bug where unchecked input longer than a fixed-size memory area spills past its end and overwrites neighbouring data."
+    back: "Buffer overflow"
+  - id: buffer-overflow-cloze
+    kind: cloze
+    conceptId: buffer-overflow
+    front: "A secret value placed just before the return address and checked before a function returns, to detect stack buffer overflows, is called a stack _____."
+    back: "Canary"
+
+  - id: memory-leak-t2m
+    kind: term_to_meaning
+    conceptId: memory-leak
+    front: "Memory leak"
+    back: |
+      Memory a program keeps holding after it no longer needs it, so memory use grows over time.
+      In C: forgotten frees or lost pointers. In garbage-collected languages: lingering references.
+
+      *Analogy:* containers left in the storeroom long after their dishes are done.
+  - id: memory-leak-m2t
+    kind: meaning_to_term
+    conceptId: memory-leak
+    front: "_____: heap memory that is never given back even though the program no longer needs it, so a long-running program's memory use keeps climbing."
+    back: "Memory leak"
+
+  - id: garbage-collection-t2m
+    kind: term_to_meaning
+    conceptId: garbage-collection
+    front: "Garbage collection"
+    back: |
+      Automatic freeing of heap memory: the runtime frees objects that no chain of references from the
+      program can reach (by reference counting, tracing, or both).
+
+      *Analogy:* a cleaner who throws out storeroom containers no order ticket refers to.
+  - id: garbage-collection-m2t
+    kind: meaning_to_term
+    conceptId: garbage-collection
+    front: "_____: the language runtime finding heap objects the program can no longer reach and freeing them, so programmers never free memory by hand."
+    back: "Garbage collection"
+
+  # --- Lesson 3 ---------------------------------------------------------------
+  - id: process-t2m
+    kind: term_to_meaning
+    conceptId: process
+    front: "Process (operating system)"
+    back: |
+      A running instance of a program with its own private memory, walled off from other processes
+      by the operating system. Heavier to create; crashes stay contained.
+
+      *Analogy:* a separate restaurant with its own kitchen.
+  - id: process-m2t
+    kind: meaning_to_term
+    conceptId: process
+    front: "_____: a running instance of a program, given its own private memory space and resources by the operating system and identified by an ID number."
+    back: "Process"
+
+  - id: thread-t2m
+    kind: term_to_meaning
+    conceptId: thread
+    front: "Thread"
+    back: |
+      One sequence of instructions running inside a process. Each has its own call stack; all share
+      the process's heap. Cheap to create, but shared memory can cause races and deadlocks.
+
+      *Analogy:* several cooks in one kitchen, each with their own recipe cards, sharing the storeroom.
+  - id: thread-m2t
+    kind: meaning_to_term
+    conceptId: thread
+    front: "_____: a single line of execution inside a process, with its own call stack but sharing the process's heap with its siblings."
+    back: "Thread"
+
+  - id: concurrency-t2m
+    kind: term_to_meaning
+    conceptId: concurrency
+    front: "Concurrency"
+    back: |
+      Several tasks in progress over the same period, their steps interleaved. Possible on one core by
+      switching; about dealing with many things at once, not doing them at the same instant.
+
+      *Analogy:* one cook moving between three dishes over half an hour.
+  - id: concurrency-m2t
+    kind: meaning_to_term
+    conceptId: concurrency
+    front: "_____: structuring a program so several tasks make progress during the same stretch of time by interleaving their steps, possible even on a single core."
+    back: "Concurrency"
+
+  - id: parallelism-t2m
+    kind: term_to_meaning
+    conceptId: parallelism
+    front: "Parallelism"
+    back: |
+      Running computations at literally the same instant on separate hardware (several cores or a
+      GPU), to finish sooner. Limited by the part of the work that can't be split.
+
+      *Analogy:* four cooks each chopping their own pile of onions at once.
+  - id: parallelism-m2t
+    kind: meaning_to_term
+    conceptId: parallelism
+    front: "_____: splitting work so that several parts run at exactly the same moment on different cores, which a single core can never do."
+    back: "Parallelism"
+
+  - id: asynchronous-code-t2m
+    kind: term_to_meaning
+    conceptId: asynchronous-code
+    front: "Asynchronous code"
+    back: |
+      Code that starts a slow operation and gives way at `await` instead of blocking; an event loop on
+      one thread resumes each task when its result is ready. Helps waiting-heavy work, not calculation.
+
+      *Analogy:* a cook who sets a pasta timer and chops vegetables instead of watching the pot.
+  - id: asynchronous-code-m2t
+    kind: meaning_to_term
+    conceptId: asynchronous-code
+    front: "_____: a style in which tasks pause at the points where they would wait for input or output, letting an event loop run other tasks on the same thread meanwhile."
+    back: "Asynchronous code (async/await)"
+  - id: asynchronous-code-cloze
+    kind: cloze
+    conceptId: asynchronous-code
+    front: "In async code, the scheduler on the single thread that keeps track of paused tasks and resumes each when its result arrives is called the _____."
+    back: "Event loop"
+
+  # --- Lesson 4 ---------------------------------------------------------------
+  - id: race-condition-t2m
+    kind: term_to_meaning
+    conceptId: race-condition
+    front: "Race condition"
+    back: |
+      A bug where the result depends on the timing of threads using the same data: steps interleave
+      badly and, for example, an update is lost. Rare, timing-dependent, hard to reproduce.
+
+      *Analogy:* two cooks both read 5 on the tally board and both write 6.
+  - id: race-condition-m2t
+    kind: meaning_to_term
+    conceptId: race-condition
+    front: "_____: a bug in which two threads read, change and write shared data at overlapping times, so the outcome depends on luck of timing and updates can be lost."
+    back: "Race condition"
+
+  - id: lock-mutex-t2m
+    kind: term_to_meaning
+    conceptId: lock-mutex
+    front: "Lock (mutex)"
+    back: |
+      A tool that lets only one thread at a time run a protected section of code: acquire, run the
+      critical section, release. Others wait. Fixes races; can cause deadlocks.
+
+      *Analogy:* the single key to the spice cabinet, hanging on a hook.
+  - id: lock-mutex-m2t
+    kind: meaning_to_term
+    conceptId: lock-mutex
+    front: "_____: an object a thread must acquire before running a critical section and release afterwards, so no two threads are ever inside at once."
+    back: "Lock (mutex)"
+  - id: lock-mutex-cloze
+    kind: cloze
+    conceptId: lock-mutex
+    front: "The piece of code that must not interleave with other threads, and that a lock protects, is called the _____."
+    back: "Critical section"
+
+  - id: deadlock-t2m
+    kind: term_to_meaning
+    conceptId: deadlock
+    front: "Deadlock"
+    back: |
+      A standstill where threads each hold something another needs and wait in a circle, so none can
+      continue. Needs all four Coffman conditions; lock ordering is the usual fix.
+
+      *Analogy:* one cook holds the knife and wants the board; the other holds the board and wants the knife.
+  - id: deadlock-m2t
+    kind: meaning_to_term
+    conceptId: deadlock
+    front: "_____: a freeze in which two or more threads each hold a lock another needs and wait for each other forever, without any crash or error."
+    back: "Deadlock"
+  - id: deadlock-cloze
+    kind: cloze
+    conceptId: deadlock
+    front: "Always acquiring locks in one agreed order prevents deadlock because it breaks the _____ condition."
+    back: "Circular wait"
+
+  # --- Compare cards -----------------------------------------------------------
+  - id: compare-heap-stack
+    kind: compare
+    pairIds: [heap, stack]
+    front: "Stack vs heap: what is the difference?"
+    back: |
+      The **stack** holds function-call frames: fixed sizes, added and removed automatically in
+      last-in-first-out order, very fast, small. The **heap** holds blocks of any size requested at run
+      time, reached through pointers, kept until freed (by hand or by garbage collection); slower and large.
+
+  - id: compare-buffer-overflow-memory-leak
+    kind: compare
+    pairIds: [buffer-overflow, memory-leak]
+    front: "Buffer overflow vs memory leak: what is the difference?"
+    back: |
+      A **buffer overflow** writes past the end of a fixed-size buffer, corrupting neighbouring memory
+      at once (crashes, security holes). A **memory leak** never gives unneeded memory back, so usage
+      grows slowly until the program runs out. One writes where it shouldn't; the other keeps what it
+      shouldn't.
+
+  - id: compare-process-thread
+    kind: compare
+    pairIds: [process, thread]
+    front: "Process vs thread: what is the difference?"
+    back: |
+      A **process** is a running program with its own private memory, walled off by the operating
+      system: heavy, isolated, crashes stay contained. A **thread** runs inside a process and shares its
+      heap with other threads (own stack each): light, quick to share data, but prone to races and
+      deadlocks, and one thread's crash takes the whole process down.
+
+  - id: compare-concurrency-parallelism
+    kind: compare
+    pairIds: [concurrency, parallelism]
+    front: "Concurrency vs parallelism: what is the difference?"
+    back: |
+      **Concurrency** is interleaving several tasks over the same period: dealing with many things at
+      once, possible on one core. **Parallelism** is running tasks at literally the same instant:
+      doing many things at once, which needs several cores. Real programs are often both.
+
+  - id: compare-asynchronous-code-thread
+    kind: compare
+    pairIds: [asynchronous-code, thread]
+    front: "Async code vs threads: what is the difference?"
+    back: |
+      **Async code** runs many tasks on one thread, switching only at `await`, when a task would wait:
+      cheap, fewer surprises, but a long calculation freezes everything. **Threads** are switched by the
+      operating system at almost any point and can run on several cores at once: they can compute in
+      parallel but need locks to share data safely.
+
+  - id: compare-deadlock-race-condition
+    kind: compare
+    pairIds: [deadlock, race-condition]
+    front: "Race condition vs deadlock: what is the difference?"
+    back: |
+      In a **race condition**, threads access shared data without coordinating and get a wrong result
+      some of the time. In a **deadlock**, threads coordinate with locks but wait for each other in a
+      circle and stop forever. Locks fix races; careless lock use causes deadlocks.
+
+questions:
+  # ===========================================================================
+  # Lesson 1: From code to memory
+  # ===========================================================================
+  - id: compiler-vs-interpreter-mcq-1
+    type: mcq
+    conceptIds: [compiler-vs-interpreter]
+    quickCheck: true
+    prompt: "You compile a C program into an executable file and copy it to a friend's computer with the same CPU type and operating system. What does your friend need to run it?"
+    options:
+      - text: "A C compiler, to translate the code again"
+        explanation: "The translation already happened. The executable contains machine instructions, so no compiler is needed to run it."
+      - text: "A C interpreter, to read each line as it runs"
+        explanation: "An interpreter reads source code while running. Your friend has no source code, just finished machine instructions."
+      - text: "Nothing extra: the file already holds machine instructions the CPU can run"
+        explanation: "Correct. Ahead-of-time compilation produces machine code for that CPU and operating system, which runs directly."
+      - text: "The original source code, which the executable reads at startup"
+        explanation: "The executable does not need the source. That independence from the source is one of the points of compiling ahead of time."
+    correctIndex: 2
+  - id: compiler-vs-interpreter-recall
+    type: recall_term
+    conceptIds: [compiler-vs-interpreter]
+    prompt: "What pair of approaches describes translating a whole program to machine code ahead of time versus reading and carrying it out step by step while it runs?"
+    acceptedAnswers: ["compiler and interpreter", "compiled vs interpreted", "compilers vs interpreters", "compiler versus interpreter"]
+
+  - id: pointer-mcq-1
+    type: mcq
+    conceptIds: [pointer]
+    quickCheck: true
+    prompt: "A function receives a pointer to a 10 MB image instead of the image itself. What has actually been passed to it?"
+    options:
+      - text: "The address where the image lives in memory, a few bytes long"
+        explanation: "Correct. A pointer holds an address (8 bytes on a 64-bit machine), so the 10 MB image is shared, not copied."
+      - text: "A compressed copy of the image"
+        explanation: "Nothing is copied or compressed. The function gets only the location of the original data."
+      - text: "A full 10 MB copy that the function can change safely"
+        explanation: "That would be passing the data itself. Through a pointer, any change the function makes affects the original image."
+      - text: "The image's file name on disk"
+        explanation: "A pointer refers to a location in memory (RAM), not to a file on disk."
+    correctIndex: 0
+  - id: pointer-recall
+    type: recall_term
+    conceptIds: [pointer]
+    prompt: "What is the name for a variable whose value is the memory address of some data, rather than the data itself?"
+    acceptedAnswers: ["pointers", "pointer", "reference"]
+
+  - id: stack-mcq-1
+    type: mcq
+    conceptIds: [stack]
+    quickCheck: true
+    prompt: "Function `a` calls `b`, and `b` calls `c`. When `c` finishes, which function's data is on top of the call stack?"
+    options:
+      - text: "`a`'s, because it was called first"
+        explanation: "The first call is at the bottom. The stack is last in, first out, so `a` is the last to leave, not the first to resume."
+      - text: "`c`'s, because it is the most recent call"
+        explanation: "`c` just finished, so its frame was removed. It is no longer on the stack."
+      - text: "`b`'s, because `c`'s frame was removed and `b` carries on where it left off"
+        explanation: "Correct. Frames leave in reverse order. Removing `c`'s frame uncovers `b`'s, which resumes right after its call to `c`."
+      - text: "All three, until the whole program ends"
+        explanation: "Stack frames are freed automatically as each function returns, not at the end of the program."
+    correctIndex: 2
+  - id: stack-mcq-2
+    type: mcq
+    conceptIds: [stack]
+    prompt: "Why is putting data on the stack so much faster than requesting memory from the heap?"
+    options:
+      - text: "The stack is stored inside the CPU's registers"
+        explanation: "The stack lives in ordinary RAM. Only the address of its top, the stack pointer, sits in a register."
+      - text: "Making room is just moving the stack pointer: no searching for free space and no cleanup"
+        explanation: "Correct. Frames are added and removed only at the top, so allocating and freeing are each a single pointer adjustment."
+      - text: "The stack compresses data so less has to be written"
+        explanation: "Nothing is compressed. The speed comes from the strict LIFO order, which needs almost no bookkeeping."
+      - text: "Stack memory is a faster kind of RAM chip than heap memory"
+        explanation: "Both are regions of the same RAM. The difference is how they are managed, not the hardware."
+    correctIndex: 1
+  - id: stack-recall
+    type: recall_term
+    conceptIds: [stack]
+    prompt: "What is the last-in, first-out memory region that holds a frame for each function call currently running?"
+    acceptedAnswers: ["stack", "the stack", "call stack", "stack memory"]
+  - id: stack-scenario
+    type: scenario
+    conceptIds: [stack]
+    prompt: "A recursive function that walks a folder tree crashes on one very deeply nested folder structure, but works on everything else. The error mentions running out of stack space. What is happening?"
+    options:
+      - text: "The heap is full of folder names that were never freed"
+        explanation: "That would be a memory leak, which grows slowly with time. This crash depends on nesting depth, the signature of the call stack."
+      - text: "Each nested level adds a call frame, and the very deep tree used up the fixed-size call stack"
+        explanation: "Correct. Recursion depth equals stack depth. A fixed stack of a few megabytes allows only so many frames; rewriting the walk as a loop with your own list avoids the limit."
+      - text: "A buffer overflowed because a folder name was too long"
+        explanation: "A long name could overflow a buffer, but the error points to stack space running out, and the trigger is depth, not name length."
+      - text: "Two threads raced to read the same folder"
+        explanation: "Nothing here involves threads; the crash follows the depth of recursion."
+    correctIndex: 1
+  - id: stack-explain
+    type: explain
+    conceptIds: [stack]
+    prompt: "Explain how the call stack works when functions call each other, why it is fast, and what limits it."
+    modelAnswer: "Each function call gets a frame on the call stack holding its local variables, some arguments and the return address. When it calls another function, a new frame is pushed on top; when a function returns, its frame is popped, and the caller continues, so frames leave in last-in, first-out order. It is fast because pushing and popping just move the stack pointer: there is no search for free space and no cleanup, and local variables vanish automatically on return. Its limits are a fixed, small size (often a few megabytes), so very deep or endless recursion causes a stack overflow, and frame sizes must be known in advance, so data of run-time size or long lifetime goes on the heap."
+    rubric:
+      - "Says each call gets a frame holding local variables and the return address"
+      - "Explains push on call, pop on return, last in first out, with the caller resuming"
+      - "Explains speed: only the stack pointer moves, with automatic cleanup and no searching"
+      - "Names a limit: fixed small size leading to stack overflow from deep recursion"
+      - "Notes data whose size or lifetime is decided at run time goes on the heap instead"
+
+  - id: return-address-mcq-1
+    type: mcq
+    conceptIds: [return-address]
+    quickCheck: true
+    prompt: "`main` calls `greet()`. When `greet` finishes, how does the CPU know where to continue?"
+    options:
+      - text: "It restarts `main` from its first line"
+        explanation: "That would redo everything `main` already did. The CPU continues right after the call instead."
+      - text: "It searches the program for the line that called `greet`"
+        explanation: "No search happens. The exact address was saved at call time."
+      - text: "`greet` returns a value that tells the CPU which line to run"
+        explanation: "The return value is the function's result, such as a number. Where to continue is a separate, automatically saved address."
+      - text: "It reads the return address saved in `greet`'s stack frame and jumps there"
+        explanation: "Correct. The call saved the address of the next instruction in `main` on the stack, and the return instruction jumps back to it."
+    correctIndex: 3
+  - id: return-address-recall
+    type: recall_term
+    conceptIds: [return-address]
+    prompt: "What is the saved location in the calling code that the CPU jumps back to when a function finishes?"
+    acceptedAnswers: ["return addresses"]
+
+  - id: heap-mcq-1
+    type: mcq
+    conceptIds: [heap]
+    quickCheck: true
+    prompt: "A program loads a user's photo whose size it only learns from the file, and it must keep the photo after the loading function returns. Where should the photo's pixels go?"
+    options:
+      - text: "On the heap, reached through a pointer, so it can have any size and outlive the function"
+        explanation: "Correct. The heap gives blocks of a size decided at run time that stay until they are freed."
+      - text: "In a local variable on the stack, which is fastest"
+        explanation: "Stack frames need sizes known in advance and vanish when the function returns, so the photo would be lost."
+      - text: "In a CPU register, which is closest to the processor"
+        explanation: "Registers hold a handful of bytes each, far too little for a photo."
+      - text: "In the return address, so the caller receives it"
+        explanation: "The return address only says where to continue running; it cannot hold data."
+    correctIndex: 0
+  - id: heap-mcq-2
+    type: mcq
+    conceptIds: [heap, stack]
+    prompt: "In C, a function declares `char *img = malloc(1000000);` and then returns `img` to its caller. What happens to the memory?"
+    options:
+      - text: "Both the pointer and the million bytes are freed when the function returns"
+        explanation: "Only the stack frame is freed automatically. Heap blocks stay until someone frees them."
+      - text: "The pointer variable lived in the stack frame and is gone, but the caller got a copy of the address; the million-byte heap block stays until it is freed"
+        explanation: "Correct. Stack data vanishes on return; heap data lives on until freed, reached through the returned address."
+      - text: "The million bytes move from the heap onto the caller's stack frame"
+        explanation: "Nothing moves. The caller simply receives the address of the same heap block."
+      - text: "The garbage collector frees the block as soon as the function returns"
+        explanation: "C has no garbage collector, and the block is still reachable through the returned pointer anyway."
+    correctIndex: 1
+  - id: heap-recall
+    type: recall_term
+    conceptIds: [heap]
+    prompt: "What is the region of a program's memory where blocks of any size are allocated on request and kept until they are freed?"
+    acceptedAnswers: ["heap", "the heap"]
+  - id: heap-scenario
+    type: scenario
+    conceptIds: [heap, stack]
+    prompt: "A to-do app keeps a list that grows every time the user adds a task, possibly to thousands of items, and the list must survive across many function calls. Where does the list's data belong?"
+    options:
+      - text: "In one function's stack frame, because the stack is fastest"
+        explanation: "The frame disappears when its function returns and cannot grow to an unknown size, so the list would be lost."
+      - text: "In a buffer on the stack sized for 10 tasks, enlarged when needed"
+        explanation: "A stack buffer has a fixed size set in advance; overrunning it is exactly how buffer overflows happen."
+      - text: "On the heap, with pointers to it kept wherever it is needed"
+        explanation: "Correct. The heap holds data whose size grows at run time and that must outlive individual function calls."
+      - text: "In the CPU cache, so it is always close"
+        explanation: "The cache is managed by the hardware automatically; programs can't choose to keep their data there."
+    correctIndex: 2
+  - id: heap-explain
+    type: explain
+    conceptIds: [heap]
+    prompt: "Explain what the heap is for, how a program uses it, and how it differs from the stack."
+    modelAnswer: "The heap holds data whose size is only known while the program runs, or that must outlive the function that created it. The program asks the allocator for a block of a given size and gets back a pointer, which it uses to reach the block from any function. The block stays until it is freed, by hand in C and C++ or by the garbage collector in languages like Python and Java; forgetting to free causes a memory leak. Compared with the stack, the heap is larger and flexible, but slower, because allocating means searching for space and data is reached through pointers, while the stack just moves a pointer and frees frames automatically when functions return."
+    rubric:
+      - "Says the heap holds data of run-time size or that must outlive the creating function"
+      - "Explains allocating returns a pointer used to reach the block"
+      - "Says blocks stay until freed, manually or by garbage collection, with leaks if never freed"
+      - "Contrasts with the stack: heap is larger and flexible but slower; stack is automatic and LIFO"
+
+  # ===========================================================================
+  # Lesson 2: When memory goes wrong
+  # ===========================================================================
+  - id: buffer-mcq-1
+    type: mcq
+    conceptIds: [buffer]
+    quickCheck: true
+    prompt: "A video player keeps the next 10 seconds of video in memory while you watch. When your Wi-Fi drops for 3 seconds, playback continues smoothly. What is that memory doing?"
+    options:
+      - text: "Caching the video so it can be replayed instantly later"
+        explanation: "A cache keeps data for reuse. Here the data is held briefly in transit, then played and discarded."
+      - text: "Storing the video permanently on disk"
+        explanation: "The 10 seconds sit temporarily in memory, not saved permanently."
+      - text: "Acting as a buffer: holding data in transit so the network and the player can run at different paces"
+        explanation: "Correct. The buffer absorbs the gap between bursty network delivery and steady playback."
+      - text: "Compressing the video so it needs less bandwidth"
+        explanation: "Compression shrinks data; it doesn't let playback continue during an outage. The stored seconds do."
+    correctIndex: 2
+  - id: buffer-recall
+    type: recall_term
+    conceptIds: [buffer]
+    prompt: "What is the fixed-size area of memory that temporarily holds data in transit, such as chunks being read from a file or network?"
+    acceptedAnswers: ["buffer", "buffers"]
+
+  - id: buffer-overflow-mcq-1
+    type: mcq
+    conceptIds: [buffer-overflow]
+    quickCheck: true
+    prompt: "A program sets aside 8 bytes for a user name and copies whatever the user types into it, without checking the length. A user types 30 characters. What is the danger?"
+    options:
+      - text: "The extra characters are quietly dropped, so the name is cut short"
+        explanation: "Nothing drops them: with no length check, the copy keeps writing past the 8 bytes."
+      - text: "The extra characters overwrite whatever memory sits next to the buffer"
+        explanation: "Correct. That corrupts neighbouring data and can crash the program, or worse, if a return address is overwritten."
+      - text: "The program slowly runs out of memory over time"
+        explanation: "That describes a memory leak. An overflow does its damage immediately, by writing where it shouldn't."
+      - text: "The buffer automatically grows to 30 bytes"
+        explanation: "A buffer has a fixed size. Growing on demand would prevent the problem, but unchecked C code doesn't do that."
+    correctIndex: 1
+  - id: buffer-overflow-mcq-2
+    type: mcq
+    conceptIds: [buffer-overflow, return-address]
+    prompt: "Why is a buffer overflow on the call stack more dangerous than corrupting an ordinary variable?"
+    options:
+      - text: "The stack is larger, so more data gets corrupted"
+        explanation: "The stack is actually small. The danger is not the amount but what sits next to the buffer."
+      - text: "Stack overflows always delete files on disk"
+        explanation: "Overwriting memory does not touch files directly. The real danger is control over where the program goes next."
+      - text: "It causes a memory leak that is never freed"
+        explanation: "Leaks are about never giving memory back. An overflow is about writing past a boundary."
+      - text: "The frame holds the return address, so overwriting it can redirect where the CPU jumps when the function ends"
+        explanation: "Correct. The CPU trusts the return address blindly, so corrupting it can crash the program or, with crafted input, hand control to an attacker."
+    correctIndex: 3
+  - id: buffer-overflow-recall
+    type: recall_term
+    conceptIds: [buffer-overflow]
+    prompt: "What is the bug called when a program writes more data into a fixed-size memory area than it can hold, spilling into neighbouring memory?"
+    acceptedAnswers: ["buffer overflows", "buffer overrun", "overflow"]
+  - id: buffer-overflow-scenario
+    type: scenario
+    conceptIds: [buffer-overflow]
+    prompt: "A team is writing a new network service that parses untrusted messages from the internet. They want to rule out buffer overflows as far as possible. What is the most effective choice?"
+    options:
+      - text: "Write it in C and rely on the operating system's address randomization"
+        explanation: "Randomization makes attacks harder but does not prevent the overflow itself. It is a backup layer, not a fix."
+      - text: "Add more RAM so buffers never fill up"
+        explanation: "Buffers have fixed sizes set in the code; more RAM does not change those sizes or add length checks."
+      - text: "Use a memory-safe language that checks every array access, and validate message lengths"
+        explanation: "Correct. Bounds-checked languages stop out-of-range writes with an error, and length checks reject oversize input up front."
+      - text: "Run a garbage collector to clean up overflowed memory"
+        explanation: "Garbage collection frees unreachable memory; it does nothing about writes past a buffer's end."
+    correctIndex: 2
+  - id: buffer-overflow-explain
+    type: explain
+    conceptIds: [buffer-overflow]
+    prompt: "Explain what a buffer overflow is, why one on the stack can be a security problem, and how programs defend against it."
+    modelAnswer: "A buffer overflow happens when code copies more data into a fixed-size buffer than it holds, without checking the length, so the extra bytes overwrite whatever memory comes next. On the stack, the buffer sits in a function's frame near the return address; overwriting it means that when the function returns, the CPU jumps wherever the corrupted value says. Random data just crashes the program, but crafted input could redirect it to run an attacker's chosen code. Defences are checking lengths, using memory-safe languages that check every access, and extra layers such as stack canaries, non-executable memory and address randomization, which make attacks harder but don't replace correct bounds checks."
+    rubric:
+      - "Says unchecked data larger than a fixed-size buffer overwrites neighbouring memory"
+      - "Explains that on the stack it can overwrite the return address, redirecting the jump on return"
+      - "Notes the result ranges from a crash to running attacker-chosen code"
+      - "Names the main fixes: length checks and memory-safe, bounds-checked languages"
+      - "Mentions a protective layer such as a stack canary, non-executable memory or ASLR, as a backup rather than a fix"
+
+  - id: memory-leak-mcq-1
+    type: mcq
+    conceptIds: [memory-leak]
+    quickCheck: true
+    prompt: "A server's memory use climbs steadily for a week, never leveling off, until it crashes, even though traffic is steady. What is the most likely cause?"
+    options:
+      - text: "A memory leak: memory that is no longer needed is never given back"
+        explanation: "Correct. Steady growth with steady work is the signature of a leak."
+      - text: "A stack overflow from deep recursion"
+        explanation: "A stack overflow crashes as soon as one chain of calls goes too deep, not after a week of slow growth."
+      - text: "A race condition between two threads"
+        explanation: "Races cause wrong results at random moments; they don't usually make memory grow steadily."
+      - text: "The server simply needs a lot of memory for its job"
+        explanation: "A program that legitimately needs much memory levels off. Endless growth under steady load means something is never freed."
+    correctIndex: 0
+  - id: memory-leak-mcq-2
+    type: mcq
+    conceptIds: [memory-leak, garbage-collection]
+    prompt: "A Python web app (garbage collected) adds every incoming request to a global dictionary 'for debugging' and never removes anything. Is this a memory leak?"
+    options:
+      - text: "No, garbage collection makes leaks impossible in Python"
+        explanation: "The collector frees only unreachable objects. These requests are still reachable through the global dictionary."
+      - text: "No, because the memory is freed when each request finishes"
+        explanation: "The dictionary keeps a reference to every request, so nothing is freed when the request ends."
+      - text: "Yes: the dictionary keeps every request reachable, so the collector can never free them"
+        explanation: "Correct. Garbage-collected languages still leak through lingering references to data that will never be used again."
+      - text: "Only if the dictionary is accessed from two threads"
+        explanation: "Threads have nothing to do with it; the growth comes from references that are never dropped."
+    correctIndex: 2
+  - id: memory-leak-recall
+    type: recall_term
+    conceptIds: [memory-leak]
+    prompt: "What is the bug called when a program keeps holding memory it no longer needs, so its memory use grows over time?"
+    acceptedAnswers: ["memory leaks", "leak"]
+  - id: memory-leak-scenario
+    type: scenario
+    conceptIds: [memory-leak]
+    prompt: "A command-line tool that runs for two seconds and exits forgets to free one small block per file it reads. A long-running server has the same bug on every request. Which statement is accurate?"
+    options:
+      - text: "Both are equally serious, since any leak crashes a program"
+        explanation: "A leak only crashes a program once memory runs out. The short tool exits long before that, and the operating system reclaims everything."
+      - text: "The server's leak matters far more: it accumulates for as long as the server runs, while the tool's memory is reclaimed when it exits"
+        explanation: "Correct. When a process ends, the operating system takes back all its memory, so leaks hurt long-running programs most."
+      - text: "Neither matters, because the operating system frees leaked memory immediately"
+        explanation: "The operating system reclaims memory only when the whole process ends, which a server may not do for weeks."
+      - text: "The tool's leak matters more because it reads more files per second"
+        explanation: "Rate matters less than duration here: the tool's total leak is capped by its two-second life."
+    correctIndex: 1
+  - id: memory-leak-explain
+    type: explain
+    conceptIds: [memory-leak]
+    prompt: "Explain what a memory leak is, how it happens in manual and in garbage-collected languages, and why it matters most for long-running programs."
+    modelAnswer: "A memory leak is memory a program keeps holding after it no longer needs it, so its memory use keeps growing. In manual languages such as C, it happens when the program forgets to free a heap block or loses the last pointer to it, so it can never be freed. Garbage-collected languages free unreachable objects, but they still leak when the program keeps references to data it will never use again, such as a cache or global list that only grows. Leaks matter most in long-running programs like servers, because the operating system reclaims all of a process's memory when it ends, so a short tool rarely suffers, while a server's small per-request leak adds up until it slows down or runs out of memory."
+    rubric:
+      - "Defines a leak as memory still held after it is no longer needed, so usage grows"
+      - "Gives the manual cause: forgetting to free, or losing the last pointer to a block"
+      - "Explains garbage-collected languages still leak through lingering references, with an example"
+      - "Says the operating system reclaims memory at process exit, so long-running programs suffer most"
+
+  - id: garbage-collection-mcq-1
+    type: mcq
+    conceptIds: [garbage-collection]
+    quickCheck: true
+    prompt: "How does a garbage collector decide that a heap object can be freed?"
+    options:
+      - text: "When the object has not been used for a set amount of time"
+        explanation: "Time since last use doesn't matter. An object unused for an hour but still referenced might be needed, so it stays."
+      - text: "When the program runs low on memory, it frees the largest objects"
+        explanation: "Size has nothing to do with it; freeing a large object still in use would break the program."
+      - text: "When the programmer marks the object as deleted"
+        explanation: "That is manual memory management. The point of garbage collection is that the programmer never frees memory by hand."
+      - text: "When no chain of references from the program's variables can reach it any more"
+        explanation: "Correct. Unreachable objects can never be used again, so freeing them is always safe."
+    correctIndex: 3
+  - id: garbage-collection-recall
+    type: recall_term
+    conceptIds: [garbage-collection]
+    prompt: "What is the automatic process by which a language runtime finds unreachable heap objects and frees their memory?"
+    acceptedAnswers: ["GC", "garbage collector", "garbage collecting"]
+
+  # ===========================================================================
+  # Lesson 3: Processes, threads and doing many things at once
+  # ===========================================================================
+  - id: process-mcq-1
+    type: mcq
+    conceptIds: [process]
+    quickCheck: true
+    prompt: "You run the same Python script in two terminal windows at once. One of them crashes. What happens to the other?"
+    options:
+      - text: "It keeps running: each is a separate process with its own memory"
+        explanation: "Correct. The operating system walls processes off from each other, so one crashing doesn't affect the other."
+      - text: "It crashes too, because they run the same program"
+        explanation: "Same program, separate processes. Each has its own memory and its own fate."
+      - text: "It crashes too, because they share the same variables"
+        explanation: "Two processes never share ordinary variables; each has its own copy."
+      - text: "It pauses until the crashed one is restarted"
+        explanation: "Processes don't depend on each other unless deliberately programmed to."
+    correctIndex: 0
+  - id: process-mcq-2
+    type: mcq
+    conceptIds: [process]
+    prompt: "Two separate processes need to work on the same list of results. What must they do?"
+    options:
+      - text: "Simply read the same global variable, since they run on the same computer"
+        explanation: "Each process has its own private memory; a global variable in one is invisible to the other."
+      - text: "Communicate deliberately, for example through a pipe, a socket, a file or a shared memory region set up on purpose"
+        explanation: "Correct. Inter-process communication is required because the operating system keeps their memory separate."
+      - text: "Run on the same CPU core, which lets them share memory"
+        explanation: "Which core runs them doesn't change memory isolation; the walls are set up by the operating system."
+      - text: "Nothing: the operating system merges their memory automatically"
+        explanation: "The operating system does the opposite: it keeps their memory apart unless told otherwise."
+    correctIndex: 1
+  - id: process-recall
+    type: recall_term
+    conceptIds: [process]
+    prompt: "What is a running instance of a program called, with its own private memory space managed by the operating system?"
+    acceptedAnswers: ["process", "processes", "OS process"]
+  - id: process-scenario
+    type: scenario
+    conceptIds: [process, thread]
+    prompt: "A web browser must keep working even if the code on one website crashes, and websites must not be able to read each other's data. How should it run each tab?"
+    options:
+      - text: "As a thread in one shared browser process, for speed"
+        explanation: "Threads share memory, so one site could read another's data, and a crash in one tab could take down the whole browser."
+      - text: "As async tasks on a single thread"
+        explanation: "Async tasks share one thread and its memory; one tab's crash or long calculation would affect all of them."
+      - text: "As a function call on the main call stack"
+        explanation: "All tabs would share one process and one stack, with no isolation at all."
+      - text: "As a separate process, so the operating system walls off each tab's memory"
+        explanation: "Correct. Process isolation contains crashes and stops one site reading another's memory, at the cost of more memory per tab. This is what modern browsers do."
+    correctIndex: 3
+  - id: process-explain
+    type: explain
+    conceptIds: [process]
+    prompt: "Explain what a process is, what it owns, and what its isolation buys and costs."
+    modelAnswer: "A process is a running instance of a program, created and managed by the operating system. It owns its own private memory space, holding its code, heap and stacks, plus resources such as open files, and it has at least one thread that runs instructions. The operating system walls each process's memory off from the others, so one process can't read or corrupt another's data and a crash stays contained. The costs are that processes are relatively heavy to create and switch between, and they can only share data through deliberate communication such as pipes, sockets, files or shared memory set up on purpose."
+    rubric:
+      - "Defines a process as a running instance of a program managed by the operating system"
+      - "Says it has its own private memory (code, heap, stacks) and resources, with at least one thread"
+      - "Explains isolation: other processes can't touch its memory, so crashes stay contained"
+      - "Names a cost: heavier to create or switch, and sharing needs explicit inter-process communication"
+
+  - id: thread-mcq-1
+    type: mcq
+    conceptIds: [thread]
+    quickCheck: true
+    prompt: "A process runs four threads. What do the four threads share, and what does each have for itself?"
+    options:
+      - text: "They share nothing; each has its own heap and stack"
+        explanation: "That describes separate processes. Threads of one process share its heap."
+      - text: "They share the stack; each has its own heap"
+        explanation: "It is the other way round. Each thread needs its own stack for its own chain of calls."
+      - text: "They share the process's heap and globals; each has its own call stack"
+        explanation: "Correct. Shared heap makes cooperation cheap; separate stacks let each thread be in its own function calls."
+      - text: "They share both the heap and a single call stack"
+        explanation: "One stack can only describe one chain of calls. Four threads in different functions need four stacks."
+    correctIndex: 2
+  - id: thread-mcq-2
+    type: mcq
+    conceptIds: [thread, process]
+    prompt: "One thread in a program reads from an invalid memory address and the operating system kills it. Why do the program's other threads stop too, when a crash in a separate process would not affect them?"
+    options:
+      - text: "Threads of a process share its memory space, so the operating system ends the whole process"
+        explanation: "Correct. Isolation is per process, not per thread, so a fatal error in one thread takes down every thread in that process."
+      - text: "All threads run on the same CPU core, which halts"
+        explanation: "Threads can run on different cores, and a core doesn't halt because one program crashed."
+      - text: "The other threads were waiting for a lock the crashed thread held"
+        explanation: "That could freeze them (a deadlock-like hang), but here they stop because the whole process ended."
+      - text: "Every thread shares one call stack, which was destroyed"
+        explanation: "Each thread has its own call stack; the problem is the shared process, not a shared stack."
+    correctIndex: 0
+  - id: thread-recall
+    type: recall_term
+    conceptIds: [thread]
+    prompt: "What is a single line of execution inside a process called, with its own call stack but sharing the process's heap?"
+    acceptedAnswers: ["thread", "threads"]
+  - id: thread-scenario
+    type: scenario
+    conceptIds: [thread, process]
+    prompt: "A desktop photo editor freezes whenever it loads a large file from disk, because loading happens in the same thread that draws the window. The loaded image must be visible to the drawing code immediately. What is the best fix?"
+    options:
+      - text: "Load the file in a separate process and send the image back over a socket"
+        explanation: "It works, but copying a large image between processes is slow and clumsy when shared memory is exactly what's needed."
+      - text: "Load the file in a background thread of the same process, so the window keeps drawing and the image lands in shared memory"
+        explanation: "Correct. A thread keeps the window responsive while sharing the heap, so the drawing code can use the image the moment it is ready."
+      - text: "Make the call stack larger so loading fits"
+        explanation: "Stack size isn't the problem; the window freezes because one thread is busy waiting on the disk."
+      - text: "Load the file in smaller buffers on the same thread"
+        explanation: "Smaller chunks don't stop the single thread being busy loading instead of drawing."
+    correctIndex: 1
+  - id: thread-explain
+    type: explain
+    conceptIds: [thread]
+    prompt: "Explain what a thread is, what it shares with other threads and what it keeps for itself, and the main benefit and risk of threads."
+    modelAnswer: "A thread is a single sequence of instructions running inside a process; every process has at least one, and can start more. Each thread has its own call stack, program counter and register values, so it can be in its own chain of function calls. All threads of a process share its heap, global variables, code and open files. That makes threads cheap to create and lets them share data instantly, keeping programs responsive or using several cores. The risk is the same sharing: two threads changing the same data can cause race conditions, the locks used to fix them can cause deadlocks, and one thread crashing the process takes all its threads down."
+    rubric:
+      - "Defines a thread as a line of execution inside a process"
+      - "Says each thread has its own call stack (and place in the code)"
+      - "Says threads share the process's heap and globals"
+      - "Names a benefit: cheap, instant data sharing, responsiveness or use of several cores"
+      - "Names a risk: race conditions or deadlocks from shared memory, or one crash ending the process"
+
+  - id: concurrency-mcq-1
+    type: mcq
+    conceptIds: [concurrency]
+    quickCheck: true
+    prompt: "A laptop with a single-core CPU plays music while you type in a document. Is the computer being concurrent?"
+    options:
+      - text: "No: with one core, only one task can exist at a time"
+        explanation: "Many tasks can be in progress on one core; it switches between them every few milliseconds."
+      - text: "No: that is parallelism, which needs several cores"
+        explanation: "Parallelism means running at the same instant, which one core can't do. But interleaving tasks is concurrency, which it can do."
+      - text: "Yes, and both tasks run at exactly the same instant"
+        explanation: "One core runs one instruction stream at a time. The tasks take turns, so quickly that it looks simultaneous."
+      - text: "Yes: both tasks are in progress, and the core switches rapidly between them"
+        explanation: "Correct. Interleaving tasks over time is concurrency, and a single core can do it."
+    correctIndex: 3
+  - id: concurrency-mcq-2
+    type: mcq
+    conceptIds: [concurrency]
+    prompt: "Two tasks each need 30 ms of pure computation. Run concurrently on one core in 10 ms turns, when does the second task finish?"
+    options:
+      - text: "At 30 ms, because they run together"
+        explanation: "That would need two cores. One core still has to do 60 ms of total work."
+      - text: "At 60 ms, the same as running them one after the other"
+        explanation: "Correct. Interleaving doesn't add computing power; for pure computation on one core, concurrency spreads progress out but doesn't finish sooner."
+      - text: "At 40 ms, because switching saves time"
+        explanation: "Switching costs a little time rather than saving it."
+      - text: "At 120 ms, because switching doubles the work"
+        explanation: "Context switches cost a little, not double. The total stays close to 60 ms."
+    correctIndex: 1
+  - id: concurrency-recall
+    type: recall_term
+    conceptIds: [concurrency]
+    prompt: "What is the name for structuring work so that several tasks are in progress during the same period with their steps interleaved, possible even on one core?"
+    acceptedAnswers: ["concurrent programming", "concurrent"]
+  - id: concurrency-scenario
+    type: scenario
+    conceptIds: [concurrency, parallelism]
+    prompt: "A chat server spends almost all of its time waiting for messages from thousands of users, doing very little computing per message. Which idea matters most for its design?"
+    options:
+      - text: "Concurrency: keeping many conversations in progress and handling each as its message arrives"
+        explanation: "Correct. The work is mostly waiting, so the key is interleaving many tasks, not raw computing power."
+      - text: "Parallelism: splitting each message across many cores"
+        explanation: "There is little computation per message to split. Extra cores would mostly sit idle waiting too."
+      - text: "A larger call stack, so more messages fit"
+        explanation: "Stack size limits recursion depth, not how many conversations can be handled."
+      - text: "Garbage collection, so memory is freed between messages"
+        explanation: "Memory management matters for any server but doesn't address handling thousands of waiting conversations."
+    correctIndex: 0
+  - id: concurrency-explain
+    type: explain
+    conceptIds: [concurrency]
+    prompt: "Explain what concurrency is, how a single core achieves it, how it differs from parallelism, and what new risk it brings."
+    modelAnswer: "Concurrency means structuring a program so that several tasks are in progress over the same period, with their steps interleaved. A single core achieves it by time slicing: the operating system runs one thread for a few milliseconds, saves its state, and switches to another, and a thread that starts waiting gives up the core at once, so waiting time is used by other tasks. Parallelism is different: it means running tasks at literally the same instant, which needs several cores; concurrency is about dealing with many things at once, parallelism about doing many at once. The new risk is that the order of steps changes from run to run, so tasks sharing data can produce race conditions, and the locks that fix them can cause deadlocks."
+    rubric:
+      - "Defines concurrency as several tasks in progress over the same period with interleaved steps"
+      - "Explains one-core time slicing or context switching, with waiting tasks giving way"
+      - "Contrasts with parallelism: same instant, needs several cores"
+      - "Names the risk: unpredictable ordering causing race conditions (or deadlocks) on shared data"
+
+  - id: parallelism-mcq-1
+    type: mcq
+    conceptIds: [parallelism]
+    quickCheck: true
+    prompt: "What does parallelism require that concurrency alone does not?"
+    options:
+      - text: "Several threads in the program"
+        explanation: "Concurrency already uses several threads or tasks. Threads alone don't guarantee they run at the same instant."
+      - text: "An event loop"
+        explanation: "An event loop gives concurrency on a single thread; it never runs two things at the same instant."
+      - text: "Several pieces of hardware, such as cores, running at the same instant"
+        explanation: "Correct. Parallelism is simultaneous execution, which needs more than one core (or a GPU's many cores)."
+      - text: "A lock around every shared variable"
+        explanation: "Locks are a safety tool for shared data, not what makes execution parallel."
+    correctIndex: 2
+  - id: parallelism-recall
+    type: recall_term
+    conceptIds: [parallelism]
+    prompt: "What is the name for running several computations at literally the same instant on separate cores, to finish sooner?"
+    acceptedAnswers: ["parallel computing", "parallel processing", "parallel execution"]
+
+  - id: asynchronous-code-mcq-1
+    type: mcq
+    conceptIds: [asynchronous-code]
+    quickCheck: true
+    prompt: "An async program fetches three web pages on a single thread. How do the three fetches overlap?"
+    options:
+      - text: "Each fetch gets its own CPU core and runs in parallel"
+        explanation: "Async code runs on one thread, so nothing runs at the same instant. The overlap comes from waiting."
+      - text: "Each task starts its request and steps aside while waiting, and the event loop resumes each one when its reply arrives"
+        explanation: "Correct. The waits overlap, so the whole job takes about as long as the slowest reply."
+      - text: "The operating system creates a hidden thread for each fetch"
+        explanation: "Async code does not need a thread per task; the event loop switches between tasks on one thread."
+      - text: "The fetches run one after another, but each one is faster"
+        explanation: "Each fetch takes as long as before. The time saved comes from overlapping their waits."
+    correctIndex: 1
+  - id: asynchronous-code-mcq-2
+    type: mcq
+    conceptIds: [asynchronous-code, thread]
+    prompt: "In an async Python web server, one request handler runs a 5-second calculation with no `await` inside it. What happens to the other requests during those 5 seconds?"
+    options:
+      - text: "They are all stuck, because tasks only switch at `await` and this handler never gives up the thread"
+        explanation: "Correct. Async switching is cooperative, unlike threads, which the operating system can interrupt; heavy computation belongs in a separate thread or process."
+      - text: "They continue normally, because the operating system interrupts the calculation"
+        explanation: "That is how threads behave. On an event loop, nothing interrupts a task between `await`s."
+      - text: "They run in parallel on other cores"
+        explanation: "All tasks on one event loop share a single thread; there is no parallelism to fall back on."
+      - text: "They fail immediately with an error"
+        explanation: "They don't fail; they just wait until the calculation ends and the loop gets control back."
+    correctIndex: 0
+  - id: asynchronous-code-recall
+    type: recall_term
+    conceptIds: [asynchronous-code]
+    prompt: "What is the style of code called in which tasks pause with `await` while waiting for input or output, so an event loop can run other tasks on the same thread?"
+    acceptedAnswers: ["async", "async code", "asynchronous", "asyncio", "async/await"]
+  - id: asynchronous-code-scenario
+    type: scenario
+    conceptIds: [asynchronous-code, parallelism]
+    prompt: "You have two jobs. Job 1 calls 500 web APIs, each taking about a second to reply. Job 2 resizes 500 large images with pure Python code. Where does async code help?"
+    options:
+      - text: "Both jobs equally, since async always makes code faster"
+        explanation: "Async only helps when there is waiting to overlap. Image resizing is pure computation."
+      - text: "Only Job 2, because image work is heavy"
+        explanation: "Heavy computation is exactly where async doesn't help: one thread still has to do every calculation."
+      - text: "Neither; only more threads would help"
+        explanation: "Async is a strong fit for Job 1, overlapping hundreds of waits on one thread."
+      - text: "Job 1, by overlapping the waits; Job 2 needs parallelism, such as several processes"
+        explanation: "Correct. Async is for waiting-heavy (I/O-bound) work; computation-heavy (CPU-bound) work needs several cores."
+    correctIndex: 3
+  - id: asynchronous-code-explain
+    type: explain
+    conceptIds: [asynchronous-code]
+    prompt: "Explain how async/await code achieves concurrency on a single thread, and when it does and doesn't help."
+    modelAnswer: "An async function is a task that can pause. When it reaches await on a slow operation such as a network request, it hands the operation off and gives up the thread, saving its place. An event loop running on that thread keeps track of paused tasks and runs whichever is ready; when the awaited result arrives, it resumes that task right after the await. So many tasks make progress by overlapping their waits, all on one thread, with less memory than one thread per task. It helps I/O-bound work that mostly waits, but not CPU-bound work, since only one thread computes; and because switching is cooperative, a long calculation or blocking call without await freezes every task."
+    rubric:
+      - "Explains await pauses the task and gives up the thread while it waits"
+      - "Describes the event loop tracking tasks and resuming each when its result is ready"
+      - "Says it all runs on one thread, so it is concurrency without parallelism"
+      - "States it helps waiting-heavy (I/O-bound) work but not computation-heavy (CPU-bound) work"
+      - "Notes that switching only happens at await, so blocking code freezes every task"
+
+  # ===========================================================================
+  # Lesson 4: Sharing safely
+  # ===========================================================================
+  - id: race-condition-mcq-1
+    type: mcq
+    conceptIds: [race-condition]
+    quickCheck: true
+    prompt: "Two threads each add 1 to a shared counter that starts at 5. Sometimes the final value is 6 instead of 7. What happened?"
+    options:
+      - text: "Both threads read 5 before either wrote back, so both wrote 6 and one update was lost"
+        explanation: "Correct. The read-add-write steps interleaved, so the second write overwrote the first. That is a race condition."
+      - text: "The threads are waiting for each other and one never finished"
+        explanation: "That would be a deadlock, where the program freezes. Here both threads finished; one result was simply overwritten."
+      - text: "The counter overflowed its buffer"
+        explanation: "No buffer was overrun; 7 fits easily. The problem is timing, not size."
+      - text: "The CPU added incorrectly under heavy load"
+        explanation: "The CPU's addition was correct both times: each thread computed 5 + 1 = 6 from the value it read."
+    correctIndex: 0
+  - id: race-condition-mcq-2
+    type: mcq
+    conceptIds: [race-condition]
+    prompt: "A race-condition bug never shows up when you step through the code in a debugger, but appears in production about once a day. Why?"
+    options:
+      - text: "Debuggers fix the bug automatically"
+        explanation: "Debuggers don't change your code. They change its timing, which is the real reason."
+      - text: "Production machines have faster CPUs that make arithmetic mistakes"
+        explanation: "CPUs don't make arithmetic mistakes under load. What differs is how the threads' steps happen to interleave."
+      - text: "The bug only happens when the threads' steps interleave in one narrow, unlucky order, and slowing things down changes the timing"
+        explanation: "Correct. Races depend on timing, so they hide from tests and debuggers and surface rarely under real load."
+      - text: "The program leaks memory slowly, and the bug appears once memory is full"
+        explanation: "A leak would show steadily growing memory. A race shows wrong results at random moments."
+    correctIndex: 2
+  - id: race-condition-recall
+    type: recall_term
+    conceptIds: [race-condition]
+    prompt: "What is the bug called when the result depends on the unpredictable timing of threads that use the same data, so updates can be lost?"
+    acceptedAnswers: ["race conditions", "race", "data race"]
+  - id: race-condition-scenario
+    type: scenario
+    conceptIds: [race-condition]
+    prompt: "A ticket website checks 'is seat 14C free?' and, if so, books it. Under heavy load, the same seat is occasionally sold to two customers. What kind of bug is this?"
+    options:
+      - text: "A deadlock: the two booking threads are waiting for each other"
+        explanation: "Nothing froze; both bookings completed. A deadlock would stop both of them."
+      - text: "A race condition: both requests saw 'free' before either booked it"
+        explanation: "Correct. This check-then-act race needs the check and the booking to happen as one indivisible step, for example under a lock."
+      - text: "A memory leak: old bookings were never freed"
+        explanation: "A leak makes memory grow; it doesn't make two requests book the same seat."
+      - text: "A buffer overflow: the seat list was too long"
+        explanation: "No data spilled past a buffer. The problem is two requests interleaving between the check and the booking."
+    correctIndex: 1
+  - id: race-condition-explain
+    type: explain
+    conceptIds: [race-condition]
+    prompt: "Explain how a race condition loses an update on a shared counter, why such bugs are hard to find, and how they are fixed."
+    modelAnswer: "Incrementing a counter is three steps: read the value, add 1, write it back. If two threads share the counter, the operating system can switch between them, or two cores can run at once, between those steps: both may read 5, both compute 6, and both write 6, so one update is lost and the result is 6 instead of 7. Such bugs are hard to find because they only happen when the timing lines up badly, so the code usually works, passes tests, and changing the timing with a debugger can hide the bug. The fix is to make the read-change-write happen as one indivisible unit: a lock so only one thread runs it at a time, an atomic operation, or avoiding shared data altogether."
+    rubric:
+      - "Breaks the update into separate read, change and write steps"
+      - "Shows the interleaving: both threads read the old value and one write overwrites the other"
+      - "Explains it is timing-dependent, so it works most of the time and hides from tests or debuggers"
+      - "Gives a fix that makes the steps indivisible: a lock, atomic operation, or no sharing"
+
+  - id: lock-mutex-mcq-1
+    type: mcq
+    conceptIds: [lock-mutex]
+    quickCheck: true
+    prompt: "Thread A holds a lock and is inside the critical section. Thread B tries to acquire the same lock. What happens to B?"
+    options:
+      - text: "B enters as well, since locks only slow threads down"
+        explanation: "The whole point of a lock is that only one thread can be inside at a time."
+      - text: "B crashes with an error"
+        explanation: "Trying to acquire a held lock is normal; the thread just waits."
+      - text: "B forces A out and takes the lock"
+        explanation: "A plain lock can't be taken away from its holder; it is released only when A finishes."
+      - text: "B waits until A releases the lock, then takes it and enters"
+        explanation: "Correct. Acquiring a held lock blocks the thread until the lock is free."
+    correctIndex: 3
+  - id: lock-mutex-mcq-2
+    type: mcq
+    conceptIds: [lock-mutex, race-condition]
+    prompt: "A developer wraps the counter update in thread A with a lock, but thread B updates the same counter without using the lock. Is the race condition fixed?"
+    options:
+      - text: "Yes: once a lock exists, the counter is protected"
+        explanation: "A lock doesn't know what data it protects. B never asks for it, so B can still interleave with A."
+      - text: "No: a lock only works if every piece of code that touches the shared data acquires it"
+        explanation: "Correct. Locking is a convention all threads must follow; one thread skipping it reopens the race."
+      - text: "Yes, but only on computers with one core"
+        explanation: "Even on one core the operating system can switch from A to B mid-update, and B ignores the lock."
+      - text: "No: locks never fix race conditions, only atomic operations do"
+        explanation: "Locks do fix races, when used consistently; atomic operations are an alternative for small updates."
+    correctIndex: 1
+  - id: lock-mutex-recall
+    type: recall_term
+    conceptIds: [lock-mutex]
+    prompt: "What is the tool that a thread must acquire before entering a critical section, so that no two threads are inside it at once?"
+    acceptedAnswers: ["lock", "mutex", "locks", "mutexes"]
+  - id: lock-mutex-scenario
+    type: scenario
+    conceptIds: [lock-mutex]
+    prompt: "A program has eight threads updating one shared total. After adding a single lock around the update, the totals are correct, but the program is barely faster than with one thread. What is the most likely reason?"
+    options:
+      - text: "The lock caused a deadlock"
+        explanation: "A deadlock would freeze the program. Here it finishes with correct results, just slowly."
+      - text: "There is still a race condition"
+        explanation: "The totals are now correct, so the lock is doing its job of preventing races."
+      - text: "Contention: the threads spend most of their time waiting in line for the one lock"
+        explanation: "Correct. Only one thread can be inside at a time, so heavy use of one lock serializes the work. Giving each thread its own subtotal and combining at the end avoids it."
+      - text: "The lock made the computer's cores slower"
+        explanation: "Cores run at the same speed; they are idle because threads are waiting for the lock."
+    correctIndex: 2
+  - id: lock-mutex-explain
+    type: explain
+    conceptIds: [lock-mutex]
+    prompt: "Explain how a lock (mutex) prevents race conditions and what costs or risks it brings."
+    modelAnswer: "A lock lets only one thread at a time run a protected critical section. A thread acquires the lock before the section; if another thread holds it, it waits until the lock is released. Inside, it does the steps that must not interleave, such as read, add and write on a shared counter, and then releases the lock. Because no other thread can be in the middle of the same steps, updates can't be lost. The costs: threads waiting on a busy lock reduce parallelism (contention), every piece of code touching the data must use the same lock or the protection fails, forgetting to release it stalls other threads, and holding several locks can lead to deadlock."
+    rubric:
+      - "Says only one thread can hold the lock and be in the critical section at a time"
+      - "Describes acquire, run the critical section, release, with others waiting"
+      - "Explains why this prevents lost updates: the read-change-write steps can no longer interleave"
+      - "Names a cost or risk: contention, every access must use the lock, or deadlock"
+
+  - id: deadlock-mcq-1
+    type: mcq
+    conceptIds: [deadlock]
+    quickCheck: true
+    prompt: "Thread 1 holds lock X and waits for lock Y. Thread 2 holds lock Y and waits for lock X. What happens?"
+    options:
+      - text: "One thread gets a wrong result and both carry on"
+        explanation: "That describes a race condition. Here neither thread can carry on at all."
+      - text: "The operating system gives each thread the lock it needs"
+        explanation: "A plain lock can't be taken from its holder, so the operating system can't hand it over."
+      - text: "Both threads wait forever: a deadlock"
+        explanation: "Correct. Each holds what the other needs, forming a circle of waiting that never ends."
+      - text: "The program crashes with an out-of-memory error"
+        explanation: "Nothing grows or crashes. The program simply freezes."
+    correctIndex: 2
+  - id: deadlock-mcq-2
+    type: mcq
+    conceptIds: [deadlock]
+    prompt: "A team makes every thread acquire locks in the same fixed order (always lock A before lock B). Which deadlock condition does this break?"
+    options:
+      - text: "Mutual exclusion: locks can now be shared"
+        explanation: "Each lock is still held by one thread at a time; ordering doesn't change that."
+      - text: "No preemption: locks can now be taken away"
+        explanation: "No thread is ever forced to give up a lock; ordering only changes the sequence of acquiring."
+      - text: "Hold and wait: threads no longer hold locks while waiting"
+        explanation: "A thread holding A may still wait for B. What can no longer happen is the reverse wait that closes a loop."
+      - text: "Circular wait: no loop of threads waiting on each other can form"
+        explanation: "Correct. If everyone takes A before B, no thread can hold B while waiting for A, so a circle is impossible."
+    correctIndex: 3
+  - id: deadlock-recall
+    type: recall_term
+    conceptIds: [deadlock]
+    prompt: "What is the standstill called in which threads each hold a lock another needs and wait for each other forever?"
+    acceptedAnswers: ["deadlocks", "dead lock"]
+  - id: deadlock-scenario
+    type: scenario
+    conceptIds: [deadlock, race-condition]
+    prompt: "After adding locks to fix a race condition, a service occasionally stops responding completely. Its CPU use drops to almost zero and nothing is logged. What is the most likely cause?"
+    options:
+      - text: "A deadlock: threads are waiting on each other's locks in a circle"
+        explanation: "Correct. A frozen program with idle CPU and no error, right after adding locks, is the classic sign of a deadlock."
+      - text: "The race condition is back, losing updates"
+        explanation: "A race gives wrong results while the program keeps running. This service has stopped entirely."
+      - text: "A memory leak that filled the RAM"
+        explanation: "A leak shows rising memory and usually ends in an out-of-memory crash, not a silent freeze with idle CPU."
+      - text: "An infinite loop in one thread"
+        explanation: "An infinite loop keeps a core busy, so CPU use would be high, not near zero."
+    correctIndex: 0
+  - id: deadlock-explain
+    type: explain
+    conceptIds: [deadlock]
+    prompt: "Explain what a deadlock is, the conditions it needs, and how lock ordering prevents it."
+    modelAnswer: "A deadlock is a standstill where two or more threads each hold a resource, such as a lock, that another needs, and wait for each other forever; nothing crashes, the program just stops progressing. It needs four conditions at once: mutual exclusion (only one holder at a time), hold and wait (threads keep what they have while waiting for more), no preemption (nothing can take a resource away), and circular wait (a loop of threads each waiting on the next). Breaking any one prevents deadlock. Lock ordering breaks circular wait: if every thread acquires locks in the same fixed order, no thread can hold a later lock while waiting for an earlier one, so a loop can never form."
+    rubric:
+      - "Defines deadlock as threads each holding something another needs and waiting forever"
+      - "Notes it is a freeze, not a crash or wrong result"
+      - "Lists the four conditions: mutual exclusion, hold and wait, no preemption, circular wait"
+      - "Explains breaking any one condition prevents it"
+      - "Explains lock ordering prevents a loop of waiting (breaks circular wait)"

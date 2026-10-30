@@ -1,0 +1,2187 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 29: Software engineering practices (Part 6: Computing foundations).
+# Version control and pull requests, dependencies and virtual environments,
+# abstraction layers and SDKs, testing and CI/CD, logging, data validation
+# and Python web frameworks.
+#
+# Part 6 is an independent track: prerequisites and bridges point only to
+# Part 6 concepts (Modules 26-28 and earlier concepts here). Parts 1-5 and
+# Part 7 appear only in `related` / `compareWith`.
+#
+# Wording note: the bare word "log" is avoided in text because it is an alias
+# of Module 3's logarithm and would auto-link there; "logs", "logging" and
+# "logged" are used instead.
+
+moduleId: comp-software
+
+lessons:
+  - id: comp-software-1
+    moduleId: comp-software
+    title: "Tracking and sharing code: Git, pull requests and the backlog"
+    order: 1
+    conceptIds: [version-control, pull-request, backlog]
+  - id: comp-software-2
+    moduleId: comp-software
+    title: "Building on other people's code: dependencies, environments and layers"
+    order: 2
+    conceptIds: [dependency, virtual-environment, abstraction-layer, sdk, semantic-layer]
+  - id: comp-software-3
+    moduleId: comp-software
+    title: "Testing and automation: unit tests to CI/CD"
+    order: 3
+    conceptIds: [unit-test, integration-test, test-driven-development, ci-cd]
+  - id: comp-software-4
+    moduleId: comp-software
+    title: "Building reliable web services: logging, validation, Flask and FastAPI"
+    order: 4
+    conceptIds: [logging, data-validation-pydantic, flask-vs-fastapi]
+
+concepts:
+  # -------------------------------------------------------------------------
+  # Lesson 1: Tracking and sharing code
+  # -------------------------------------------------------------------------
+  - id: version-control
+    term: "Version control (Git)"
+    aliases: ["Git", "version control system", "VCS", "source control"]
+    lessonId: comp-software-1
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: []
+    related: [pull-request, ci-cd, data-versioning, reproducibility, model-registry, checkpoint]
+    compareWith: []
+    bridges: []
+    definition: "A system that records every saved version of a project's files, so you can see who changed what and when, return to any earlier version, and develop changes side by side. Git is by far the most widely used one."
+    analogy: "A save-game system for a whole project. Each save (a commit) is a full snapshot you can reload, labeled with a note about what changed. You can start a side quest from any save (a branch) without touching the main storyline, and later fold the side quest's progress back in (a merge)."
+    analogyLimit: "Game saves can't usually be combined, but Git can merge two lines of work automatically when they changed different parts of the files. And unlike one save file on one console, every copy of a Git project holds the entire history."
+    simpleExplanation: |
+      Without version control, people keep files named like `report_final_v2_REAL.docx` and email
+      them around. Version control replaces that with a history. Each time you reach a good point,
+      you save a snapshot of the project, called a commit, with a short message saying what you
+      did. You can compare any two snapshots, undo a bad change, or go back to last week's version.
+      Branches let you try a change on the side while the main version stays safe, and merging
+      brings the change back in once it works.
+    deepExplanation: |
+      A Git project lives in a **repository**: your files plus a hidden `.git` folder holding the
+      full history.
+
+      - **Commit.** A snapshot of every tracked file at one moment, plus the author, the time, a
+        message, and a pointer to the previous commit (its parent). Each commit gets an id computed
+        from its contents, a long hexadecimal hash such as `3f9a2c1...`, usually shortened to 7
+        characters. Change one byte and the id changes, so history can't be silently edited.
+      - **Staging.** You choose which changes go into the next commit with `git add`, then save
+        them with `git commit -m "message"`. This lets one messy afternoon become several tidy
+        commits.
+      - **History.** Following parent pointers backward gives the project's story. `git log` lists
+        it; `git diff` shows the lines that changed between any two commits.
+      - **Branch.** Just a movable name that points at a commit. `main` usually holds the stable
+        version. Making a branch is instant: it's one new pointer, not a copy of the files. New
+        commits on the branch move only that branch's pointer forward.
+      - **Merge.** Combines two branches' work into one. If they changed different lines, Git does
+        it automatically. If both changed the same lines, Git stops and marks a **merge conflict**
+        for a person to settle.
+
+      Git is **distributed**: `git clone` copies the whole repository, history included, to your
+      machine. You work offline, then `git push` sends your commits to a shared copy (a "remote",
+      often hosted on GitHub or GitLab) and `git pull` brings others' commits down.
+
+      Edge cases: Git is built for text such as code. It handles huge binary files (videos, large
+      data files) poorly, so a `.gitignore` file lists what not to track, and other tools exist for
+      versioning large data. Never commit passwords or keys: removing them later doesn't erase
+      them from history.
+    example: |
+      You fix a bug on a side branch (hashes are illustrative):
+
+      1. `git switch -c fix-upload` creates the branch `fix-upload`, pointing at the current
+         commit `a1b2c3d`.
+      2. You edit `upload.py`, then `git add upload.py` and `git commit -m "Retry failed uploads"`.
+         The new commit `e4f5a6b` has parent `a1b2c3d`; `fix-upload` now points at it, while
+         `main` still points at `a1b2c3d`.
+      3. `git switch main` and `git merge fix-upload`. Nobody else changed `main` in the
+         meantime, so Git simply moves `main` forward to `e4f5a6b`.
+
+      If a teammate had meanwhile edited the same lines of `upload.py` on `main`, step 3 would
+      stop with a merge conflict showing both versions side by side.
+    confusions: |
+      **Git vs GitHub.** Git is the version control tool that runs on your machine; GitHub (like
+      GitLab) is a website that hosts Git repositories and adds pull requests, issues and
+      automation. You can use Git with no website at all.
+
+      **Commit vs save.** Saving a file changes only your working copy; nothing enters history until
+      you commit. And a commit is a full snapshot, even though Git usually *shows* it as the lines
+      that changed.
+
+      **Version control vs backup.** A repository on one laptop dies with the laptop. History only
+      survives a lost machine if it was pushed somewhere else.
+    visual:
+      kind: diagram
+      spec: "A commit graph: circles a1b2c3d -> 7c8d9e0 on a horizontal 'main' line, a branch 'fix-upload' splitting off with commit e4f5a6b, then a merge commit joining both lines. Labels 'main' and 'fix-upload' drawn as tags pointing at the newest commit of each line, with HEAD pointing at the checked-out branch."
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: pull-request
+    term: "Pull request"
+    aliases: ["PR", "merge request"]
+    lessonId: comp-software-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [version-control]
+    related: [ci-cd, unit-test]
+    compareWith: [backlog]
+    bridges:
+      - conceptId: version-control
+        relation: extends
+        sentence: "A pull request builds on Git branches: you push a branch and ask for it to be merged into the main branch, on a web page where others can see every changed line and comment first."
+    definition: "A request to merge the commits on one branch into another (usually the main branch), shown as a web page where teammates review the changes, discuss them and run automated checks before anything is merged. GitLab calls it a merge request."
+    analogy: "Handing a draft article to an editor. You write on your own copy, then submit it with a note about what you changed. The editor marks up specific lines, you revise, and only an approved draft goes into the printed issue."
+    analogyLimit: "An editor usually reviews alone and by eye. A pull request also runs automated checks on every revision, several reviewers can comment at once, and the whole discussion stays attached to the change forever."
+    simpleExplanation: null
+    deepExplanation: |
+      1. **Branch and commit.** You make your change on a branch, never directly on `main`, in one
+         or more commits.
+      2. **Push.** `git push` sends the branch to the shared repository on a hosting site such as
+         GitHub or GitLab.
+      3. **Open the pull request.** You give it a title and a description: what changed, why, and
+         how to check it. Often it links the issue it solves. The page shows the **diff**: every
+         added line in green and every removed line in red.
+      4. **Automated checks.** The hosting site runs the project's tests on your branch and shows
+         a pass or fail badge (this is CI, later in this module).
+      5. **Review.** Teammates comment on specific lines, ask questions, and either request changes
+         or approve. You answer by pushing new commits to the same branch; the pull request updates
+         automatically.
+      6. **Merge.** Once approved and green, someone clicks merge. The commits join `main`, and the
+         branch is usually deleted.
+
+      Why it exists: a second pair of eyes catches bugs and unclear code before they reach
+      everyone; `main` can be protected so nothing lands without review; and months later, the pull
+      request is a record of *why* a line was changed. The name comes from asking the maintainer to
+      "pull" your branch into theirs.
+    example: |
+      Pull request #142, "Retry failed uploads up to 3 times" (numbers illustrative):
+
+      - Changes: 3 files, 48 lines added, 10 removed.
+      - The tests run automatically: one fails, because a timeout value is wrong.
+      - A reviewer comments on line 27: "What happens after the third failure?"
+      - You push a second commit that fixes the timeout and adds a clear error after the last
+        retry. The checks turn green and the reviewer approves.
+      - The branch is merged ("squash and merge" folds the 2 commits into 1 on `main`), and the
+        linked issue #87 closes automatically.
+    confusions: |
+      **A pull request is not a Git command.** Git itself has branches and merges; pull requests
+      are a service of hosting sites such as GitHub and GitLab. Confusingly, `git pull` is a real
+      command, but it means "download the latest commits", not "ask for review".
+
+      **Pull request vs issue.** An issue describes a problem or request in words; a pull request
+      proposes actual code changes, often to resolve an issue.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: backlog
+    term: "Backlog (product)"
+    aliases: ["product backlog"]
+    lessonId: comp-software-1
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [pull-request]
+    related: [version-control]
+    compareWith: [pull-request]
+    bridges:
+      - conceptId: pull-request
+        relation: contrasts
+        sentence: "A pull request is finished code waiting for review; a backlog item is work nobody has done yet. When someone picks up an item, the pull request is where its code later arrives."
+    definition: "An ordered list of work a team intends to do but hasn't done yet, such as bugs to fix, improvements and requests, with the most important items at the top."
+    analogy: "The order rail in a restaurant kitchen, except the head chef can reorder the tickets at any time: urgent ones move to the front, some wait for weeks, and some are thrown away."
+    analogyLimit: "Kitchen tickets are similar dishes, each done in minutes. Backlog items vary hugely in size, big ones are split into smaller items before anyone starts, and many are never done at all, which is normal."
+    simpleExplanation: null
+    deepExplanation: |
+      A backlog answers one question: **what should we work on next?**
+
+      - **Items.** Each entry is one piece of wanted work: a bug report, a small improvement, a
+        task, or a "user story" written from the user's view ("As a reader, I want to search my
+        notes so that I can find old terms quickly"). On GitHub or GitLab, items are usually
+        **issues**; teams also use tools such as Jira.
+      - **Order.** The list is sorted by priority: value to users, urgency, risk, effort. Items at
+        the top are clear and small enough to start; items near the bottom can stay vague until
+        they rise.
+      - **Grooming.** The team regularly reorders, splits, rewrites and deletes items. A backlog
+        is a living plan, not an archive.
+      - **Product vs sprint backlog.** In Scrum, a common way of organizing teams, work happens in
+        short cycles called sprints (often 1 to 4 weeks). The product backlog holds everything
+        wanted; the sprint backlog is the slice chosen for the current sprint.
+
+      How it connects to code: someone takes the top item, writes the code on a branch, and opens
+      a pull request that refers to it. On GitHub, writing "Closes #87" in the pull request closes
+      issue 87 automatically when the change is merged. So pull requests are usually the *answer*
+      to backlog items, not items themselves. The note's "collection of issues" is the right idea;
+      the key parts it leaves out are that the work is **not done yet** and that the list is
+      **ordered by priority**.
+    example: |
+      A small team's backlog, top first (made up):
+
+      1. Bug: app crashes when a note is empty
+      2. Export notes as a file
+      3. Speed up search on large note collections
+      4. Dark mode for the settings page
+      5. Idea: share decks with friends (needs discussion)
+
+      Item 1 jumps to the top because crashes hurt every user. Item 5 is vague and will be split
+      into smaller items only if it rises.
+    confusions: |
+      **Backlog vs pull request.** Backlog items are planned work not yet started; a pull request
+      is code already written and waiting to be merged.
+
+      **Not "falling behind".** In everyday speech, "a backlog of emails" means work piling up
+      late. A product backlog is simply the team's ordered plan; a long one is normal.
+
+      **Backlog vs bug tracker.** Bugs are one kind of backlog item, alongside improvements and
+      tasks.
+    # From source-notes/tech_and_ml_notes.md. Incomplete rather than wrong (expanded above).
+    notesOriginal: |
+      backlog: collection of issues, PR, etc.
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 2: Building on other people's code
+  # -------------------------------------------------------------------------
+  - id: dependency
+    term: "Dependency (software)"
+    aliases: ["software dependency", "package dependency"]
+    lessonId: comp-software-2
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [version-control]
+    related: [virtual-environment, sdk, containers, docker, reproducibility]
+    compareWith: []
+    bridges:
+      - conceptId: version-control
+        relation: contrasts
+        sentence: "Version control tracks the versions of your own code; dependency management pins the versions of other people's code that yours relies on."
+    definition: "A piece of outside code, usually a package someone else publishes, that your project needs in order to run. Your dependencies can have dependencies of their own."
+    analogy: "Ingredients you buy instead of making: your cake needs a particular brand of flour, and that flour comes from a particular mill. If the brand quietly changes its recipe, your cake can change too, even though you never touched your own steps."
+    analogyLimit: "Groceries don't usually change after you buy them, while packages publish new versions all the time, and you choose which version you get by writing version numbers down. A recipe also never has two ingredients demanding different, incompatible versions of a third."
+    simpleExplanation: |
+      Almost no program is written from scratch. You install packages, which are other people's
+      published code, to handle things like web requests or dates, and your project now depends on
+      them. Those packages depend on others, so installing one can quietly bring in a whole tree of
+      code. Packages keep changing, so projects write down which versions they need. When two
+      packages need incompatible versions of the same third package, you get a dependency conflict.
+    deepExplanation: |
+      **Installing.** A **package manager** (pip for Python, npm for JavaScript) downloads packages
+      from a public **registry** (PyPI for Python, the npm registry for JavaScript) and installs
+      them where your code can import them.
+
+      **Declaring.** A project lists what it needs in a file kept in version control:
+      `requirements.txt` or `pyproject.toml` in Python, `package.json` in JavaScript. Packages you
+      list yourself are **direct** dependencies; the packages *they* need are **transitive**
+      dependencies. Transitive ones often outnumber direct ones many times over.
+
+      **Version numbers.** Most packages follow **semantic versioning**, `MAJOR.MINOR.PATCH`:
+
+      - PATCH (2.31.0 to 2.31.1): bug fixes only.
+      - MINOR (2.31 to 2.32): new capabilities, old code keeps working.
+      - MAJOR (2.x to 3.0): breaking changes; old code may stop working.
+
+      A **version constraint** such as `requests>=2.31,<3` says "any 2.x release from 2.31 on",
+      accepting fixes while refusing the next breaking release.
+
+      **Resolving and locking.** The package manager's resolver searches for one version of every
+      package that satisfies all constraints at once. If package A needs `numpy<2` and package B
+      needs `numpy>=2`, no answer exists: a **dependency conflict**. Because constraints allow a
+      range, installing next month might pick newer versions than today. A **lock file**
+      (`poetry.lock`, `uv.lock`, `package-lock.json`, or a fully pinned requirements file) records
+      the exact version of every package, transitive ones included, so every machine installs the
+      identical set.
+
+      Edge cases: semantic versioning is a promise, not a guarantee, and a "minor" release can still
+      break you. Every dependency is also code you trust without reading, so a compromised package
+      is a security risk. Pinned versions slowly go stale and miss security fixes, which is why
+      bots such as Dependabot open pull requests to update them.
+    example: |
+      You add one line, `requests>=2.31,<3`, to `requirements.txt` and run
+      `pip install -r requirements.txt`. pip installs **requests** plus the four packages requests
+      itself needs: charset-normalizer, idna, urllib3 and certifi. That is 1 direct dependency and
+      4 transitive ones, 5 packages in total, from one line.
+
+      Which releases does the constraint accept?
+
+      | Release | Kind of change | Accepted? |
+      | --- | --- | --- |
+      | 2.31.1 | patch: bug fixes | yes |
+      | 2.32.0 | minor: new, compatible | yes |
+      | a future 3.0.0 | major: may break code | no (`<3`) |
+    confusions: |
+      **Direct vs transitive.** You chose your direct dependencies; transitive ones arrive
+      automatically. A bug or security hole in a transitive package still affects you.
+
+      **Constraint vs lock file.** A constraint like `>=2.31,<3` allows a range; a lock file pins
+      one exact version of every package so installs are repeatable.
+
+      **Other meanings of "dependency".** Programmers also say one function or module "depends on"
+      another inside the same codebase, and "dependency injection" is a design pattern. This page is
+      about outside packages your project installs.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: virtual-environment
+    term: "Virtual environment"
+    aliases: ["venv", "virtualenv", "Python virtual environment"]
+    lessonId: comp-software-2
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [dependency, compiler-vs-interpreter]
+    related: [docker, reproducibility, operating-system]
+    compareWith: [containers]
+    bridges:
+      - conceptId: dependency
+        relation: fixes-flaw-in
+        sentence: "Installing every dependency into one shared place means two projects that need different versions of the same package break each other; a virtual environment gives each project its own private set."
+      - conceptId: compiler-vs-interpreter
+        relation: extends
+        sentence: "Python code is run by an interpreter (Module 27); a virtual environment is a folder with its own link to that interpreter plus its own packages, so typing `python` means this project's Python."
+    definition: "A self-contained folder holding one project's own link to the Python interpreter and its own installed packages, so each project can use different package versions without clashing. Activating it makes your terminal use that folder's Python and packages."
+    analogy: "Each project gets its own toolbox. Instead of one shared garage wall where someone swaps your 10 mm wrench for a 12 mm one, every project carries a box with exactly the tools, in exactly the sizes, it needs."
+    analogyLimit: "A toolbox is fully separate, but a virtual environment still shares the computer's operating system, its system libraries and drivers, and the base Python installation it was created from. Isolating those takes a container (Module 31)."
+    simpleExplanation: null
+    deepExplanation: |
+      **The problem.** Without one, `pip install` puts packages in a single shared folder for that
+      Python installation, which can hold only **one version of each package**. Project A needs
+      numpy 1.x, project B needs numpy 2.x: installing for B breaks A.
+
+      **The fix, step by step (Python):**
+
+      1. **Create:** `python -m venv .venv` makes a folder `.venv` holding a link to (or copy of)
+         the Python interpreter, its own `pip`, and an empty `site-packages` folder for packages.
+      2. **Activate:** `source .venv/bin/activate` on macOS and Linux, `.venv\Scripts\activate` on
+         Windows. This puts the environment's folder at the front of `PATH`, the list of folders
+         your terminal searches for commands, so `python` and `pip` now refer to this project's copies.
+      3. **Install:** `pip install ...` now lands inside `.venv` only.
+      4. **Record:** `pip freeze > requirements.txt` writes the exact installed versions. Commit
+         that file; add `.venv` itself to `.gitignore`, because it is big and tied to your
+         machine's paths.
+      5. **Recreate elsewhere:** a teammate makes their own `.venv` and runs
+         `pip install -r requirements.txt`.
+
+      Related tools do the same job with extras: **conda** environments can also install
+      different Python versions and non-Python libraries; **uv** and **Poetry** create the
+      environment and manage the lock file together. JavaScript gets the same effect by default:
+      npm installs packages into a `node_modules` folder inside each project.
+    example: |
+      Two projects on one laptop:
+
+      - `~/old-analysis/.venv` has numpy 1.26.4 installed.
+      - `~/new-app/.venv` has numpy 2.1.3 installed.
+
+      Running `python -c "import numpy; print(numpy.__version__)"` prints `1.26.4` with the first
+      environment active and `2.1.3` with the second. Without virtual environments, the second
+      `pip install` would have replaced the first project's version, and the old analysis might
+      stop running.
+    confusions: |
+      **Not a virtual machine.** A virtual machine emulates a whole computer with its own
+      operating system. A virtual environment is just a folder of packages plus a path trick.
+
+      **Not a container.** A container (Module 31) also packages system libraries and settings, so
+      it runs the same on any machine. A virtual environment isolates only Python packages.
+
+      **It doesn't choose the Python version.** It uses whichever Python created it. And copying a
+      `.venv` folder to another machine usually breaks, because paths inside it are absolute;
+      share `requirements.txt` instead.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: abstraction-layer
+    term: "Abstraction layer"
+    aliases: ["layer of abstraction"]
+    lessonId: comp-software-2
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [operating-system, api]
+    related: [sdk, driver, os-kernel, cuda]
+    compareWith: [semantic-layer]
+    bridges:
+      - conceptId: operating-system
+        relation: extends
+        sentence: "The operating system (Module 26) is the classic abstraction layer: programs ask it to save a file and never deal with the disk's hardware details."
+      - conceptId: api
+        relation: extends
+        sentence: "An API (Module 28) is the set of calls a layer offers to the code above; the abstraction layer is everything behind those calls doing the hidden work."
+    definition: "A layer of code that hides the messy details of something below it behind a simpler interface, so the code above can use it without knowing how it works. Stacking such layers is how large systems stay understandable."
+    analogy: "A car's pedals and steering wheel. You press 'go faster' without knowing whether the engine is petrol, diesel or electric. Swap the engine, and as long as the pedals behave the same, the driver needs no retraining."
+    analogyLimit: "Pedals hide the engine almost perfectly. Software abstractions leak: details from below sometimes show through, such as 'save file' suddenly taking seconds because the hidden disk is actually a network drive."
+    simpleExplanation: |
+      Every program sits on top of other code it doesn't want to think about. An abstraction layer
+      is a boundary that offers a few simple operations and hides everything underneath. Your code
+      says "read this file", and the layers below turn that into instructions for the particular
+      disk in this computer. Because each layer only needs to know the one directly below it, you
+      can replace the lower part without rewriting the code above.
+    deepExplanation: |
+      **Interface vs implementation.** A layer has two sides. The **interface** is what it
+      promises: a small set of operations such as `open`, `read` and `write`. The
+      **implementation** is how it keeps that promise. Code above relies only on the interface,
+      so the implementation can change freely.
+
+      **Layers stack.** Reading a file in Python passes through several:
+
+      1. Your code calls Python's `open()` and `read()`.
+      2. Python asks the **operating system** through a system call ("read 4,096 bytes from this
+         file").
+      3. The OS's file system works out where those bytes sit on the device.
+      4. A **driver** (Module 26) talks to that particular disk's controller.
+      5. The hardware moves the bytes.
+
+      Each layer knows only its neighbor. That is why the same Python script runs on Windows and
+      macOS, from an SSD or a USB stick.
+
+      **Why build them.** Simpler code above; swappable parts below (a database library can let the
+      same query code run on a small local database during development and a large server in
+      production); and teams can work on different layers independently. Graphics libraries, the
+      CUDA platform for GPUs, and the "hardware abstraction layer" inside operating systems are all
+      examples.
+
+      **What they cost.** Each layer adds a little overhead. More importantly, abstractions
+      **leak**: programmer Joel Spolsky's "law of leaky abstractions" (2002) says every non-trivial
+      abstraction leaks to some degree. Performance, error messages and failure modes from below
+      show through, and fixing them requires understanding the layer you hoped to ignore. Too many
+      layers also make bugs hard to trace.
+
+      The learner's note, "intermediate layer", is true but misses what makes a layer an
+      *abstraction*: it **hides detail behind a simpler interface**. A layer that just passes calls
+      through unchanged abstracts nothing.
+    example: |
+      These two lines read a file the same way whether `notes.txt` is on the laptop's SSD, a USB
+      stick or a network drive:
+
+      ```python
+      with open("notes.txt") as f:
+          text = f.read()
+      ```
+
+      Behind them sit at least four layers (Python, the operating system, the file system, the
+      device driver), each translating into the language of the one below. The leak: on a slow
+      network drive, the same `read()` might take seconds instead of milliseconds, and the code
+      above cannot tell why without knowing what is underneath.
+    confusions: |
+      **Abstraction layer vs API.** The API is the interface a layer exposes; the abstraction layer
+      is the whole layer, including the hidden work behind that interface.
+
+      **Abstraction layer vs semantic layer.** An abstraction layer hides *how* something works
+      (hardware, protocols, storage). A semantic layer (later in this lesson) is a particular kind
+      that hides raw data tables behind agreed business *meanings*.
+
+      **"Abstract" isn't vague.** A good abstraction is precise about what it promises; it
+      is only silent about how.
+    visual:
+      kind: diagram
+      spec: "A vertical stack of five boxes: 'Your code: open() / read()' on top, then 'Python', 'Operating system (system call)', 'File system + driver', 'Disk hardware' at the bottom. Arrows show a request going down and bytes coming up; a side label marks each boundary as an interface. A dashed arrow from the bottom to the top labeled 'leak: slowness, low-level errors'."
+    # From source-notes/tech_and_ml_notes.md. Incomplete rather than wrong (expanded above).
+    notesOriginal: |
+      Abstraction Layer: Intermediate layer
+    notesCorrection: null
+
+  - id: sdk
+    term: "Software development kit (SDK)"
+    aliases: ["SDK", "SDKs"]
+    lessonId: comp-software-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [api, abstraction-layer, dependency]
+    related: [cuda, operating-system, http]
+    compareWith: [api]
+    bridges:
+      - conceptId: api
+        relation: extends
+        sentence: "An API is the list of requests a platform accepts; an SDK wraps those requests in ready-made functions for your language, and adds documentation, examples and tools."
+      - conceptId: abstraction-layer
+        relation: special-case-of
+        sentence: "An SDK's client library is an abstraction layer over the platform's API: it hides request formats, signing in and retries behind simple calls."
+    definition: "A bundle of tools for building software on one platform or service: usually code libraries for your programming language plus documentation and examples, and sometimes compilers, debuggers or device simulators."
+    analogy: "A flat-pack furniture kit: the pre-cut pieces, the right screws, the little tool and the instruction booklet, all made for one product. You could cut the wood yourself, but the kit makes building that particular thing fast."
+    analogyLimit: "A furniture kit builds one fixed item; an SDK gives you parts to combine into whatever app you want. And SDKs keep changing as the platform changes, so you pin their versions like any other dependency."
+    simpleExplanation: null
+    deepExplanation: |
+      An SDK is whatever a platform's makers give you so that building on their platform is easy.
+      Two broad kinds:
+
+      - **Platform SDKs** are full toolchains for writing software that runs *on* something: the
+        iOS SDK (frameworks for the camera, sensors and screen, plus a simulator, shipped inside
+        Apple's Xcode editor), the Android SDK, or NVIDIA's CUDA Toolkit for GPU programs. These
+        include compilers, debuggers and emulators as well as libraries.
+      - **Service SDKs** help your code *talk to* an online service: the AWS SDK for Python (the
+        package called boto3), or SDKs for payment and messaging services. These are mostly a
+        **client library** installed like any dependency (`pip install boto3`), wrapping the
+        service's HTTP API.
+
+      Why use one instead of calling the API directly? The SDK handles the tedious and error-prone
+      parts: building correctly formatted requests, proving who you are (authentication), retrying
+      when the network hiccups, and turning error responses into clear exceptions in your language.
+
+      The learner's note describes the platform kind well. Two refinements: many SDKs today are not
+      a folder you download but a package you install with pip or npm, and an IDE (code editor)
+      usually comes separately. With iOS it's the other way round: the Xcode editor contains the
+      SDK, as the note's own example says.
+    example: |
+      Uploading a photo to Amazon S3 storage with the AWS SDK for Python is one call:
+
+      ```python
+      import boto3
+      s3 = boto3.client("s3")
+      s3.upload_file("photo.jpg", "my-bucket", "photos/photo.jpg")
+      ```
+
+      Without the SDK you would build the HTTP request yourself, including a cryptographic
+      signature over the request (AWS's "Signature Version 4" scheme) computed from your secret
+      key, and handle retries and large-file splitting on your own.
+    confusions: |
+      **SDK vs API.** The API is the contract: which requests the platform accepts and what it
+      answers. The SDK is a kit that makes using that contract easy, usually by calling the API for
+      you. You can use an API without its SDK, but not the other way round.
+
+      **SDK vs library.** A library is one piece of reusable code. An SDK is a bundle that usually
+      contains libraries; a small service SDK may be just one library.
+
+      **SDK vs IDE.** An IDE is the program you write code in. Some IDEs ship with SDKs inside, but
+      they are different things.
+    # From source-notes/tech_and_ml_notes.md. Mostly accurate; refined above.
+    notesOriginal: |
+      SDK (Software Development Kit): folder you download with instructions on how to have your app interact with a certain platform. Contains libraries, code snippets, IDEs, documentations, compilers, etc.
+      - IOS SDK: the libraries inside of xcode that allows you to talk to iphone hardware features
+    notesCorrection: null
+
+  - id: semantic-layer
+    term: "Semantic layer"
+    aliases: ["metrics layer"]
+    lessonId: comp-software-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [abstraction-layer]
+    related: [ai-agent, version-control]
+    compareWith: [abstraction-layer]
+    bridges:
+      - conceptId: abstraction-layer
+        relation: special-case-of
+        sentence: "A semantic layer is an abstraction layer for data: instead of hiding hardware, it hides raw tables and cryptic column names behind business terms like 'revenue' and 'active customer'."
+    definition: "A shared set of definitions that maps raw database tables and columns to business terms and metrics, such as 'revenue' or 'active customer', so every report and tool calculates them the same way."
+    analogy: "An official company dictionary that every report must use: when anyone asks for 'active customers', the dictionary supplies the one agreed formula, instead of each analyst inventing their own."
+    analogyLimit: "A dictionary only describes words. A semantic layer is also executed: tools send their questions through it, and it writes the actual database queries."
+    simpleExplanation: null
+    deepExplanation: |
+      **The problem.** Company data sits in database tables with names like `ord_hdr` and columns
+      like `cust_stat = 3`. Answering "what was revenue last month?" needs to know which tables to
+      combine and what counts: before or after refunds? Including tax? When every analyst writes
+      their own query, two dashboards show two different revenue numbers, and nobody trusts
+      either.
+
+      **The fix.** A semantic layer defines each business idea **once**:
+
+      - **Entities:** the things the business talks about, such as customers and orders, and how
+        their tables connect.
+      - **Dimensions:** ways to slice, such as region, product or month.
+      - **Metrics:** exact calculations, such as "revenue = total of order amounts minus refunds,
+        excluding tax".
+
+      These definitions usually live in configuration files (often YAML) kept in version control
+      and reviewed like code. Dashboards, spreadsheets and, increasingly, AI assistants that answer
+      questions about data then ask the semantic layer for "revenue by region"; it generates the
+      SQL (the standard language for querying databases), so everyone gets the same number.
+      Examples include LookML in Looker, the dbt Semantic Layer, and Cube.
+
+      The learner's note captures one part: a semantic layer does describe what columns stand
+      for. That part alone is closer to a **data dictionary**, which is documentation. A semantic
+      layer goes further: it defines the calculations, and tools query through it.
+    example: |
+      Before (made-up numbers): the sales dashboard reports 1,310 "active customers" (anyone who
+      logged in during the last 30 days); the finance report says 1,240 (anyone who ordered during
+      the last 30 days).
+
+      After: the semantic layer defines *active customer = at least one order in the last 30 days*.
+      Both dashboards ask the layer for `active_customers` and both show 1,240. Changing the
+      definition later means editing one file, and every report updates.
+    confusions: |
+      **Semantic layer vs abstraction layer.** Every semantic layer is an abstraction layer, but it
+      hides something specific: raw data structure, replaced by business meaning. An abstraction
+      layer in general can hide hardware, protocols or anything else.
+
+      **Semantic layer vs data dictionary.** A data dictionary documents what columns stand for;
+      people read it. A semantic layer defines metrics and is queried by tools.
+
+      **"Semantic" here has nothing to do with semantic search.** It just means "about meaning".
+    # From source-notes/tech_and_ml_notes.md. Incomplete rather than wrong (expanded above).
+    notesOriginal: |
+      Semantic Layer: a text file that tells you how to read a messy database (e.g., what each column means)
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 3: Testing and automation
+  # -------------------------------------------------------------------------
+  - id: unit-test
+    term: "Unit test"
+    aliases: ["unit testing", "unit tests"]
+    lessonId: comp-software-3
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: []
+    related: [ci-cd, dependency, train-validation-test-split]
+    compareWith: [integration-test, test-driven-development]
+    bridges: []
+    definition: "A small automated check that runs one piece of code, usually a single function or class, on a chosen input and confirms the result is what you expected. It runs in isolation and finishes in milliseconds."
+    analogy: "A chef tasting one component on its own, such as the sauce, before it goes on any plate. If the finished dish is off later, the sauce is already ruled out, and tasting it takes seconds."
+    analogyLimit: "Tasting is a judgment call made once. A unit test is an exact, repeatable comparison that the computer reruns every time the code changes, and it replaces the real neighbors of the code (a database, the network) with stand-ins."
+    simpleExplanation: null
+    deepExplanation: |
+      A unit test is code that tests code. Most follow three steps, often called
+      **arrange, act, assert**:
+
+      1. **Arrange:** set up the input.
+      2. **Act:** call the one function under test.
+      3. **Assert:** check the result equals what you expected. If not, the test fails and names
+         the line.
+
+      A test runner such as **pytest** finds every function whose name starts with `test_`, runs
+      them all, and reports which failed.
+
+      Good unit tests are:
+
+      - **Fast:** thousands run in seconds, so you run them constantly.
+      - **Isolated:** they test one unit alone. If the code would normally call a database or the
+        network, the test swaps in a **fake** (also called a mock or stub) that returns a fixed
+        answer, so the test is quick and gives the same result every time.
+      - **Focused:** when one fails, it points at one small piece of code.
+
+      Why bother? The real payoff comes later. When you change code next month, rerunning the tests
+      tells you in seconds whether something that used to work just broke. That safety net makes
+      people willing to improve old code instead of being afraid to touch it.
+
+      Write tests for the ordinary case and the edges: empty input, zero, negative numbers, the
+      largest allowed value. And remember the limit: tests prove only the cases you wrote. Passing
+      tests don't prove the code has no bugs.
+    example: |
+      The function and two tests:
+
+      ```python
+      import pytest
+
+      def apply_discount(price, rate):
+          if not 0 <= rate <= 1:
+              raise ValueError("rate must be between 0 and 1")
+          return price * (1 - rate)
+
+      def test_quarter_off():
+          assert apply_discount(80, 0.25) == 60     # 80 x 0.75 = 60
+
+      def test_rejects_rate_above_one():
+          with pytest.raises(ValueError):
+              apply_discount(80, 1.5)
+      ```
+
+      `pytest` runs both in a few milliseconds. If someone later "simplifies" the function and
+      deletes the range check, the second test fails immediately and names the problem.
+    confusions: |
+      **Unit test vs integration test.** A unit test checks one piece alone with its neighbors
+      faked; an integration test (next) checks real pieces working together.
+
+      **Not the "test set" of machine learning.** If you study ML (Module 4), a test set is
+      held-out data used to measure how well a learned system does on new examples. A unit test
+      checks that code logic gives exact expected answers.
+
+      **Passing tests are not proof.** They show the code works for the cases you checked, nothing
+      more.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: integration-test
+    term: "Integration test"
+    aliases: ["integration testing", "integration tests"]
+    lessonId: comp-software-3
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [unit-test, api]
+    related: [ci-cd, client-server, containers]
+    compareWith: [unit-test]
+    bridges:
+      - conceptId: unit-test
+        relation: contrasts
+        sentence: "A unit test checks one piece alone with its neighbors faked; an integration test plugs real pieces together, such as your code plus a real database or API, and checks they cooperate."
+    definition: "An automated test that checks several parts of a system working together, such as your code with a real database, the file system or another service's API. It catches problems in the connections, which unit tests of each part alone cannot see."
+    analogy: "After tasting each component alone, the kitchen does a full run-through of one dish: sauce, pasta and plating together, served to a tester. A perfect sauce and perfect pasta can still clash, and only the run-through shows it."
+    analogyLimit: "A run-through happens once before opening night; integration tests rerun automatically on every change. They also use a throwaway copy of each real system (a test database), never the live one customers use."
+    simpleExplanation: null
+    deepExplanation: |
+      **Why unit tests aren't enough.** Each part can be correct alone while the parts disagree
+      with each other: one sends dates as day/month, the other expects month/day; the code writes a
+      column the database doesn't have; a setting is missing on the real server. A unit test fakes
+      the neighbor, so it can't notice a wrong assumption about that neighbor.
+
+      **What an integration test does.** It starts real (or realistic) pieces and drives them
+      together:
+
+      1. Start a fresh test database, often in a container so it is identical every run.
+      2. Call your code the way the outside world would, for example by sending an HTTP request to
+         your API.
+      3. Check the effect in the real system: the response, and the row that should now exist in
+         the database.
+
+      **The trade-off.** Integration tests are slower (seconds, not milliseconds), need more setup,
+      and can be **flaky**: failing now and then because of timing or the network rather than a
+      real bug. So teams follow the **test pyramid**: many unit tests at the base, fewer
+      integration tests in the middle, and a handful of **end-to-end tests** at the top, which
+      drive the entire application the way a user would, clicking through the real interface.
+    example: |
+      A sign-up page has three parts: an API endpoint, a function that checks the form, and a
+      function that saves the user. All 25 unit tests pass (made-up count), each with the database
+      faked.
+
+      The integration test starts a real test database, sends
+      `POST /signup` with the body `{"email": "ada@example.com"}`, then looks for the new row. It
+      fails: the saving code writes to a column called `e_mail`, but the table's column is `email`.
+      The fake database in the unit tests accepted anything, so only the integration test could
+      catch the mismatch.
+    confusions: |
+      **Integration test vs unit test.** Unit: one piece, neighbors faked, milliseconds.
+      Integration: several real pieces together, seconds.
+
+      **Integration test vs end-to-end test.** An integration test checks a few connected parts;
+      an end-to-end test drives the whole application, usually through its user interface.
+
+      **Integration test vs continuous integration.** Continuous integration (CI, later in this
+      lesson) is the practice of automatically building and testing every change. It runs
+      integration tests, but the two names describe different things.
+    visual:
+      kind: diagram
+      spec: "A test pyramid: a wide base labeled 'Unit tests: many, milliseconds, one piece', a middle band 'Integration tests: fewer, seconds, real pieces together', and a narrow top 'End-to-end tests: few, minutes, whole app like a user'. An arrow up the side reads 'slower, more realistic, more fragile'."
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: test-driven-development
+    term: "Test-driven development (TDD)"
+    aliases: ["TDD", "test-first development"]
+    lessonId: comp-software-3
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [unit-test]
+    related: [ci-cd, integration-test]
+    compareWith: [unit-test]
+    bridges:
+      - conceptId: unit-test
+        relation: extends
+        sentence: "TDD uses ordinary unit tests but flips the order: you write the test before the code, and the failing test tells you what to build next."
+    definition: "A way of writing code where you first write a small automated test that fails, then write just enough code to make it pass, then tidy the code, repeating in small steps. The cycle is often called red, green, refactor."
+    analogy: "A carpenter who pencils the exact outline of a shelf on the wall before building it. The outline defines what 'done' means; the shelf is built to fit it, then sanded smooth while still fitting."
+    analogyLimit: "The carpenter draws one outline; in TDD you add one small test at a time, so the 'outline' grows step by step, and every earlier test is rerun after each change."
+    simpleExplanation: null
+    deepExplanation: |
+      The cycle, repeated many times an hour:
+
+      1. **Red.** Write one small test for the next piece of behavior you want. Run it and watch it
+         **fail**. Seeing it fail proves the test can actually catch a problem.
+      2. **Green.** Write the **simplest** code that makes the test pass. Not elegant, just
+         passing. Run all the tests.
+      3. **Refactor.** Improve the code's structure (clearer names, less repetition) without
+         changing what it does. The tests stay green, which proves you didn't break anything.
+
+      Then pick the next behavior and go back to red.
+
+      The approach was popularized by Kent Beck as part of Extreme Programming in the late 1990s
+      and in his 2002 book *Test-Driven Development: By Example*.
+
+      **What it gives you.** Every behavior has a test from the start. Writing the test first
+      forces you to decide how the code will be *used* before deciding how it works, which tends
+      to produce small, simple pieces. And you always know what to do next: make the red test
+      green.
+
+      **What it costs.** It feels slower at the start, and it fits poorly when you don't yet know
+      what the code should do, as in quick experiments or exploring a new set of data. Many teams
+      use it for well-understood logic and skip it for exploration.
+
+      The learner's note is accurate. The piece it leaves out is the third step, refactoring,
+      which is where the design improves.
+    example: |
+      Goal: `is_valid_password(pw)` must require at least 8 characters and at least one digit.
+
+      1. Red: write `assert is_valid_password("abc1") == False`. It fails because the function
+         doesn't exist yet.
+      2. Green: write `return len(pw) >= 8`. The test passes.
+      3. Red: add `assert is_valid_password("abcdefgh") == False` (8 characters, no digit). It
+         fails, because the current code returns `True`.
+      4. Green: change to `return len(pw) >= 8 and any(c.isdigit() for c in pw)`. Both tests pass.
+      5. Refactor: give the 8 a name, `MIN_LENGTH = 8`. Rerun: still green.
+    confusions: |
+      **TDD vs unit testing.** Writing unit tests *after* the code is ordinary unit testing, not
+      TDD. TDD is about the order: test first, one small step at a time.
+
+      **Not "write all the tests first".** TDD adds one test at a time, each followed immediately
+      by the code that passes it.
+    # From source-notes/tech_and_ml_notes.md. Accurate; the refactor step is added above.
+    notesOriginal: |
+      Test Driven Development (TDD): a software development approach where you write the test first before the code that passes the test
+    notesCorrection: null
+
+  - id: ci-cd
+    term: "Continuous integration and delivery (CI/CD)"
+    aliases: ["CI/CD", "continuous integration", "continuous delivery", "continuous deployment"]
+    lessonId: comp-software-3
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [version-control, pull-request, unit-test, integration-test]
+    related: [dependency, containers, canary-deployment, rollback, retraining-triggers]
+    compareWith: []
+    bridges:
+      - conceptId: unit-test
+        relation: extends
+        sentence: "CI runs the unit tests you just met automatically on every change, so nobody has to remember to run them."
+      - conceptId: integration-test
+        relation: extends
+        sentence: "The slower integration tests run in the same pipeline, on a fresh machine with real test services, after the quick unit tests pass."
+      - conceptId: pull-request
+        relation: extends
+        sentence: "Pipeline results appear on each pull request as pass or fail checks, and teams usually block merging until they are green."
+    definition: "An automated pipeline that builds and tests the code on every change (continuous integration), then prepares it for release (continuous delivery) or releases it automatically (continuous deployment) if every check passes."
+    analogy: "The inspection pass in a restaurant kitchen: every plate goes through the same checks before leaving, no matter how small the order. In continuous delivery, approved plates wait under the heat lamp until a waiter decides to take them; in continuous deployment, a conveyor carries every approved plate straight to the table."
+    analogyLimit: "A kitchen inspector uses judgment. A pipeline runs fixed, scripted checks and only catches what the tests look for: a bad change that no test covers passes straight through."
+    simpleExplanation: |
+      The old way was to work separately for weeks, merge everything at once, and then spend days
+      working out what broke. CI/CD flips that. Every time someone pushes a change, a server
+      automatically installs everything, builds the code and runs all the tests. If something
+      fails, the person who made the change hears within minutes, while they still remember what
+      they did. If everything passes, the code is packaged ready to release, and with continuous
+      deployment it goes live on its own.
+    deepExplanation: |
+      **Continuous integration (CI)** is a habit plus a machine. The habit: merge small changes into
+      the main branch often, at least daily. The machine: every push and every pull request
+      triggers a **pipeline** on a fresh server, defined in a configuration file stored in the
+      repository itself (for example, a YAML file under `.github/workflows/` for GitHub Actions;
+      GitLab CI and Jenkins are other common systems). Typical stages, cheapest first so failures
+      show up fast:
+
+      1. Check out the exact commit.
+      2. Install dependencies from the lock file.
+      3. Run quick static checks (formatting, obvious mistakes).
+      4. Run unit tests, then integration tests.
+      5. Build the releasable package, for example an installable file or a container image.
+
+      Any failure stops the pipeline and marks the commit or pull request red.
+
+      **CD has two meanings:**
+
+      - **Continuous delivery:** every change that passes is automatically turned into a
+        release-ready package and often deployed to a test copy of the system ("staging").
+        Releasing to real users is one deliberate button press.
+      - **Continuous deployment:** no button. Every passing change goes to real users
+        automatically. This is what the learner's note describes.
+
+      **Why it works.** Small changes make failures easy to trace: if the build broke after one
+      20-line change, the cause is in those 20 lines. A fresh machine also catches "works on my
+      machine" problems, such as a dependency installed on your laptop but missing from the
+      requirements file.
+
+      **Limits.** The pipeline is only as good as its tests. **Flaky** tests that fail at random
+      teach people to ignore red marks. Slow pipelines delay everyone. And automatic releases need
+      safety nets for the bugs tests miss, such as releasing to a small share of users first and
+      rolling back quickly (Module 32).
+    example: |
+      A pipeline for a small web service (timings made up):
+
+      | Stage | Time |
+      | --- | --- |
+      | Install dependencies | 40 s |
+      | Unit tests (1,200 tests) | 90 s |
+      | Integration tests | 180 s |
+      | Build and deploy | 60 s |
+
+      A good change finishes in 40 + 90 + 180 + 60 = 370 seconds, about 6 minutes, and is live.
+      A change that breaks a unit test stops after 40 + 90 = 130 seconds; the pull request turns
+      red, nothing is deployed, and the author gets a message pointing at the failing test.
+    confusions: |
+      **Delivery vs deployment.** Both make every passing change releasable. Delivery leaves the
+      final release to a person; deployment releases automatically.
+
+      **CI is a practice, not a product.** GitHub Actions, GitLab CI and Jenkins are tools that run
+      pipelines. Running a pipeline while merging only once a month misses the point of CI.
+
+      **CI vs integration test.** "Integration" in CI means merging everyone's changes together
+      often; an integration test is one kind of test the pipeline runs.
+    visual:
+      kind: diagram
+      spec: "A left-to-right pipeline: 'git push / pull request' -> 'install dependencies' -> 'unit tests' -> 'integration tests' -> 'build package' -> fork into 'continuous delivery: staging, then a person clicks Release' and 'continuous deployment: straight to users'. A red X on the unit-test box with a dashed arrow back to the developer labeled 'fail: stop and notify'."
+    # From source-notes/tech_and_ml_notes.md. Accurate for continuous deployment; delivery added above.
+    notesOriginal: |
+      Continuous Integration (CI) / Continuous Deployment (CD): automatically test and deploy code on every change
+      - every change starts a pipeline, runs all the tests and if passes, it deploys (you dont decide if the change is big enough for testing)
+      - catches breakage immediately because you know what you changes
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 4: Building reliable web services
+  # -------------------------------------------------------------------------
+  - id: logging
+    term: "Logging (software)"
+    aliases: ["application logging"]
+    lessonId: comp-software-4
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [process]
+    related: [ci-cd, telemetry, observability, opentelemetry]
+    compareWith: []
+    bridges:
+      - conceptId: process
+        relation: extends
+        sentence: "A running program is a process (Module 27); logging is how a process leaves a timestamped written trail of what it did, so you can read it after it has finished or crashed."
+    definition: "Having a program write timestamped messages about what it is doing, each tagged with a severity level such as DEBUG, INFO, WARNING or ERROR, to the console, a file or a monitoring service. Unlike scattered print statements, the messages can be filtered by level and sent anywhere without changing the code."
+    analogy: "A ship's logbook: the crew writes down the time and what happened, with serious events clearly marked, so anyone can later reconstruct a voyage they didn't witness."
+    analogyLimit: "A logbook is written by hand when someone remembers. Program logging is automatic and can produce thousands of entries a second, so the real skill is choosing levels and filtering, not writing everything down."
+    simpleExplanation: null
+    deepExplanation: |
+      **Why not just `print`?** Print statements work while you watch the screen. A web server runs
+      for weeks with nobody watching, and when something goes wrong at 3 a.m. you need to know what
+      happened, when, and how serious it was. Logging adds exactly those things.
+
+      **Levels.** Each message gets a severity. Python's standard `logging` module uses:
+
+      | Level | Number | Use it for |
+      | --- | --- | --- |
+      | DEBUG | 10 | detail for developers hunting a bug |
+      | INFO | 20 | normal events: "server started", "order 512 saved" |
+      | WARNING | 30 | something odd but handled: "retrying request" |
+      | ERROR | 40 | something failed: "could not save order" |
+      | CRITICAL | 50 | the program can't continue |
+
+      You set a **threshold**, and only messages at that level or above appear. Developers run with
+      DEBUG; production servers usually run with INFO or WARNING. The DEBUG lines stay in the code,
+      silent, ready to switch back on. Python's default threshold is WARNING.
+
+      **Destinations and format.** The same message can go to the console, a file, or a central
+      service that gathers the output of hundreds of servers, configured in one place rather than
+      in every line. Each entry is stamped with the time, level and the part of the program that
+      wrote it. Many teams write each entry as one JSON object ("structured logging") so tools can
+      search and count them.
+
+      **Two rules.** Never write passwords, keys or private user data into logs. And remember logs
+      are one of three kinds of signals services emit, alongside metrics and traces (Module 33).
+    example: |
+      A program sends four messages with the threshold set to WARNING:
+
+      ```python
+      import logging
+      logging.basicConfig(level=logging.WARNING,
+                          format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+      logger = logging.getLogger("payments")
+
+      logger.debug("cart contents: 3 items")        # 10 < 30: hidden
+      logger.info("payment started")                # 20 < 30: hidden
+      logger.warning("bank slow, retrying (2 of 3)")  # 30: shown
+      logger.error("payment failed after 3 tries")  # 40: shown
+      ```
+
+      Two lines appear, such as
+      `2026-10-30 14:02:11,512 WARNING payments: bank slow, retrying (2 of 3)`. Changing the
+      threshold to DEBUG would show all four, without editing any of the four calls.
+    confusions: |
+      **Logging vs print.** Both write text. Logging adds levels, timestamps, filtering and
+      configurable destinations, so it suits programs that run unattended.
+
+      **Logging vs debugging.** A debugger pauses a running program so you can inspect it live.
+      Logs are a record you read afterward, which is often the only option for a server in
+      production.
+
+      **Logs vs metrics.** Logs are individual event records; metrics are numbers tracked over
+      time, such as requests per second (Module 33).
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: data-validation-pydantic
+    term: "Data validation (Pydantic)"
+    aliases: ["Pydantic", "data validation"]
+    lessonId: comp-software-4
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [json, api]
+    related: [flask-vs-fastapi, http, function-calling]
+    compareWith: [unit-test]
+    bridges:
+      - conceptId: json
+        relation: fixes-flaw-in
+        sentence: "JSON (Module 28) can carry data of any shape and promises nothing about it; validation checks that a parsed JSON object really has the fields and types your code expects before your code touches it."
+    definition: "Checking that incoming data has the right fields, types and values before your code uses it, and rejecting it with clear error messages if not. Pydantic is a popular Python library that does this from ordinary type hints."
+    analogy: "A doorman with the guest list: every arrival is checked against what's required, anyone who doesn't match is turned away with a stated reason, and nobody inside has to check again."
+    analogyLimit: "A doorman only says yes or no. Pydantic can also fix small things when the conversion is safe, such as turning the text \"36\" into the number 36. And it checks only shape and type, not whether the data is true."
+    simpleExplanation: null
+    deepExplanation: |
+      **The problem.** Data from outside your program, such as an HTTP request body, a
+      configuration file or the output of an AI system, can be missing fields, have numbers sent as
+      text, or contain nonsense. Python's type hints (`age: int`) are only notes for humans and
+      tools; Python does **not** enforce them when the program runs. Without a check, bad data
+      flows deep into your code and fails somewhere confusing, far from where it came in.
+
+      **The fix: validate at the boundary.** Check data once, the moment it enters, and let the
+      rest of the code trust it.
+
+      **How Pydantic does it.** You describe the expected shape as a class that inherits from
+      `BaseModel`, with type hints on each field. Creating an instance from raw data validates it:
+
+      - Fields with the right type pass through.
+      - Safe conversions happen automatically: by default, the text `"36"` becomes the integer 36.
+      - Anything else raises a `ValidationError` that lists **every** problem at once, each with
+        the field name and a reason.
+
+      Extras: rules beyond type (`Field(gt=0)` for "greater than zero"), nested objects, parsing a
+      JSON string directly with `model_validate_json`, and `model_dump()` to turn the object back
+      into a dictionary or JSON. Pydantic version 2 (2023) moved its validation engine into Rust, a
+      fast compiled language, which made it much faster.
+
+      Web frameworks build on this: FastAPI (next) runs Pydantic on every incoming request
+      automatically.
+    example: |
+      ```python
+      from pydantic import BaseModel
+
+      class User(BaseModel):
+          name: str
+          age: int
+          email: str
+
+      User.model_validate({"name": "Ada", "age": "36", "email": "ada@example.com"})
+      # OK: User(name='Ada', age=36, email='ada@example.com'), "36" became 36
+
+      User.model_validate({"name": "Bob", "age": "thirty"})
+      # ValidationError with 2 problems:
+      #   age:   Input should be a valid integer, unable to parse string as an integer
+      #   email: Field required
+      ```
+    confusions: |
+      **Validation vs unit tests.** Unit tests check *your code* with chosen inputs before release.
+      Validation checks *real incoming data* every time the program runs. You need both.
+
+      **Type hints alone don't validate.** `age: int` in a plain function is never checked by
+      Python; a library such as Pydantic is what enforces it.
+
+      **A Pydantic "model" is not a machine learning model.** Pydantic calls its data classes
+      models; they are just descriptions of a data shape.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: flask-vs-fastapi
+    term: "Flask vs FastAPI"
+    aliases: ["Flask", "FastAPI"]
+    lessonId: comp-software-4
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [client-server, http, json, rest, asynchronous-code, data-validation-pydantic]
+    related: [api, thread, concurrency, inference-vs-serving]
+    compareWith: []
+    bridges:
+      - conceptId: rest
+        relation: extends
+        sentence: "Both are frameworks for building REST APIs over HTTP (Module 28): each maps a URL and an HTTP method to one Python function and turns what it returns into a response."
+      - conceptId: asynchronous-code
+        relation: extends
+        sentence: "FastAPI is built around asynchronous code (Module 27): while one request waits on a database, the same worker serves others. Flask's classic design keeps a worker busy with one request until it finishes."
+      - conceptId: data-validation-pydantic
+        relation: extends
+        sentence: "FastAPI runs Pydantic for you: type hints on your function's parameters become validation of the incoming request, with automatic error responses."
+    definition: "Two popular Python frameworks for building web servers and APIs. Flask is older, minimal and synchronous by default; FastAPI is newer, async-first, and uses type hints to validate requests and generate API documentation automatically."
+    analogy: "Two kitchens. In the Flask kitchen, each cook takes one order and stays with it until it's served, even while it sits in the oven: simple, flexible, and you add equipment as you like. In the FastAPI kitchen, a cook puts a dish in the oven and starts the next order while it bakes; every ticket is checked against the menu at the door, and a printed menu (the API docs) is produced automatically."
+    analogyLimit: "Async helps only with waiting time, like oven time. If each request is pure calculation that keeps the cook busy the whole time, the FastAPI kitchen is no faster."
+    simpleExplanation: |
+      Both let you write an ordinary Python function and have it answer web requests at a
+      particular address. Flask came first and stays small: you add the pieces you want, and it's
+      popular for web pages and simple APIs. FastAPI is built for APIs: you add type hints to your
+      function, and it automatically checks incoming data, returns clear errors, and generates a
+      documentation page. It is also designed so one server can juggle many requests that are each
+      waiting on a database or another service.
+    deepExplanation: |
+      **Flask (2010).** A "microframework": routing, request handling and a template engine
+      (Jinja2) for building HTML pages, and little else. Everything else comes from extensions you
+      choose. Flask speaks **WSGI** (Web Server Gateway Interface), Python's long-standing standard
+      for connecting web servers to *synchronous* code: each request occupies one worker, a process
+      or thread, until the response is sent. In production it runs under a WSGI server such as
+      Gunicorn. Flask has supported `async def` views since version 2.0 (2021), but because it
+      still runs on WSGI, that doesn't let one worker juggle many requests the way an async-first
+      framework does. There is no built-in request validation; teams add a library such as
+      marshmallow or Pydantic.
+
+      **FastAPI (2018).** Built on Starlette (a toolkit for async web apps) and Pydantic. It speaks
+      **ASGI** (Asynchronous Server Gateway Interface) and runs under an ASGI server such as
+      Uvicorn. Endpoints written as `async def` share an **event loop**: when one awaits a database
+      reply, the loop serves other requests meanwhile. Plain `def` endpoints also work; FastAPI
+      runs them in a pool of threads. Type hints on parameters drive three things at once:
+
+      1. **Validation** of path, query and body data through Pydantic, with an automatic
+         422 error response listing the problems.
+      2. **Conversion** of the return value to JSON.
+      3. **Documentation**: an OpenAPI description (a standard machine-readable API spec) and an
+         interactive docs page at `/docs`.
+
+      **Edge cases.** Calling slow *blocking* code (a library without async support, `time.sleep`)
+      inside an `async def` endpoint freezes the event loop and stalls every request on that
+      worker; use plain `def` for such code. And async gives no speedup for CPU-heavy work: that
+      needs more processes.
+
+      **Choosing.** FastAPI suits JSON APIs, including serving ML predictions, especially with
+      many requests waiting on other services. Flask suits server-rendered websites, small tools,
+      and teams relying on its large extension ecosystem. For small apps, either works well.
+    example: |
+      The same endpoint in both frameworks:
+
+      ```python
+      # Flask
+      @app.route("/items/<int:item_id>")
+      def read_item(item_id):
+          return {"id": item_id}
+
+      # FastAPI
+      @app.get("/items/{item_id}")
+      async def read_item(item_id: int):
+          return {"id": item_id}
+      ```
+
+      A request for `/items/abc`: Flask finds no matching route and answers 404 Not Found.
+      FastAPI answers 422 with a JSON body explaining that `item_id` must be an integer.
+
+      Waiting (illustrative): 100 requests arrive together, and each must wait 1 second on another
+      service. With 4 synchronous single-threaded workers, requests are served 4 at a time, so the
+      last finishes after about 100 / 4 = 25 seconds. One async worker can start all 100 waits at
+      once, so all finish after about 1 second plus overhead.
+    confusions: |
+      **"FastAPI is always faster."** Its advantage is handling many requests that spend their
+      time waiting. For calculation-heavy requests, or with blocking code inside `async def`, it
+      can be no faster or worse.
+
+      **Flask is not only for HTML, FastAPI not only for APIs.** Flask is widely used for JSON
+      APIs, and FastAPI can render HTML templates. Each is simply *optimized* for one.
+
+      **Neither is the web server.** Each framework is your application code; a separate server
+      program (Gunicorn for Flask, Uvicorn for FastAPI) accepts the network connections and hands
+      requests to it.
+    # From source-notes/tech_and_ml_notes.md. Oversimplified shorthand rather than wrong (each label
+    # names what the framework is designed around); the nuances (plain `def` endpoints in FastAPI,
+    # Flask async views on WSGI, HTML vs JSON use, no built-in validation) are in the explanation
+    # and confusions, without a correction callout.
+    notesOriginal: |
+      Flask vs FAST API:
+      - Fast: asynchronous, uses pydantic for input typing, very fast, pure backend API
+      - Flask: building traditional HTML, flexibility, synchonrous, no data typing
+    notesCorrection: null
+
+flashcards:
+  # --- Lesson 1 ---------------------------------------------------------------
+  - id: version-control-t2m
+    kind: term_to_meaning
+    conceptId: version-control
+    front: "Version control (Git)"
+    back: |
+      A system that records every saved version (commit) of a project's files, so you can see who
+      changed what, return to any earlier version, and develop changes side by side on branches.
+
+      *Analogy:* a save-game system for a project: snapshots you can reload, side quests (branches)
+      you can fold back in (merge).
+  - id: version-control-m2t
+    kind: meaning_to_term
+    conceptId: version-control
+    front: "_____: a system that records snapshots of a project's files over time, so you can compare versions, undo changes and work on separate branches that are later merged."
+    back: "Version control (Git is the most widely used tool)"
+  - id: version-control-cloze
+    kind: cloze
+    conceptId: version-control
+    front: "In Git, a branch is not a copy of the files but just a movable _____ to a commit."
+    back: "pointer (a name that points at the newest commit on that line of work)"
+
+  - id: pull-request-t2m
+    kind: term_to_meaning
+    conceptId: pull-request
+    front: "Pull request"
+    back: |
+      A request to merge one branch's commits into another (usually main), on a web page where
+      teammates review the diff, comment, and see automated test results before merging.
+
+      *Analogy:* submitting a draft to an editor who marks up lines before it's printed.
+  - id: pull-request-m2t
+    kind: meaning_to_term
+    conceptId: pull-request
+    front: "_____: a page on GitHub or GitLab asking for a branch to be merged into main, where reviewers comment on changed lines and automated checks run first."
+    back: "Pull request (PR; GitLab: merge request)"
+
+  - id: backlog-t2m
+    kind: term_to_meaning
+    conceptId: backlog
+    front: "Backlog (product)"
+    back: |
+      An ordered list of work a team intends to do but hasn't done yet (bugs, improvements,
+      requests), most important at the top.
+
+      *Analogy:* a kitchen's order rail that the head chef keeps reordering.
+  - id: backlog-m2t
+    kind: meaning_to_term
+    conceptId: backlog
+    front: "_____: a team's priority-ordered list of not-yet-done work items such as bugs, improvements and user stories."
+    back: "Backlog (product backlog)"
+
+  - id: compare-backlog-pull-request
+    kind: compare
+    pairIds: [backlog, pull-request]
+    front: "Backlog vs pull request: what is the difference?"
+    back: |
+      A backlog is the ordered list of work **not yet done**: issues, bugs, ideas.
+      A pull request is **code already written**, waiting for review and merging.
+      A pull request usually resolves one backlog item ("Closes #87").
+
+  # --- Lesson 2 ---------------------------------------------------------------
+  - id: dependency-t2m
+    kind: term_to_meaning
+    conceptId: dependency
+    front: "Dependency (software)"
+    back: |
+      Outside code, usually a published package, that your project needs to run. Dependencies have
+      their own dependencies (transitive ones), and versions are pinned to keep installs repeatable.
+
+      *Analogy:* bought ingredients: if the brand changes its recipe, your cake changes too.
+  - id: dependency-m2t
+    kind: meaning_to_term
+    conceptId: dependency
+    front: "_____: a published package of someone else's code that your project needs in order to run, installed by a package manager such as pip or npm."
+    back: "Dependency (software dependency)"
+  - id: dependency-cloze
+    kind: cloze
+    conceptId: dependency
+    front: "Under semantic versioning, going from version 2.31.0 to 3.0.0 is a _____ release, which may break code written for 2.x."
+    back: "major (MAJOR.MINOR.PATCH: the first number changes for breaking changes)"
+
+  - id: virtual-environment-t2m
+    kind: term_to_meaning
+    conceptId: virtual-environment
+    front: "Virtual environment"
+    back: |
+      A per-project folder with its own link to the Python interpreter and its own installed
+      packages, so projects can use different package versions without clashing.
+
+      *Analogy:* every project carries its own toolbox instead of sharing one garage wall.
+  - id: virtual-environment-m2t
+    kind: meaning_to_term
+    conceptId: virtual-environment
+    front: "_____: a per-project folder that gives one project its own private set of installed packages and makes `python` and `pip` refer to it once activated."
+    back: "Virtual environment (venv)"
+
+  - id: compare-containers-virtual-environment
+    kind: compare
+    pairIds: [virtual-environment, containers]
+    front: "Virtual environment vs container: what is the difference?"
+    back: |
+      A virtual environment isolates only **Python packages**; it still uses the machine's
+      operating system, system libraries and base Python.
+      A container packages the app **with its system libraries and settings**, so it runs the same
+      on any machine. Containers isolate more but are heavier to build and run.
+
+  - id: abstraction-layer-t2m
+    kind: term_to_meaning
+    conceptId: abstraction-layer
+    front: "Abstraction layer"
+    back: |
+      Code that hides messy details below it behind a simpler interface, so code above can use it
+      without knowing how it works (e.g. the OS hiding disk hardware behind "read file").
+
+      *Analogy:* a car's pedals hide whether the engine is petrol or electric.
+  - id: abstraction-layer-m2t
+    kind: meaning_to_term
+    conceptId: abstraction-layer
+    front: "_____: a layer of code that offers a few simple operations and hides how they are carried out underneath, so the lower part can change without rewriting the code above."
+    back: "Abstraction layer"
+  - id: abstraction-layer-cloze
+    kind: cloze
+    conceptId: abstraction-layer
+    front: "The \"law of _____ abstractions\" says every non-trivial abstraction lets some details from below show through, such as slowness or low-level errors."
+    back: "leaky"
+
+  - id: sdk-t2m
+    kind: term_to_meaning
+    conceptId: sdk
+    front: "Software development kit (SDK)"
+    back: |
+      A bundle of tools for building on one platform or service: libraries for your language,
+      docs and examples, sometimes compilers, debuggers or simulators.
+
+      *Analogy:* a flat-pack furniture kit with the pieces, screws, tool and booklet.
+  - id: sdk-m2t
+    kind: meaning_to_term
+    conceptId: sdk
+    front: "_____: a bundle from a platform's makers (for example boto3 for Amazon's cloud, or the tools inside Xcode for iPhone apps) with libraries, documentation and tools for building on that platform."
+    back: "Software development kit (SDK)"
+
+  - id: compare-api-sdk
+    kind: compare
+    pairIds: [sdk, api]
+    front: "API vs SDK: what is the difference?"
+    back: |
+      An API is the **contract**: which requests a platform accepts and what it answers.
+      An SDK is a **kit** that makes using that contract easy: libraries that call the API for you
+      (handling sign-in, formatting and retries), plus docs and tools.
+      You can call an API without its SDK; an SDK almost always uses an API.
+
+  - id: semantic-layer-t2m
+    kind: term_to_meaning
+    conceptId: semantic-layer
+    front: "Semantic layer"
+    back: |
+      Shared definitions that map raw database tables and columns to business terms and metrics
+      ("revenue", "active customer"), so every report computes them the same way.
+
+      *Analogy:* an official company dictionary of formulas that every report must use.
+  - id: semantic-layer-m2t
+    kind: meaning_to_term
+    conceptId: semantic-layer
+    front: "_____: a single place where metrics such as 'revenue' are defined over raw tables, which dashboards query so they all report the same number."
+    back: "Semantic layer (metrics layer)"
+
+  - id: compare-abstraction-layer-semantic-layer
+    kind: compare
+    pairIds: [abstraction-layer, semantic-layer]
+    front: "Abstraction layer vs semantic layer: what is the difference?"
+    back: |
+      An abstraction layer hides **how something works** (hardware, protocols, storage) behind a
+      simpler interface.
+      A semantic layer is one kind of abstraction layer that hides **raw data tables** behind agreed
+      **business meanings and metric formulas**.
+
+  # --- Lesson 3 ---------------------------------------------------------------
+  - id: unit-test-t2m
+    kind: term_to_meaning
+    conceptId: unit-test
+    front: "Unit test"
+    back: |
+      A small automated check that runs one function or class on a chosen input and asserts the
+      expected result, in isolation (neighbors faked) and in milliseconds.
+
+      *Analogy:* tasting the sauce alone before it goes on any plate.
+  - id: unit-test-m2t
+    kind: meaning_to_term
+    conceptId: unit-test
+    front: "_____: a fast automated check of one small piece of code on its own, with databases or network calls replaced by fakes."
+    back: "Unit test"
+  - id: unit-test-cloze
+    kind: cloze
+    conceptId: unit-test
+    front: "Most unit tests follow three steps: arrange, act, _____."
+    back: "assert (check that the result equals what you expected)"
+
+  - id: integration-test-t2m
+    kind: term_to_meaning
+    conceptId: integration-test
+    front: "Integration test"
+    back: |
+      An automated test of several real parts working together (your code plus a real test
+      database, file system or API), catching mismatches that unit tests can't see.
+
+      *Analogy:* a full run-through of a dish after tasting each component alone.
+  - id: integration-test-m2t
+    kind: meaning_to_term
+    conceptId: integration-test
+    front: "_____: a slower automated test that wires real components together, such as an API endpoint and a real test database, to check they cooperate."
+    back: "Integration test"
+
+  - id: compare-integration-test-unit-test
+    kind: compare
+    pairIds: [integration-test, unit-test]
+    front: "Unit test vs integration test: what is the difference?"
+    back: |
+      Unit test: **one piece alone**, neighbors faked, milliseconds, pinpoints the broken function.
+      Integration test: **several real pieces together** (e.g. code plus test database), seconds,
+      catches mismatched assumptions between them.
+      Test pyramid: many unit tests, fewer integration tests.
+
+  - id: test-driven-development-t2m
+    kind: term_to_meaning
+    conceptId: test-driven-development
+    front: "Test-driven development (TDD)"
+    back: |
+      Write a failing test first, then just enough code to pass it, then tidy up; repeat in small
+      steps (red, green, refactor).
+
+      *Analogy:* penciling the shelf's outline on the wall before building to fit it.
+  - id: test-driven-development-m2t
+    kind: meaning_to_term
+    conceptId: test-driven-development
+    front: "_____: a way of coding in a red, green, refactor cycle, where each small piece of behavior gets its test written before its code."
+    back: "Test-driven development (TDD)"
+
+  - id: compare-test-driven-development-unit-test
+    kind: compare
+    pairIds: [test-driven-development, unit-test]
+    front: "Unit testing vs test-driven development: what is the difference?"
+    back: |
+      A unit test is a **kind of test**: an automated check of one small piece of code.
+      TDD is a **way of working** that uses unit tests in a particular order: test first, watch it
+      fail, then write the code. Writing tests after the code is unit testing but not TDD.
+
+  - id: ci-cd-t2m
+    kind: term_to_meaning
+    conceptId: ci-cd
+    front: "Continuous integration and delivery (CI/CD)"
+    back: |
+      An automated pipeline that builds and tests every change (CI), then makes it release-ready
+      (continuous delivery) or releases it automatically (continuous deployment) if all checks pass.
+
+      *Analogy:* a kitchen inspection pass every plate goes through; then heat lamp (delivery) or
+      conveyor to the table (deployment).
+  - id: ci-cd-m2t
+    kind: meaning_to_term
+    conceptId: ci-cd
+    front: "_____: the practice of having every push or pull request automatically trigger installing, building and testing the code, and releasing it if everything passes."
+    back: "CI/CD (continuous integration and continuous delivery or deployment)"
+  - id: ci-cd-cloze
+    kind: cloze
+    conceptId: ci-cd
+    front: "In continuous _____, every passing change is release-ready but a person presses the button; in continuous _____, it goes to users automatically."
+    back: "delivery; deployment"
+
+  # --- Lesson 4 ---------------------------------------------------------------
+  - id: logging-t2m
+    kind: term_to_meaning
+    conceptId: logging
+    front: "Logging (software)"
+    back: |
+      A program writing timestamped messages tagged with severity levels (DEBUG, INFO, WARNING,
+      ERROR, CRITICAL) to the console, files or a central service; a threshold filters which appear.
+
+      *Analogy:* a ship's logbook that lets you reconstruct a voyage you didn't see.
+  - id: logging-m2t
+    kind: meaning_to_term
+    conceptId: logging
+    front: "_____: replacing scattered print statements with timestamped, severity-tagged messages that can be filtered by level and sent to files or monitoring services."
+    back: "Logging"
+  - id: logging-cloze
+    kind: cloze
+    conceptId: logging
+    front: "With Python's logging threshold set to WARNING, messages at levels _____ and _____ are hidden."
+    back: "DEBUG and INFO (only WARNING, ERROR and CRITICAL appear)"
+
+  - id: data-validation-pydantic-t2m
+    kind: term_to_meaning
+    conceptId: data-validation-pydantic
+    front: "Data validation (Pydantic)"
+    back: |
+      Checking incoming data's fields, types and values before use, and rejecting it with clear
+      errors; Pydantic does this in Python from type hints on a `BaseModel` class.
+
+      *Analogy:* a doorman checking every arrival against the guest list.
+  - id: data-validation-pydantic-m2t
+    kind: meaning_to_term
+    conceptId: data-validation-pydantic
+    front: "_____: checking that parsed JSON or other outside data has the expected fields and types at the moment it enters the program, for example with a Python library driven by type hints."
+    back: "Data validation (e.g. with Pydantic)"
+
+  - id: compare-data-validation-pydantic-unit-test
+    kind: compare
+    pairIds: [data-validation-pydantic, unit-test]
+    front: "Data validation vs unit tests: what is the difference?"
+    back: |
+      Unit tests check **your code** with inputs you chose, during development and in CI.
+      Data validation checks **real incoming data** every time the program runs, rejecting bad
+      requests at the door. One guards against your bugs, the other against bad input.
+
+  - id: flask-vs-fastapi-t2m
+    kind: term_to_meaning
+    conceptId: flask-vs-fastapi
+    front: "Flask vs FastAPI"
+    back: |
+      Two Python web frameworks. Flask: older, minimal, WSGI, synchronous by default, great for
+      web pages and simple APIs. FastAPI: newer, ASGI, async-first; type hints give automatic
+      Pydantic validation and API docs.
+
+      *Analogy:* a cook who stays with each order vs a cook who starts the next order while one
+      bakes.
+  - id: flask-vs-fastapi-m2t
+    kind: meaning_to_term
+    conceptId: flask-vs-fastapi
+    front: "_____: the choice between an older minimal synchronous Python web framework built on WSGI and a newer async-first one built on ASGI that validates requests from type hints."
+    back: "Flask vs FastAPI"
+  - id: flask-vs-fastapi-cloze
+    kind: cloze
+    conceptId: flask-vs-fastapi
+    front: "When a request fails type validation, FastAPI automatically answers with HTTP status _____ and a JSON list of the problems."
+    back: "422"
+
+questions:
+  # ===========================================================================
+  # Lesson 1: Tracking and sharing code
+  # ===========================================================================
+  - id: version-control-mcq-1
+    type: mcq
+    conceptIds: [version-control]
+    quickCheck: true
+    prompt: "A teammate's change from yesterday broke the app, and you want the project exactly as it was last Friday. What does version control give you that makes this easy?"
+    options:
+      - text: "An automatic copy of every file saved to the cloud each time you press save"
+        explanation: "Saving a file only changes your working copy. Version control records history only when you deliberately commit, and it works without any cloud service."
+      - text: "A history of committed snapshots, so you can return to the commit from last Friday"
+        explanation: "Correct. Each commit is a snapshot of the whole project, so any earlier state can be restored or compared."
+      - text: "A list of the bugs each person introduced, sorted by severity"
+        explanation: "Version control records who changed which lines and when, but it knows nothing about bugs or their severity."
+      - text: "A tool that runs the tests and refuses to save broken code"
+        explanation: "That describes an automated testing pipeline (CI, Lesson 3). Version control happily records broken code if you commit it."
+    correctIndex: 1
+  - id: version-control-mcq-2
+    type: mcq
+    conceptIds: [version-control]
+    prompt: "You create a new Git branch in a project with 10,000 files. Why is this instant?"
+    options:
+      - text: "Git compresses the 10,000 files into a single archive very quickly"
+        explanation: "No files are copied or compressed. Creating a branch doesn't touch the files at all."
+      - text: "Git copies only the files you have changed so far"
+        explanation: "Even changed files aren't copied when you branch; nothing is copied."
+      - text: "The branch is stored on a hosting site such as GitHub, not on your machine"
+        explanation: "Branches are local first. They reach GitHub only when you push them."
+      - text: "A branch is just a new name pointing at an existing commit, not a copy of the files"
+        explanation: "Correct. Branching adds one small pointer; new commits on the branch then move that pointer forward."
+    correctIndex: 3
+  - id: version-control-recall
+    type: recall_term
+    conceptIds: [version-control]
+    prompt: "What is the general name for systems that record snapshots of a project's files over time, so you can compare versions, undo changes and work on separate branches?"
+    acceptedAnswers: ["version control", "version control system", "git"]
+  - id: version-control-scenario
+    type: scenario
+    conceptIds: [version-control]
+    prompt: "You and a teammate both start from the same commit. You edit lines 10-20 of `app.py`; she edits lines 15-18 of the same file differently. She merges first. What happens when you merge your branch?"
+    options:
+      - text: "Git keeps whichever version was committed last and discards the other silently"
+        explanation: "Git never silently throws away committed work. When it can't combine changes, it stops and asks."
+      - text: "Git merges automatically, because the changes are on different branches"
+        explanation: "Different branches merge automatically only when they changed different lines. Here both changed lines 15-18."
+      - text: "Git stops with a merge conflict on lines 15-18, and a person must choose or combine the two versions"
+        explanation: "Correct. Overlapping edits to the same lines are a merge conflict; Git marks both versions in the file for you to settle."
+      - text: "Git refuses the merge until her branch is deleted"
+        explanation: "Deleting branches has nothing to do with it; the conflict is about overlapping edits to the same lines."
+    correctIndex: 2
+  - id: version-control-explain
+    type: explain
+    conceptIds: [version-control]
+    prompt: "Explain how Git tracks a project's history: what a commit is, what a branch is, and what happens when you merge."
+    modelAnswer: "A commit is a snapshot of all tracked files at one moment, with an author, time, message and a pointer to its parent commit, identified by a hash of its contents. Following parent pointers gives the history, so you can compare or restore any version. A branch is just a movable name pointing at a commit; making one is instant, and new commits move only that branch forward. Merging combines two branches' work: Git does it automatically when they changed different lines and stops with a merge conflict for a person to settle when both changed the same lines. Because Git is distributed, every clone holds the whole history and you push and pull commits to share them."
+    rubric:
+      - "Says a commit is a snapshot of the project with a message and a link to its parent commit"
+      - "Says a branch is a lightweight movable pointer to a commit, not a copy of the files"
+      - "Explains merging: automatic when different lines changed, a merge conflict when the same lines changed"
+      - "Mentions that history allows comparing and returning to earlier versions"
+      - "Notes Git is distributed: each clone has the full history, shared with push and pull"
+
+  - id: pull-request-mcq-1
+    type: mcq
+    conceptIds: [pull-request]
+    quickCheck: true
+    prompt: "What is a pull request?"
+    options:
+      - text: "A request to merge a branch into another branch, where teammates review the changes and checks run first"
+        explanation: "Correct. It's a review page for a proposed merge, usually into main."
+      - text: "The Git command that downloads teammates' latest commits to your machine"
+        explanation: "That's `git pull`, a different thing despite the similar name. A pull request is a review page on a hosting site."
+      - text: "A written description of a bug or idea that nobody has worked on yet"
+        explanation: "That is an issue, or a backlog item. A pull request contains actual code changes."
+      - text: "An automatic copy of the main branch made before each release"
+        explanation: "Nothing is copied automatically. A pull request is opened by a person who wants their branch merged."
+    correctIndex: 0
+  - id: pull-request-mcq-2
+    type: mcq
+    conceptIds: [pull-request, version-control]
+    prompt: "A reviewer asks for changes on your open pull request. Given how pull requests build on Git branches, how do you update it?"
+    options:
+      - text: "Close it and open a new pull request containing the fixed code"
+        explanation: "That works but throws away the discussion. It isn't needed, because the pull request follows the branch."
+      - text: "Email the fixed file to the reviewer, who pastes it in"
+        explanation: "The point of a pull request is that changes travel as commits, with history and review attached."
+      - text: "Push new commits to the same branch; the pull request updates automatically"
+        explanation: "Correct. A pull request tracks a branch, so new commits on it appear in the same pull request and the checks rerun."
+      - text: "Commit the fix directly to main, so the pull request is no longer needed"
+        explanation: "That skips review entirely, which is exactly what protected main branches prevent."
+    correctIndex: 2
+  - id: pull-request-recall
+    type: recall_term
+    conceptIds: [pull-request]
+    prompt: "On GitHub, what do you open to ask for your branch to be reviewed and merged into the main branch?"
+    acceptedAnswers: ["pull request", "PR", "merge request"]
+  - id: pull-request-scenario
+    type: scenario
+    conceptIds: [pull-request]
+    prompt: "Your team keeps breaking the shared main branch, because people push untested changes straight to it. Which practice best fixes this?"
+    options:
+      - text: "Ask everyone to commit less often, in bigger chunks"
+        explanation: "Bigger, rarer commits make problems harder to find, not easier, and still land unreviewed."
+      - text: "Protect main so changes arrive only through pull requests that pass checks and get an approval"
+        explanation: "Correct. Pull requests add review and automated checks before anything reaches main."
+      - text: "Give everyone their own copy of the repository and never merge"
+        explanation: "Without merging, nobody's work ever combines. The goal is to merge safely, not to stop merging."
+      - text: "Write each change into the backlog before coding it"
+        explanation: "A backlog plans what to do next. It doesn't check code before it reaches main."
+    correctIndex: 1
+  - id: pull-request-explain
+    type: explain
+    conceptIds: [pull-request]
+    prompt: "Explain the life of a pull request from first commit to merge, and why teams use them instead of pushing to main."
+    modelAnswer: "You make your change on a branch, push it to the hosting site, and open a pull request asking to merge it into main, with a description of what and why. The page shows the diff, and automated tests run on the branch. Reviewers comment on specific lines and request changes or approve; you respond by pushing new commits to the same branch, which update the pull request. Once approved and passing, it is merged and the branch deleted. Teams use pull requests so a second person and the tests check every change before it reaches main, and so there is a lasting record of why each change was made."
+    rubric:
+      - "Says the change is made on a branch and pushed before the pull request is opened"
+      - "Says reviewers comment on the diff and approve or request changes, answered with new commits on the same branch"
+      - "Mentions automated checks (tests) running before merge"
+      - "Gives a reason: review catches problems before they reach main and leaves a record of why"
+
+  - id: backlog-mcq-1
+    type: mcq
+    conceptIds: [backlog]
+    quickCheck: true
+    prompt: "What best describes a product backlog?"
+    options:
+      - text: "A record of all code changes merged so far"
+        explanation: "That's the version control history. A backlog is about work that hasn't been done."
+      - text: "A list of tasks the team is late on"
+        explanation: "That's the everyday meaning of backlog. A product backlog is simply the plan, and a long one is normal."
+      - text: "A queue of pull requests waiting for review"
+        explanation: "Pull requests are code already written. Backlog items are work not yet started, though a pull request often resolves one."
+      - text: "An ordered list of work not done yet, most important first"
+        explanation: "Correct. Bugs, improvements and requests, kept in priority order and regularly reordered."
+    correctIndex: 3
+  - id: backlog-recall
+    type: recall_term
+    conceptIds: [backlog]
+    prompt: "What do teams call their priority-ordered list of wanted work that hasn't been started yet, such as bugs, improvements and user stories?"
+    acceptedAnswers: ["backlog", "product backlog"]
+
+  # ===========================================================================
+  # Lesson 2: Building on other people's code
+  # ===========================================================================
+  - id: dependency-mcq-1
+    type: mcq
+    conceptIds: [dependency]
+    quickCheck: true
+    prompt: "You install one package, and pip also installs four other packages you never asked for. Why?"
+    options:
+      - text: "pip installs popular packages along with everything to save time later"
+        explanation: "pip installs only what is needed. The extra packages are required by the one you asked for."
+      - text: "The package you asked for has its own dependencies, which are installed too"
+        explanation: "Correct. These are transitive dependencies: your package needs them to run, so they come along."
+      - text: "The four packages are older versions of the one you asked for"
+        explanation: "They are different packages, not versions of the same one."
+      - text: "Your project's virtual environment requires them"
+        explanation: "A virtual environment starts nearly empty and needs nothing extra; the package you installed does."
+    correctIndex: 1
+  - id: dependency-mcq-2
+    type: mcq
+    conceptIds: [dependency]
+    prompt: "Your project's constraint is `requests>=2.31,<3`. Which release would pip refuse to install?"
+    options:
+      - text: "2.31.1"
+        explanation: "2.31.1 is at least 2.31 and below 3, so it's accepted: a patch release with bug fixes."
+      - text: "2.32.0"
+        explanation: "2.32.0 is a minor release in the 2.x line, accepted by the constraint."
+      - text: "3.0.0"
+        explanation: "Correct. `<3` excludes the next major release, which under semantic versioning may contain breaking changes."
+      - text: "2.40.0"
+        explanation: "2.40.0 is still at least 2.31 and below 3, so the constraint accepts it."
+    correctIndex: 2
+  - id: dependency-recall
+    type: recall_term
+    conceptIds: [dependency]
+    prompt: "What do we call a published package of outside code that your project needs in order to run?"
+    acceptedAnswers: ["dependency", "dependencies", "software dependency", "package dependency"]
+  - id: dependency-scenario
+    type: scenario
+    conceptIds: [dependency]
+    prompt: "Your code works on your laptop, but a teammate who installed from the same `requirements.txt` a month later gets errors, because a transitive package installed a newer version. What prevents this?"
+    options:
+      - text: "A lock file recording the exact version of every package, transitive ones included"
+        explanation: "Correct. A lock file makes every install pick the identical set, so a month later still gives the same versions."
+      - text: "Removing all version numbers so pip always picks the latest"
+        explanation: "That makes the problem worse: every install could pick different, newer versions."
+      - text: "Committing your installed packages folder to Git"
+        explanation: "Installed packages are large and tied to your machine and operating system. Record versions instead."
+      - text: "Writing more unit tests"
+        explanation: "Tests might detect the breakage, but they don't stop different versions from being installed."
+    correctIndex: 0
+  - id: dependency-explain
+    type: explain
+    conceptIds: [dependency]
+    prompt: "Explain what a dependency is, the difference between direct and transitive dependencies, and how version numbers, constraints and lock files keep installs working."
+    modelAnswer: "A dependency is outside code, usually a published package, that your project needs to run; a package manager such as pip installs it from a registry. Direct dependencies are the ones you list; transitive dependencies are the ones your dependencies need, which arrive automatically and often outnumber direct ones. Semantic versioning (MAJOR.MINOR.PATCH) signals what changed: patches fix bugs, minor releases add compatible things, major releases may break code. A constraint such as >=2.31,<3 accepts a safe range, while a lock file pins the exact version of every package, transitive ones included, so every machine installs the same set. If two packages need incompatible versions of a third, no set works: a dependency conflict."
+    rubric:
+      - "Defines a dependency as outside code (a package) the project needs, installed by a package manager"
+      - "Distinguishes direct dependencies (listed by you) from transitive ones (needed by your dependencies)"
+      - "Explains semantic versioning: major releases may break, minor and patch should not"
+      - "Explains that a lock file pins exact versions of everything so installs are identical"
+      - "Mentions dependency conflicts when two packages need incompatible versions of a third"
+
+  - id: virtual-environment-mcq-1
+    type: mcq
+    conceptIds: [virtual-environment]
+    quickCheck: true
+    prompt: "What does activating a Python virtual environment do?"
+    options:
+      - text: "Starts a separate virtual computer with its own operating system"
+        explanation: "That is a virtual machine. A virtual environment is just a folder of packages; it shares your operating system."
+      - text: "Downloads the latest version of every package your project uses"
+        explanation: "Activating installs nothing. You install packages afterward with pip."
+      - text: "Makes `python` and `pip` in this terminal use the environment's own interpreter link and packages"
+        explanation: "Correct. Activating it puts the environment's folder first on PATH, so installs and imports use that project's private packages."
+      - text: "Locks your project's files so other programs can't change them"
+        explanation: "Virtual environments don't protect files; they isolate installed packages."
+    correctIndex: 2
+  - id: virtual-environment-mcq-2
+    type: mcq
+    conceptIds: [virtual-environment, dependency]
+    prompt: "Which problem with installing dependencies does a virtual environment fix?"
+    options:
+      - text: "Packages downloading slowly from the registry"
+        explanation: "Download speed is unchanged; the environment is about where packages are installed, not how fast."
+      - text: "One shared install location holds only one version of each package, so projects needing different versions break each other"
+        explanation: "Correct. Each project gets its own private package folder, so project A can keep numpy 1.x while project B uses 2.x."
+      - text: "A package having transitive dependencies of its own"
+        explanation: "Transitive dependencies still get installed inside a virtual environment; they're just kept inside that project's folder."
+      - text: "Packages that contain security vulnerabilities"
+        explanation: "A vulnerable package is just as vulnerable inside a virtual environment. Isolation is about versions, not safety."
+    correctIndex: 1
+  - id: virtual-environment-recall
+    type: recall_term
+    conceptIds: [virtual-environment]
+    prompt: "In Python, what do you call a per-project folder with its own interpreter link and its own installed packages, which you activate before running pip?"
+    acceptedAnswers: ["virtual environment", "venv", "virtualenv", "virtual env"]
+  - id: virtual-environment-scenario
+    type: scenario
+    conceptIds: [virtual-environment]
+    prompt: "You want a teammate to run your Python project with the same package versions on their computer. What should you commit to Git?"
+    options:
+      - text: "The whole `.venv` folder, so they get your exact installed packages"
+        explanation: "A `.venv` folder is large and full of paths specific to your machine; copied elsewhere it usually breaks. Add it to `.gitignore`."
+      - text: "Nothing; pip will work out the right versions on their machine"
+        explanation: "Without a list of versions, pip installs whatever is newest, which may differ from what you tested."
+      - text: "A copy of your Python installation folder"
+        explanation: "Far too much, and tied to your operating system. Your teammate installs Python and recreates the environment."
+      - text: "A `requirements.txt` with the exact versions, so they can create their own environment and `pip install -r` it"
+        explanation: "Correct. Share the recipe (pinned versions), not the folder; each machine builds its own environment."
+    correctIndex: 3
+  - id: virtual-environment-explain
+    type: explain
+    conceptIds: [virtual-environment]
+    prompt: "Explain what problem a Python virtual environment solves, how it works, and what it does not isolate."
+    modelAnswer: "Without one, pip installs packages in a single shared location that can hold only one version of each package, so two projects needing different versions break each other. A virtual environment is a folder (made with python -m venv) holding a link to the Python interpreter, its own pip and its own package folder. Activating it puts that folder first on PATH, so python and pip refer to it and installs go only into that project. You share it by committing a requirements file with pinned versions, not the folder itself. It does not isolate the operating system, system libraries or the Python version it was created from; containers isolate those."
+    rubric:
+      - "Names the problem: one shared install location means one version per package, so projects clash"
+      - "Says the environment is a folder with its own interpreter link and packages"
+      - "Explains that activating changes which python and pip the terminal uses (PATH)"
+      - "Says you share a requirements file, not the folder"
+      - "Notes it doesn't isolate the operating system, system libraries or the base Python version (containers do more)"
+
+  - id: abstraction-layer-mcq-1
+    type: mcq
+    conceptIds: [abstraction-layer]
+    quickCheck: true
+    prompt: "The same Python `open()` and `read()` calls work whether a file is on an SSD, a USB stick or a network drive. What makes that possible?"
+    options:
+      - text: "Python copies every file onto the SSD before reading it"
+        explanation: "Nothing is copied. Each read goes to wherever the file really is."
+      - text: "All three devices store data in exactly the same way"
+        explanation: "They don't. The differences exist but are hidden from your code."
+      - text: "Abstraction layers (Python, the operating system, drivers) hide each device's details behind the same simple interface"
+        explanation: "Correct. Each layer translates the simple request into the details of the layer below, so your code never needs to know."
+      - text: "The file's name tells Python which device instructions to use"
+        explanation: "File names don't carry device instructions; the operating system and drivers handle the device."
+    correctIndex: 2
+  - id: abstraction-layer-mcq-2
+    type: mcq
+    conceptIds: [abstraction-layer]
+    prompt: "Code that reads a file usually takes milliseconds, but on a network drive the same call takes seconds. What idea does this illustrate?"
+    options:
+      - text: "A leaky abstraction: details hidden below (the network) show through in behavior"
+        explanation: "Correct. The interface is the same, but the hidden implementation's slowness leaks out, and fixing it means understanding the layer below."
+      - text: "The abstraction layer has stopped working"
+        explanation: "It still works correctly; the file is read. Only the hidden details have become visible through the speed."
+      - text: "A dependency conflict between two versions of Python"
+        explanation: "Nothing about package versions is involved; the difference is the device behind the same call."
+      - text: "The file system lacks an API"
+        explanation: "The file system's interface is exactly what `open()` and `read()` use. It exists; it just can't hide network delay."
+    correctIndex: 0
+  - id: abstraction-layer-recall
+    type: recall_term
+    conceptIds: [abstraction-layer]
+    prompt: "What is a layer of code called when it hides the details below it behind a simpler interface, like an operating system hiding disk hardware behind 'read this file'?"
+    acceptedAnswers: ["abstraction layer", "abstraction", "layer of abstraction"]
+  - id: abstraction-layer-scenario
+    type: scenario
+    conceptIds: [abstraction-layer]
+    prompt: "Your app talks to a small database on your laptop during development and a large database server in production, and you don't want two copies of every query. What's the best design?"
+    options:
+      - text: "Write each query twice and choose with an if-statement"
+        explanation: "That doubles the code and every future change; it's exactly what a layer would avoid."
+      - text: "Use a database library that offers one query interface and handles each database's details underneath"
+        explanation: "Correct. That library is an abstraction layer: code above uses one interface, and the database below can be swapped."
+      - text: "Use the large production database for development too"
+        explanation: "Possible, but it doesn't address the design question and risks damaging real data."
+      - text: "Store all data in a JSON file instead of a database"
+        explanation: "That swaps one storage for another and loses what databases provide; it isn't a layer that hides differences."
+    correctIndex: 1
+  - id: abstraction-layer-explain
+    type: explain
+    conceptIds: [abstraction-layer]
+    prompt: "Explain what an abstraction layer is, why systems are built from stacks of them, and what they cost."
+    modelAnswer: "An abstraction layer hides the details of what is below it behind a simpler interface: code above uses the interface (like open and read) and never sees the implementation. Systems stack them, for example Python over the operating system over the file system and driver over the disk, and each layer knows only its neighbor. This keeps code simple, lets lower parts be swapped (other disks, operating systems or databases) without rewriting code above, and lets teams work independently. The costs are some overhead per layer and leaks: hidden details such as slowness or low-level errors show through, and fixing them requires understanding the layer you hoped to ignore."
+    rubric:
+      - "Says an abstraction layer hides implementation details behind a simpler interface"
+      - "Gives a stack example such as program, operating system, driver, hardware"
+      - "Explains the benefit of swapping the lower part without changing code above"
+      - "Mentions leaky abstractions or overhead as a cost"
+
+  - id: sdk-mcq-1
+    type: mcq
+    conceptIds: [sdk]
+    quickCheck: true
+    prompt: "A cloud company offers both an HTTP API and an SDK for Python. What does the SDK add?"
+    options:
+      - text: "Access to capabilities that the API doesn't expose"
+        explanation: "An SDK usually calls the same API underneath; it makes the API easier to use rather than adding hidden powers."
+      - text: "A code editor for writing Python"
+        explanation: "That would be an IDE. Some platform SDKs come inside an IDE, but a service SDK is a library."
+      - text: "Faster network connections to the company's servers"
+        explanation: "The network is the same; the SDK changes the code you write, not the connection."
+      - text: "Ready-made Python functions that call the API for you, handling sign-in, request formats and retries, plus docs"
+        explanation: "Correct. The SDK wraps the API in your language's terms and handles the tedious parts."
+    correctIndex: 3
+  - id: sdk-recall
+    type: recall_term
+    conceptIds: [sdk]
+    prompt: "What is the name for a bundle of libraries, documentation and tools that a platform's makers provide for building software on that platform?"
+    acceptedAnswers: ["SDK", "software development kit", "software dev kit"]
+
+  - id: semantic-layer-mcq-1
+    type: mcq
+    conceptIds: [semantic-layer]
+    quickCheck: true
+    prompt: "Two dashboards show different 'revenue' numbers for the same month because their authors wrote different queries. What does a semantic layer change?"
+    options:
+      - text: "It defines revenue once, over the raw tables, and both dashboards query that definition"
+        explanation: "Correct. One shared metric definition means every tool computes the same number."
+      - text: "It stores a second copy of the database for each dashboard"
+        explanation: "Copies would make disagreement easier, not harder. The layer adds definitions, not copies."
+      - text: "It documents each column in a text file that analysts may read"
+        explanation: "That's a data dictionary. A semantic layer also defines the calculation, and tools query through it."
+      - text: "It speeds up the database so both queries finish at the same time"
+        explanation: "Speed isn't the issue; the two queries calculate different things."
+    correctIndex: 0
+  - id: semantic-layer-recall
+    type: recall_term
+    conceptIds: [semantic-layer]
+    prompt: "What is the name for the shared definitions that map raw database tables to business metrics like 'active customer', queried by dashboards so they all agree?"
+    acceptedAnswers: ["semantic layer", "metrics layer"]
+
+  # ===========================================================================
+  # Lesson 3: Testing and automation
+  # ===========================================================================
+  - id: unit-test-mcq-1
+    type: mcq
+    conceptIds: [unit-test]
+    quickCheck: true
+    prompt: "Which of these is a unit test?"
+    options:
+      - text: "Clicking through the whole website in a browser to place an order"
+        explanation: "That exercises the entire application like a user would: an end-to-end test."
+      - text: "Measuring how fast the server answers 1,000 requests"
+        explanation: "That's a performance test of the whole running service, not a check of one piece of code."
+      - text: "Calling `apply_discount(80, 0.25)` and checking the result equals 60"
+        explanation: "Correct. One function, a chosen input, an exact expected output, no outside systems."
+      - text: "Starting a real database and checking the sign-up page saves a row"
+        explanation: "That wires real parts together: an integration test."
+    correctIndex: 2
+  - id: unit-test-mcq-2
+    type: mcq
+    conceptIds: [unit-test]
+    prompt: "Your function normally fetches exchange rates over the internet. Why would its unit test replace that call with a fake that returns a fixed rate?"
+    options:
+      - text: "Because unit tests are not allowed to use any libraries"
+        explanation: "Unit tests use libraries freely. The fake is about speed and repeatability."
+      - text: "So the test is fast and gives the same result every time, testing only your function's own logic"
+        explanation: "Correct. Real network calls are slow and change; a fake keeps the unit isolated and the test repeatable."
+      - text: "To hide bugs in the exchange-rate service"
+        explanation: "The goal isn't hiding anything; checking the real service together with your code is a separate job for integration tests."
+      - text: "Because fakes make the code run faster in production"
+        explanation: "Fakes are used only in tests. Production still makes the real call."
+    correctIndex: 1
+  - id: unit-test-recall
+    type: recall_term
+    conceptIds: [unit-test]
+    prompt: "What is the name for a fast automated check that runs one function or class in isolation and asserts an expected result?"
+    acceptedAnswers: ["unit test", "unit tests", "unit testing"]
+  - id: unit-test-scenario
+    type: scenario
+    conceptIds: [unit-test]
+    prompt: "You plan to rewrite a messy 200-line function to make it cleaner, without changing what it does. What should you do first?"
+    options:
+      - text: "Rewrite it, then ask a user whether the app still feels right"
+        explanation: "Users notice only some problems, and much later. You want a fast, exact check right away."
+      - text: "Add logging to every line"
+        explanation: "Logging records what happens; it doesn't tell you automatically whether results changed."
+      - text: "Delete the old function so you aren't tempted to copy it"
+        explanation: "Then you lose the reference for what it should do."
+      - text: "Write unit tests capturing its current results for typical and edge inputs, then rewrite and rerun them"
+        explanation: "Correct. The tests become a safety net: if any result changes, a test fails immediately."
+    correctIndex: 3
+  - id: unit-test-explain
+    type: explain
+    conceptIds: [unit-test]
+    prompt: "Explain what a unit test is, what makes a good one, and why it pays off later rather than now."
+    modelAnswer: "A unit test is code that runs one small piece, such as a function, on a chosen input and asserts the expected result, following arrange, act, assert; a runner like pytest runs them all. Good unit tests are fast, isolated and focused: outside systems such as databases or the network are replaced with fakes, so the test is quick and gives the same result every time, and a failure points to one place. They should cover typical cases and edges like empty input or zero. The payoff comes when code changes later: rerunning the tests shows in seconds whether something that used to work broke. But they only prove the cases you wrote."
+    rubric:
+      - "Says a unit test runs one small unit on a chosen input and asserts the expected result"
+      - "Mentions isolation: outside systems replaced by fakes or mocks"
+      - "Says good unit tests are fast and repeatable, and a failure points to one place"
+      - "Explains the payoff: a safety net that catches breakage when code changes later"
+      - "Notes they only cover the cases written, so passing isn't proof of no bugs"
+
+  - id: integration-test-mcq-1
+    type: mcq
+    conceptIds: [integration-test]
+    quickCheck: true
+    prompt: "All unit tests pass, but the app fails when the code talks to the real database. Which kind of test would have caught this?"
+    options:
+      - text: "An integration test that runs the code against a real test database"
+        explanation: "Correct. Integration tests check real parts together, catching mismatches the fakes in unit tests hide."
+      - text: "More unit tests with more fake databases"
+        explanation: "Fakes accept whatever your code assumes, so they can't reveal a wrong assumption about the real database."
+      - text: "A test-driven development cycle"
+        explanation: "TDD is an order of working, usually with unit tests; it doesn't by itself check real components together."
+      - text: "A code review of the pull request"
+        explanation: "A reviewer might spot it, but only by luck; running the parts together catches it reliably."
+    correctIndex: 0
+  - id: integration-test-mcq-2
+    type: mcq
+    conceptIds: [integration-test, unit-test]
+    prompt: "Why do teams usually write many more unit tests than integration tests?"
+    options:
+      - text: "Integration tests can only be written after the app is released"
+        explanation: "Integration tests run before release, typically in the CI pipeline on every change."
+      - text: "Integration tests can't find real bugs"
+        explanation: "They find bugs unit tests can't, in the connections between parts. The reason for fewer is cost."
+      - text: "Integration tests are slower, need more setup and can be flaky, while unit tests are fast and pinpoint failures"
+        explanation: "Correct. That is the test pyramid: a wide base of cheap unit tests and fewer, costlier integration tests."
+      - text: "Unit tests also check the database, so integration tests repeat them"
+        explanation: "Unit tests fake the database; only integration tests use a real one."
+    correctIndex: 2
+  - id: integration-test-recall
+    type: recall_term
+    conceptIds: [integration-test]
+    prompt: "What kind of automated test wires real components together, such as an API endpoint and a real test database, to check they cooperate?"
+    acceptedAnswers: ["integration test", "integration tests", "integration testing"]
+  - id: integration-test-scenario
+    type: scenario
+    conceptIds: [integration-test]
+    prompt: "Your service sends dates to a partner's API. Both teams' unit tests pass, yet in production the partner reads 03/04 as 3 April while you meant 4 March. What test would catch this before release?"
+    options:
+      - text: "A unit test of your date-formatting function"
+        explanation: "Your function formats dates exactly as you intended; the problem is the other side's different assumption."
+      - text: "An integration test that sends a real request to a test copy of the partner's API and checks how the date is read"
+        explanation: "Correct. Only exercising both parts together exposes mismatched assumptions between them."
+      - text: "A linter that checks code formatting"
+        explanation: "Code style checks can't see how another system interprets your data."
+      - text: "More logging on your side"
+        explanation: "Logs might help diagnose it after it happens in production; the question asks how to catch it before release."
+    correctIndex: 1
+  - id: integration-test-explain
+    type: explain
+    conceptIds: [integration-test]
+    prompt: "Explain what integration tests catch that unit tests miss, how they run, and their trade-offs."
+    modelAnswer: "Unit tests fake each part's neighbors, so they cannot notice a wrong assumption about a real neighbor: mismatched formats, a wrong column name, a missing setting. An integration test starts real or realistic parts, such as a fresh test database (often in a container), drives them together, for example by sending an HTTP request to your API, and checks the real effect, such as a saved row. They are slower, need more setup and can be flaky, so teams follow the test pyramid: many unit tests, fewer integration tests and a few end-to-end tests of the whole app."
+    rubric:
+      - "Says integration tests catch mismatched assumptions between parts that fakes in unit tests hide"
+      - "Describes running real components together, such as a real test database or API"
+      - "Mentions they are slower, need more setup or can be flaky"
+      - "Mentions the test pyramid: many unit tests, fewer integration tests, fewest end-to-end"
+
+  - id: test-driven-development-mcq-1
+    type: mcq
+    conceptIds: [test-driven-development]
+    quickCheck: true
+    prompt: "In test-driven development, what is the correct order of one cycle?"
+    options:
+      - text: "Write all the code, then write tests for it, then refactor"
+        explanation: "Tests written after the code are ordinary unit testing. TDD writes the test first."
+      - text: "Write a failing test, write just enough code to pass it, then refactor"
+        explanation: "Correct. Red, green, refactor, repeated in small steps."
+      - text: "Write every test for the whole project, then write all the code"
+        explanation: "TDD adds one small test at a time, each followed immediately by the code that passes it."
+      - text: "Refactor the code, write a test, then write new code"
+        explanation: "Refactoring comes last in the cycle, once a test is passing and protects the code."
+    correctIndex: 1
+  - id: test-driven-development-recall
+    type: recall_term
+    conceptIds: [test-driven-development]
+    prompt: "What is the name for the way of coding in a red, green, refactor cycle, where each behavior's test is written before its code?"
+    acceptedAnswers: ["TDD", "test driven development", "test-first development"]
+
+  - id: ci-cd-mcq-1
+    type: mcq
+    conceptIds: [ci-cd]
+    quickCheck: true
+    prompt: "What happens in continuous integration each time someone pushes a change?"
+    options:
+      - text: "A teammate is assigned to read the change before it can be pushed"
+        explanation: "That's code review, often through a pull request. CI is the automated part."
+      - text: "The change is released to users immediately, without tests"
+        explanation: "Nothing is released without passing checks; releasing automatically after checks is continuous deployment."
+      - text: "The change is saved in a weekly bundle and tested on Friday"
+        explanation: "Waiting to test many changes together is the old approach CI replaces."
+      - text: "A fresh server automatically installs dependencies, builds the code and runs the tests, reporting pass or fail"
+        explanation: "Correct. Every change gets the same automated checks within minutes."
+    correctIndex: 3
+  - id: ci-cd-mcq-2
+    type: mcq
+    conceptIds: [ci-cd, unit-test, integration-test]
+    prompt: "In a CI pipeline, why do the unit tests usually run before the integration tests?"
+    options:
+      - text: "Unit tests are fast and cheap, so most failures are reported in seconds before slower integration tests spend minutes"
+        explanation: "Correct. Running cheap checks first means a broken change fails fast and saves the slow stages."
+      - text: "Integration tests need the unit tests' output files"
+        explanation: "The two kinds of test are independent; ordering is about speed, not data passed between them."
+      - text: "Integration tests are optional and usually skipped"
+        explanation: "Integration tests are a normal pipeline stage; they catch problems unit tests can't."
+      - text: "Unit tests deploy the code to the integration server"
+        explanation: "Tests don't deploy anything; deploying is a separate final stage."
+    correctIndex: 0
+  - id: ci-cd-recall
+    type: recall_term
+    conceptIds: [ci-cd]
+    prompt: "What is the practice called where every push automatically triggers building and testing the code, and passing changes are prepared for release or released automatically?"
+    acceptedAnswers: ["CI/CD", "CI CD", "CICD", "continuous integration", "continuous delivery", "continuous deployment"]
+  - id: ci-cd-scenario
+    type: scenario
+    conceptIds: [ci-cd]
+    prompt: "A hospital's software team wants every passing change automatically packaged and ready to go, but rules require a named person to approve each release to real users. Which setup fits?"
+    options:
+      - text: "Continuous deployment"
+        explanation: "Continuous deployment releases every passing change automatically, with no human approval: exactly what the rules forbid."
+      - text: "Manual testing before each release, with no pipeline"
+        explanation: "That throws away the automatic building and testing the team wants."
+      - text: "Continuous delivery"
+        explanation: "Correct. Every passing change becomes release-ready automatically, and the final release is a deliberate human step."
+      - text: "Test-driven development"
+        explanation: "TDD is a way of writing code and tests; it says nothing about how changes are released."
+    correctIndex: 2
+  - id: ci-cd-explain
+    type: explain
+    conceptIds: [ci-cd]
+    prompt: "Explain CI/CD: what continuous integration does, how continuous delivery and continuous deployment differ, and why small, frequently tested changes help."
+    modelAnswer: "Continuous integration means merging small changes often, with every push or pull request triggering an automated pipeline on a fresh machine: install dependencies, build, and run unit then integration tests, stopping and reporting at the first failure. Continuous delivery then turns every passing change into a release-ready package, with a person pressing the button to release; continuous deployment releases every passing change to users automatically. Small changes make failures easy to trace, because the cause is in the few lines just changed and the author still remembers them, and the fresh machine catches 'works on my machine' problems. The pipeline is only as good as its tests."
+    rubric:
+      - "Says CI runs an automated pipeline (install, build, test) on every push or pull request"
+      - "Distinguishes continuous delivery (release-ready, human releases) from continuous deployment (automatic release)"
+      - "Explains that small, frequent changes make failures easy to trace to their cause"
+      - "Mentions the fresh machine catching missing dependencies or 'works on my machine' problems"
+      - "Notes the pipeline only catches what the tests check"
+
+  # ===========================================================================
+  # Lesson 4: Building reliable web services
+  # ===========================================================================
+  - id: logging-mcq-1
+    type: mcq
+    conceptIds: [logging]
+    quickCheck: true
+    prompt: "Your server's logging threshold is set to WARNING. Which messages appear?"
+    options:
+      - text: "Only WARNING messages"
+        explanation: "The threshold is a minimum, not an exact match: more severe levels also appear."
+      - text: "WARNING, ERROR and CRITICAL messages"
+        explanation: "Correct. Messages at the threshold level and above appear; DEBUG and INFO are hidden."
+      - text: "DEBUG, INFO and WARNING messages"
+        explanation: "That's backwards: levels below the threshold are the ones hidden."
+      - text: "All messages, with warnings highlighted"
+        explanation: "The point of a threshold is filtering; less severe messages don't appear at all."
+    correctIndex: 1
+  - id: logging-recall
+    type: recall_term
+    conceptIds: [logging]
+    prompt: "What practice replaces print statements with timestamped messages tagged by severity level, which can be filtered and sent to files or monitoring services?"
+    acceptedAnswers: ["logging", "logs", "application logging"]
+
+  - id: data-validation-pydantic-mcq-1
+    type: mcq
+    conceptIds: [data-validation-pydantic]
+    quickCheck: true
+    prompt: "A Pydantic class declares `age: int`. Incoming JSON has `\"age\": \"thirty\"`. What happens?"
+    options:
+      - text: "The value is stored as the text \"thirty\" because Python ignores type hints"
+        explanation: "Plain Python does ignore type hints, but Pydantic enforces them; that is its whole purpose."
+      - text: "Pydantic converts it to the number 30"
+        explanation: "Pydantic converts only safe, unambiguous cases like \"30\" to 30; it doesn't read words as numbers."
+      - text: "The field is silently set to 0"
+        explanation: "Pydantic never invents a value. Bad input is rejected with an explanation."
+      - text: "Pydantic raises a ValidationError naming the age field and the reason"
+        explanation: "Correct. Validation fails at the boundary, with a clear message, before any other code uses the data."
+    correctIndex: 3
+  - id: data-validation-pydantic-recall
+    type: recall_term
+    conceptIds: [data-validation-pydantic]
+    prompt: "Which popular Python library checks incoming data against a class's type hints and raises a ValidationError listing every problem?"
+    acceptedAnswers: ["Pydantic", "data validation"]
+
+  - id: flask-vs-fastapi-mcq-1
+    type: mcq
+    conceptIds: [flask-vs-fastapi]
+    quickCheck: true
+    prompt: "Which statement about Flask and FastAPI is accurate?"
+    options:
+      - text: "Flask can only build HTML pages, and FastAPI can only build APIs"
+        explanation: "Flask is widely used for JSON APIs, and FastAPI can render HTML. Each is only optimized for one."
+      - text: "FastAPI checks incoming data automatically from type hints and generates API docs; Flask leaves validation to add-on libraries"
+        explanation: "Correct. FastAPI uses Pydantic and OpenAPI out of the box; Flask stays minimal."
+      - text: "FastAPI is faster than Flask for every kind of request"
+        explanation: "Its edge is with many requests that wait on other systems. For calculation-heavy work, async gives no speedup."
+      - text: "Flask cannot run async code at all"
+        explanation: "Flask has supported `async def` views since version 2.0 (2021), though it still runs on synchronous WSGI."
+    correctIndex: 1
+  - id: flask-vs-fastapi-mcq-2
+    type: mcq
+    conceptIds: [flask-vs-fastapi, data-validation-pydantic]
+    prompt: "A FastAPI endpoint takes `item_id: int`, and someone requests `/items/abc`. Building on what Pydantic does, what is returned?"
+    options:
+      - text: "A 422 response with a JSON explanation that item_id must be an integer, before your function runs"
+        explanation: "Correct. FastAPI validates parameters with Pydantic from the type hint and answers the error itself."
+      - text: "Your function runs with item_id set to the text \"abc\""
+        explanation: "FastAPI enforces the type hint, so the function never sees invalid data."
+      - text: "A 500 error because the server crashed"
+        explanation: "Nothing crashes; validation failure is handled cleanly with a client-error response."
+      - text: "The request is retried until a valid integer arrives"
+        explanation: "Servers don't retry clients' requests; they answer with an error explaining what was wrong."
+    correctIndex: 0
+  - id: flask-vs-fastapi-recall
+    type: recall_term
+    conceptIds: [flask-vs-fastapi]
+    prompt: "Name the comparison between Python's older minimal web framework built on WSGI and the newer async-first framework that validates requests from type hints."
+    acceptedAnswers: ["Flask vs FastAPI", "Flask and FastAPI", "FastAPI vs Flask", "Flask versus FastAPI"]
+  - id: flask-vs-fastapi-scenario
+    type: scenario
+    conceptIds: [flask-vs-fastapi]
+    prompt: "You're building a JSON API where each request mostly waits about a second on other services, and many arrive at once. Teammates also want automatic request checking and interactive docs. Which is the better fit?"
+    options:
+      - text: "Flask, because it is the only one that can return JSON"
+        explanation: "Both return JSON easily; that isn't the deciding factor."
+      - text: "Flask, because synchronous workers handle waiting requests best"
+        explanation: "A synchronous worker sits idle while its request waits; handling many waits at once is where async shines."
+      - text: "Either, because the choice of framework never affects behavior"
+        explanation: "Here it matters: FastAPI's async handling, validation and docs match every stated need."
+      - text: "FastAPI, because async endpoints let one worker juggle many waiting requests, and type hints give validation and docs"
+        explanation: "Correct. Lots of waiting on other services plus wanting validation and docs is FastAPI's sweet spot."
+    correctIndex: 3
+  - id: flask-vs-fastapi-explain
+    type: explain
+    conceptIds: [flask-vs-fastapi]
+    prompt: "Compare Flask and FastAPI: how each handles requests, what FastAPI does with type hints, and when async actually helps."
+    modelAnswer: "Flask is a minimal framework built on WSGI, the synchronous standard: each request occupies a worker until it is answered. It has templates for HTML, adds validation through extensions, and has supported async views since 2.0, though WSGI limits their benefit. FastAPI is built on ASGI with Starlette and Pydantic: async def endpoints share an event loop, so while one request awaits a database another is served. Type hints on parameters drive Pydantic validation with automatic 422 errors, conversion to JSON, and automatic OpenAPI docs. Async helps only when requests spend time waiting on input and output; for CPU-heavy work, or blocking code inside async def, it gives no gain or even stalls the server."
+    rubric:
+      - "Says Flask uses synchronous WSGI where each request holds a worker until done"
+      - "Says FastAPI is ASGI and async-first, serving other requests while one awaits"
+      - "Explains that FastAPI type hints drive Pydantic validation (422 errors) and automatic docs"
+      - "Notes async only helps with waiting (I/O), not CPU-heavy work, and blocking code in async def stalls it"

@@ -180,3 +180,17 @@ One line per judgment call. Newest at the bottom of each phase.
 - "Perplexity" auto-links Module 10's t-SNE perplexity setting on purpose (same formula); the page explains the two uses.
 - Fact-check rulings: the extra `rlvr` correction was downgraded ("regular RL" in the note is shorthand for RLHF-style training; the learner's chess note shows they know environments give rewards); Modules 21, 22 and 25 notes stay correction-free apart from the PRD's function-calling correction.
 - Module 22's faithfulness wording follows Module 21's split of hallucination into factual vs faithfulness kinds, so the two modules agree.
+
+## Phase 4: Content batch 6 (Part 6: Computing foundations)
+
+- Part 6 is an independent track: every prerequisite and bridge stays inside Part 6; Parts 1-5 concepts appear only in `related` (the validator enforces this). Bits, binary, floating point and decibels are taught from zero (no logarithms).
+- Module 28 (49 concepts) was written by one agent that split the work across three forked sub-writers sharing one plan, then merged.
+- The lead relayed card/alias warnings mid-run (Module 29 owns `compare-api-sdk`; no concept may use the bare alias "log", which belongs to the logarithm).
+- Core share: M26 52%, M27 65%, M28 59%, M29 60%. Hard share 26-35%.
+- Terms qualified for precise auto-linking: "Processor core", "Register (processor)", "Instruction (processor)", "Bus (computer)", "Device driver", "Kernel (operating system)", "CUDA kernel", "SSD (solid-state drive)", "Call stack", "Heap memory", "Buffer (memory)", "Pointer (programming)", "Process (operating system)", "Bandwidth (network)", "Throughput (network)", "Dependency (software)", "Backlog (product)", "Logging (software)"; "Parallelism" kept unqualified so earlier ML mentions link to it.
+- "SSD" is an alias of both `ssd-drive` and `ssd-detector` (declared collision), so a bare "SSD" auto-links to neither; full names link.
+- The PRD's dBi correction appears on both `antenna-gain` and `dbi` (both display the same note line); the HBM correction appears on `hbm` and `through-silicon-via` for the same reason.
+- Example network addresses use the documentation ranges (192.0.2/24, 198.51.100/24, 203.0.113/24, 2001:db8::/32) and private ranges.
+- Fact-check rulings: added a correction for the learner's "5.5 Gb Ethernet" (no such standard) on `bandwidth` and `link-aggregation`; downgraded `flask-vs-fastapi` (oversimplified shorthand) to the explanation; dropped the silicon/silicone spelling remark from `through-silicon-via` (a spelling slip is not a factual error); `register` stays correction-free.
+- Corrections shown to Part 6 learners avoid untaught terms (e.g. "a squeezed (logarithmic) scale" instead of assuming logarithms).
+- Made-up web domains in examples and questions use the reserved `.example` TLD, never real-looking `.com` names.

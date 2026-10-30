@@ -256,16 +256,16 @@ modules:
     title: "Inside a computer"
     planned: [bit-and-byte, binary, floating-point-number, instruction, processor, cpu, core, clock-speed, register,
       alu-fpu, control-unit, memory-vs-storage, memory-hierarchy, cache, l1-l2-l3-cache, cache-hit, cache-miss, ram,
-      dram, sram, ssd-drive, motherboard, bus, pcie-slot, dimm-slot, gpu, graphics-card, vram, hbm,
-      through-silicon-via, memory-wall, flops, cuda, cuda-kernel, cuda-tensor-cores, tpu, asic, dsp,
+      dram, sram, ssd-drive, motherboard, bus, pcie-slot, dimm-slot, gpu, graphics-card, vram, flops,
+      memory-wall, hbm, through-silicon-via, cuda, cuda-kernel, cuda-tensor-cores, asic, tpu, dsp,
       operating-system, os-kernel, driver, linux-ubuntu]
 
   - id: comp-runtime
     partId: part-6-computing
     order: 27
     title: "Programs at runtime"
-    planned: [compiler-vs-interpreter, process, thread, stack, heap, pointer, return-address, buffer, buffer-overflow,
-      memory-leak, garbage-collection, concurrency, parallelism, asynchronous-code, race-condition, lock-mutex,
+    planned: [compiler-vs-interpreter, pointer, stack, return-address, heap, buffer, buffer-overflow, memory-leak,
+      garbage-collection, process, thread, concurrency, parallelism, asynchronous-code, race-condition, lock-mutex,
       deadlock]
 
   - id: comp-networks
@@ -273,19 +273,19 @@ modules:
     order: 28
     title: "Networks and the internet"
     planned: [frequency-wavelength, radio-frequency-tradeoffs, cell-towers, four-g-lte, five-g, satellite-sos,
-      internet-vs-carrier-calls, wifi, router, modem, isp, ethernet, hub, network-switch, switching-capacity,
-      mac-address, protocol, packet, internet-protocol, ip-address, public-vs-private-ip, static-vs-dynamic-ip, nat,
-      port, dns, tcp, udp, client-server, http, tls, fips, api, json, rest, grpc, bandwidth, throughput, latency,
-      bits-vs-bytes-units, link-aggregation, decibel, antenna-gain, dbi, dbd, wifi-halow, lora-radio,
-      wireless-trilemma, fleet, gis]
+      bits-vs-bytes-units, bandwidth, throughput, latency, router, modem, isp, wifi, ethernet, hub, mac-address,
+      network-switch, switching-capacity, link-aggregation, protocol, packet, internet-protocol, ip-address,
+      public-vs-private-ip, static-vs-dynamic-ip, client-server, port, nat, dns, tcp, udp,
+      internet-vs-carrier-calls, http, tls, fips, api, json, rest, grpc, decibel, antenna-gain, dbi, dbd,
+      wifi-halow, lora-radio, wireless-trilemma, fleet, gis]
 
   - id: comp-software
     partId: part-6-computing
     order: 29
     title: "Software engineering practices"
-    planned: [version-control, pull-request, dependency, virtual-environment, sdk, abstraction-layer, semantic-layer,
-      unit-test, integration-test, test-driven-development, ci-cd, logging, data-validation-pydantic,
-      flask-vs-fastapi, backlog]
+    planned: [version-control, pull-request, backlog, dependency, virtual-environment, abstraction-layer, sdk,
+      semantic-layer, unit-test, integration-test, test-driven-development, ci-cd, logging, data-validation-pydantic,
+      flask-vs-fastapi]
 
   # ---------------------------------------------------------------------------
   # Part 7: ML systems and MLOps
