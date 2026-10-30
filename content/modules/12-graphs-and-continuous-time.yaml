@@ -1,0 +1,1739 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 12: Graphs and continuous time (Part 3: Deep learning).
+# The learner knows vectors, matrices and matrix multiplication (Module 1),
+# derivatives (Module 2), the mean (Module 3), features, labels, data leakage and
+# permutation invariance (Module 4), losses and gradient descent (Module 5),
+# neurons, layers, MLPs, softmax, sigmoid, backpropagation and residual
+# connections (Module 8), embeddings (Module 10), and sequences and RNNs (Module 11).
+# Running examples (all numbers made up):
+#   - a friend graph of four people A, B, C, D with edges A-B, A-C, B-C, C-D
+#     and one feature each (hours of gaming per week): A = 2, B = 4, C = 6, D = 10;
+#   - a drug level in the blood falling as dy/dt = -0.5 y from 8 mg/L;
+#   - a neural ODE whose learned rule is dh/dt = 2 - h, from h(0) = 0.
+# Lessons: (1) graphs, (2) learning on graphs, (3) continuous time.
+
+moduleId: dl-graphs
+
+lessons:
+  - id: dl-graphs-1
+    moduleId: dl-graphs
+    title: "Graphs: nodes, edges and adjacency"
+    order: 1
+    conceptIds: [graph, graph-node, edge, adjacency]
+  - id: dl-graphs-2
+    moduleId: dl-graphs
+    title: "Learning on graphs"
+    order: 2
+    conceptIds: [message-passing, graph-neural-network, node-classification, edge-prediction, graph-classification]
+  - id: dl-graphs-3
+    moduleId: dl-graphs
+    title: "Continuous time"
+    order: 3
+    conceptIds: [time-series, irregular-sampling, ordinary-differential-equation, neural-ode]
+
+concepts:
+  # ===========================================================================
+  # Lesson 1: Graphs: nodes, edges and adjacency
+  # ===========================================================================
+  - id: graph
+    term: "Graph (nodes and edges)"
+    aliases: ["graph data", "network graph"]
+    lessonId: dl-graphs-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [dataset, feature]
+    related: [graph-node, edge, adjacency, graph-neural-network, image-as-array, point-cloud]
+    compareWith: []
+    bridges:
+      - conceptId: dataset
+        relation: contrasts
+        sentence: "In Module 4, a dataset was a table of separate rows, each example on its own. A graph keeps the examples and adds the connections between them."
+      - conceptId: feature
+        relation: extends
+        sentence: "Each item in a graph can still carry features, exactly as a table row does; the graph adds who is connected to whom."
+    definition: "A set of items, called nodes, together with the connections between pairs of them, called edges. It describes data where the relationships matter, such as friendships, chemical bonds or road links."
+    analogy: "A subway map. Stations are the nodes and the tracks between stations are the edges. The map is drawn for what connects to what, not for true distances or positions: stretch the drawing however you like and it is still the same network."
+    analogyLimit: "A subway map has a few hundred stations and every track is two-way. Real graphs can have millions of nodes, one-way edges (follows on social media), and a vector of numbers stored on every node and sometimes on every edge."
+    simpleExplanation: null
+    deepExplanation: |
+      Much data is not a neat table of independent rows. People have friends, papers cite other papers,
+      atoms bond to atoms, web pages link to pages. A **graph** captures this: a set of **nodes** (the
+      items) plus a set of **edges** (the connections, each joining two nodes).
+
+      A few variations cover most real cases:
+
+      - **Undirected vs directed.** A friendship goes both ways (undirected). A citation or a
+        "follows" goes one way, from one node to another (directed).
+      - **Weighted edges.** An edge can carry a number, such as the length of a road or how often two
+        people message each other.
+      - **Features.** Each node usually carries a feature vector (a person's age and interests, an
+        atom's element), and edges can carry features too (a bond's type).
+
+      What makes graphs awkward for the models you have met so far: they have **no natural order**
+      (there is no "first" person in a friend network) and **no fixed size** (one molecule has 5
+      atoms, another 50). A table model expects a fixed list of columns in a fixed order. Lesson 2
+      builds models that respect both facts.
+    example: |
+      Running example (made up): four friends A, B, C and D.
+
+      - Edges (friendships): A–B, A–C, B–C, C–D. That is 4 nodes and 4 edges.
+      - A, B and C form a triangle; D knows only C.
+      - Node feature: hours of gaming per week, A = 2, B = 4, C = 6, D = 10.
+
+      The same graph could be drawn with D on the left or on the right, large or small; only the
+      list of nodes, edges and features defines it.
+    confusions: "Not the 'graph of a function' from Module 2, which is a plotted curve such as y = x². A graph here is a network of nodes and edges, and where you draw them on the page means nothing. Also not a chart or plot of data."
+    visual:
+      kind: diagram
+      spec: "The running friend graph: nodes A, B, C, D as circles labelled with their feature (2, 4, 6, 10); edges A-B, A-C, B-C, C-D as lines. A second panel shows the same graph drawn in a different layout, captioned 'same graph'."
+
+  - id: graph-node
+    term: "Graph node"
+    aliases: ["vertex", "node (graph)"]
+    lessonId: dl-graphs-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [graph, feature, vector]
+    related: [edge, adjacency, message-passing, node-classification, cluster-node]
+    compareWith: [neuron]
+    bridges:
+      - conceptId: graph
+        relation: extends
+        sentence: "A node is one of the items a graph connects: a person, an atom, a web page."
+      - conceptId: feature
+        relation: extends
+        sentence: "Each node carries a feature vector, just as each row of a Module 4 table carries its features."
+    definition: "One item in a graph, such as one person in a social network or one atom in a molecule. It usually carries a feature vector describing it."
+    analogy: "A station on the subway map, with an information board listing its facts (name, number of platforms, daily passengers). The board is the node's feature vector."
+    analogyLimit: "A station's board is written by people. In a graph neural network, each node's vector is rewritten layer by layer from what its neighbours hold, so by the end it describes the node in context."
+    simpleExplanation: null
+    deepExplanation: |
+      A **node** (also called a **vertex**, plural vertices) is one item in a graph. Two nodes joined by
+      an edge are **neighbours**, and a node's **degree** is how many edges touch it.
+
+      Each node $v$ usually carries a **feature vector** $x_v$: a list of numbers describing it. In a
+      molecule, $x_v$ might encode the atom's element; in a social network, a person's age and
+      interests. Nodes are not ordered: numbering them 1, 2, 3 is only a bookkeeping choice, and any
+      other numbering describes the same graph.
+
+      Many graph tasks are about nodes themselves: predict a node's category (Lesson 2), or learn a
+      vector that summarises the node and its surroundings (a node embedding, in the sense of
+      Module 10).
+    example: |
+      In the running friend graph (edges A–B, A–C, B–C, C–D):
+
+      - C has neighbours A, B and D, so its degree is 3.
+      - A and B each have degree 2; D has degree 1.
+      - The degrees add up to 2 + 2 + 3 + 1 = 8, twice the 4 edges, because every edge touches two
+        nodes.
+      - C's feature vector is just (6): 6 hours of gaming per week.
+    confusions: "Not a neuron, which is sometimes loosely called a 'node' in a neural network diagram (Module 8), and not a server in a cluster (Module 31). A graph node is a data item; a neuron is a computing unit inside a model."
+    disambiguation: "This is a node of a graph: one data item (a person, an atom, a page) joined to others by edges. People also say 'node' for a neuron in a neural network diagram (Module 8), a small computing unit inside a model, and for one machine in a computer cluster (Module 31). In a graph neural network both meanings meet: the graph's nodes are the data, and the network's neurons process them."
+    visual:
+      kind: diagram
+      spec: "The friend graph with node C highlighted, its three neighbours A, B, D outlined, and a label 'degree 3'. C's feature vector (6) shown as a small box beside it."
+
+  - id: edge
+    term: "Edge (graph)"
+    aliases: ["graph edge"]
+    lessonId: dl-graphs-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [graph, graph-node]
+    related: [adjacency, edge-prediction, message-passing]
+    compareWith: []
+    bridges:
+      - conceptId: graph-node
+        relation: extends
+        sentence: "An edge is a connection between two nodes; it is what makes a pile of items into a graph."
+    definition: "A connection between two nodes in a graph, such as a friendship or a chemical bond. An edge can be one-way or two-way and can carry a weight or features."
+    analogy: "The track between two subway stations. A one-way street is a directed edge; a road's length written on the map is an edge weight."
+    analogyLimit: "Tracks are physical. Graph edges can stand for anything that relates two items, like 'cited by', 'bought together' or 'similar to', and two nodes can be linked without being close in any physical sense."
+    simpleExplanation: null
+    deepExplanation: |
+      An **edge** joins two nodes. Three properties describe it:
+
+      1. **Direction.** An undirected edge goes both ways (friendship, a chemical bond). A directed
+         edge points from one node to another (A follows B, paper A cites paper B), and the reverse
+         may not exist.
+      2. **Weight.** An optional number on the edge: road length, how many times two people
+         messaged, how strong a bond is.
+      3. **Features.** An optional vector, such as the bond type (single, double) in a molecule.
+
+      Edges define **paths**: a sequence of edges leading from one node to another. The number of
+      edges on the shortest path is the number of **hops** between the two nodes. In Lesson 2,
+      models that learn on graphs pass information along edges, one hop per step.
+    example: |
+      In the running friend graph, A and D are not joined directly. The shortest path is A–C–D, so they
+      are 2 hops apart. B and D are also 2 hops apart (B–C–D). Every other pair is joined by an edge
+      (1 hop).
+
+      If friendships were replaced by "follows" (directed), A→C would not imply C→A.
+    confusions: "Not an edge in an image (a sharp change in brightness, found by edge detectors in Module 14). A graph edge is a connection between two data items; it says nothing about pixels."
+
+  - id: adjacency
+    term: "Adjacency matrix"
+    aliases: ["adjacency"]
+    lessonId: dl-graphs-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [matrix, matrix-multiplication, graph-node, edge]
+    related: [message-passing, graph-neural-network, weight-matrix]
+    compareWith: []
+    bridges:
+      - conceptId: matrix
+        relation: special-case-of
+        sentence: "An adjacency matrix is a Module 1 matrix whose rows and columns both stand for nodes: entry (i, j) is 1 when node i connects to node j."
+      - conceptId: matrix-multiplication
+        relation: extends
+        sentence: "Multiplying the adjacency matrix by the vector of node features adds up each node's neighbours' features in one step, the core move of message passing."
+    definition: "A square table of numbers that records a graph's edges: the entry in row i, column j is 1 if node i is connected to node j, and 0 if not. It turns a graph into a matrix a computer can calculate with."
+    analogy: "An airline's direct-flight table: one row and one column per city, with a tick where a direct flight exists. To see where you can fly from Paris, read along Paris's row."
+    analogyLimit: "For a big graph the table is almost all blanks (most people are not friends with most others), so real systems store only the list of edges and compute as if the full table existed."
+    simpleExplanation: null
+    deepExplanation: |
+      Number the nodes $1$ to $n$. The **adjacency matrix** $A$ is an $n \times n$ matrix with
+
+      $$A_{ij} = \begin{cases} 1 & \text{if there is an edge from node } i \text{ to node } j \\ 0 & \text{otherwise} \end{cases}$$
+
+      Here $A_{ij}$ is the entry in row $i$, column $j$.
+
+      - **Undirected** graphs give a **symmetric** matrix: $A_{ij} = A_{ji}$.
+      - **Weighted** graphs store the weight instead of 1.
+      - The sum of row $i$ is node $i$'s degree.
+
+      **Why a matrix helps.** Put one feature per node into a vector $x$. The matrix product $Ax$ has
+      entry $i$ equal to $\sum_j A_{ij} x_j$: the sum of the features of node $i$'s neighbours,
+      because the 0s switch off everyone else. So "gather from your neighbours" for every node at
+      once is a single matrix multiplication. Dividing each sum by the node's degree turns it into
+      the neighbours' **mean**.
+
+      **Powers count walks.** Entry $(i, j)$ of $A^2 = AA$ counts the two-step routes from $i$ to $j$.
+
+      **Ordering.** Renumbering the nodes shuffles the rows and columns of $A$ together. It is still
+      the same graph, which is why graph models must not depend on the numbering.
+
+      **Storage.** Most real graphs are **sparse** (mostly 0s), so software keeps an **edge list** or
+      **adjacency list** (each node's neighbours) instead of the full table.
+    example: |
+      Running friend graph, nodes in the order A, B, C, D:
+
+      $$A = \begin{pmatrix} 0 & 1 & 1 & 0 \\ 1 & 0 & 1 & 0 \\ 1 & 1 & 0 & 1 \\ 0 & 0 & 1 & 0 \end{pmatrix}, \quad x = \begin{pmatrix} 2 \\ 4 \\ 6 \\ 10 \end{pmatrix}$$
+
+      - Row sums 2, 2, 3, 1 are the degrees. The matrix is symmetric (friendship is two-way).
+      - $Ax = (10, 8, 16, 6)$. For A: $4 + 6 = 10$ (B and C). For C: $2 + 4 + 10 = 16$ (A, B, D).
+      - Dividing by degree gives the neighbour means: 5, 4, about 5.33, and 6.
+      - $A^2$ has entry (A, D) equal to 1: one two-step route, A→C→D.
+    confusions: "The adjacency matrix holds connections, not features: the feature vectors live in a separate matrix. It is not a weight matrix either, although both are matrices used in GNN layers: the adjacency matrix comes from the data and is fixed, while weight matrices are learned."
+    visual:
+      kind: diagram
+      spec: "The friend graph beside its 4 × 4 adjacency matrix with rows and columns labelled A-D. Hovering an edge highlights its two matching 1s (symmetric). Below, the product A x = (10, 8, 16, 6) with C's row highlighted to show 2 + 4 + 10."
+
+  # ===========================================================================
+  # Lesson 2: Learning on graphs
+  # ===========================================================================
+  - id: message-passing
+    term: "Message passing"
+    aliases: ["neighborhood aggregation", "neighbourhood aggregation"]
+    lessonId: dl-graphs-2
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [adjacency, graph-node, mean, permutation-invariance, weight-matrix, activation-function]
+    related: [graph-neural-network, self-attention, convolutional-layer, receptive-field]
+    compareWith: [self-attention]
+    bridges:
+      - conceptId: adjacency
+        relation: extends
+        sentence: "One round of message passing is the neighbour sum A x from the adjacency matrix, followed by learned weights and an activation."
+      - conceptId: permutation-invariance
+        relation: extends
+        sentence: "Neighbours have no order, so they are combined with a permutation-invariant step (sum, mean or max), the Module 4 idea put to work."
+      - conceptId: mean
+        relation: extends
+        sentence: "The simplest message-passing step replaces each node's value with the mean of itself and its neighbours."
+    definition: "A step in which every node in a graph updates its vector by gathering vectors from its neighbours, combining them in an order-free way, and mixing the result with its own vector. Repeating it spreads information along the edges, one hop per round."
+    analogy: "A village where every evening each person hears what their direct neighbours currently think and updates their own view. After one evening you know your neighbours' views; after two evenings, news from two streets away has reached you through them."
+    analogyLimit: "Villagers update whenever they like and judge by gut feeling. In message passing every node updates at the same moment, using the same learned rule, so the result does not depend on who goes first. The analogy does capture one real failure: after too many evenings everyone ends up thinking roughly the same thing."
+    simpleExplanation: |
+      Every node starts with a list of numbers describing itself. In one round, each node collects
+      its neighbours' lists, combines them (for example by averaging), and blends the result with its
+      own list. All nodes do this at the same time. After one round, each node knows something about
+      its direct neighbours; after two rounds, about its neighbours' neighbours. Because averaging
+      ignores the order in which neighbours are listed, the answer never depends on how the nodes
+      happen to be numbered.
+    deepExplanation: |
+      Write $h_v^{(k)}$ for node $v$'s vector after $k$ rounds, starting from its features:
+      $h_v^{(0)} = x_v$. Let $N(v)$ be the set of $v$'s neighbours and $|N(v)|$ how many there are. A
+      common round is
+
+      $$h_v^{(k+1)} = \sigma\Big(W_{\text{self}}\, h_v^{(k)} + W_{\text{nbr}} \frac{1}{|N(v)|}\sum_{u \in N(v)} h_u^{(k)}\Big)$$
+
+      Reading it piece by piece:
+
+      1. **Message.** Each neighbour $u$ sends its current vector $h_u^{(k)}$ (richer versions first
+         transform it, and can include edge features).
+      2. **Aggregate.** The messages are combined by the mean (the $\frac{1}{|N(v)|}\sum$ part). Sum
+         and max also work. All three are **permutation invariant**, which matters because neighbours
+         have no order and their number varies from node to node.
+      3. **Update.** The aggregate and the node's own vector are each multiplied by a weight matrix
+         ($W_{\text{nbr}}$, $W_{\text{self}}$), added, and passed through an activation function
+         $\sigma$ such as ReLU.
+
+      The **same** $W$s are used at every node, so one round works on graphs of any size. In matrix
+      form the neighbour sums for all nodes are $AH$, where $A$ is the adjacency matrix and $H$ stacks
+      the node vectors as rows.
+
+      **Reach.** After $k$ rounds, $h_v^{(k)}$ depends on nodes up to $k$ hops away, and nothing beyond.
+
+      **Equivariance.** Renumber the nodes and the outputs are renumbered the same way, with the same
+      values: message passing is **permutation equivariant**. A per-node answer stays attached to its
+      node, however the graph is stored.
+
+      **Edge cases.** Too many rounds of averaging make all vectors nearly the same
+      (**oversmoothing**), so models often use only a few rounds. A node with no neighbours gets an
+      empty aggregate, usually treated as zero. Variants weight neighbours unequally: graph attention
+      networks learn the weights with an attention-style score (Module 11).
+    example: |
+      Running friend graph (A–B, A–C, B–C, C–D; features A = 2, B = 4, C = 6, D = 10). Simplest
+      round, with no weights: each node takes the mean of itself and its neighbours.
+
+      | Node | Start | Round 1 | Round 2 |
+      | --- | --- | --- | --- |
+      | A | 2 | (2 + 4 + 6) / 3 = 4 | (4 + 4 + 5.5) / 3 = 4.5 |
+      | B | 4 | (4 + 2 + 6) / 3 = 4 | (4 + 4 + 5.5) / 3 = 4.5 |
+      | C | 6 | (6 + 2 + 4 + 10) / 4 = 5.5 | (5.5 + 4 + 4 + 8) / 4 = 5.375 |
+      | D | 10 | (10 + 6) / 2 = 8 | (8 + 5.5) / 2 = 6.75 |
+
+      - After round 1, A's value (4) does not involve D at all: D is 2 hops away.
+      - After round 2 it does, through C's 5.5, which already contains D's 10.
+      - The spread shrinks from 2-10 to 4-8 to 4.5-6.75: oversmoothing in miniature.
+
+      A learned layer would multiply by weights and apply an activation at each round instead of a
+      plain mean.
+    confusions: "Message passing is the operation; a graph neural network is a model built by stacking learned message-passing layers. It is not computer networking, where 'messages' are data packets. And the order of neighbours never matters: if a version gave different answers for a reshuffled neighbour list, it would be broken."
+    notesOriginal: |
+      message passing: used in GNN to share information between neighboring nodes
+    notesCorrection: null
+    visual:
+      kind: interactive
+      spec: "The friend graph with numbers on the nodes (2, 4, 6, 10). A 'Next round' button animates arrows from each neighbour into each node, then updates every node to the mean of itself and its neighbours (4, 4, 5.5, 8, then 4.5, 4.5, 5.375, 6.75). Clicking a node shades the nodes that have influenced it so far (its k-hop neighbourhood)."
+
+  - id: graph-neural-network
+    term: "Graph neural network"
+    aliases: ["GNN", "graph neural net"]
+    lessonId: dl-graphs-2
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [message-passing, layer, multilayer-perceptron, embedding, backpropagation, loss-function]
+    related: [node-classification, edge-prediction, graph-classification, convolutional-layer, transformer, inductive-bias, size-invariance]
+    compareWith: [multilayer-perceptron]
+    bridges:
+      - conceptId: message-passing
+        relation: extends
+        sentence: "A GNN is message passing with learned weights, repeated as a stack of layers and trained by backpropagation."
+      - conceptId: multilayer-perceptron
+        relation: contrasts
+        sentence: "An MLP takes one fixed-length vector in a fixed order; a GNN takes a whole graph of any size and never depends on how its nodes are numbered."
+      - conceptId: embedding
+        relation: extends
+        sentence: "The vectors a GNN computes for each node are node embeddings: learned summaries of a node and its surroundings."
+    definition: "A neural network that takes a graph as input and learns from both the nodes' features and how the nodes are connected. Its layers are rounds of message passing with learned weights."
+    analogy: "The village from message passing, but with training. Each evening (layer), every villager listens to their neighbours and updates their view; training tunes how much weight each villager gives to what they hear and to what they already thought, until the final views predict something useful, such as who will vote which way."
+    analogyLimit: "Real villagers each listen differently. In a GNN every node uses the same learned listening rule within a layer, which is what lets one trained model handle a brand-new graph of a different size."
+    simpleExplanation: |
+      Ordinary networks expect a fixed list of inputs in a fixed order, but a graph has neither: any
+      number of nodes, and no first or last. A graph neural network handles this with message passing.
+      Each layer lets every node gather information from its neighbours and update its own list of
+      numbers, using the same learned rule for every node. After a few layers, each node's numbers
+      describe the node together with its neighbourhood, and a final small network turns them into a
+      prediction about a node, a connection, or the whole graph.
+    deepExplanation: |
+      **Why a new kind of network.** You could flatten a graph's adjacency matrix and features into
+      one long vector and feed it to an MLP. Two problems: the vector length changes with the number
+      of nodes, and renumbering the nodes (the same graph) gives a different vector and so a
+      different answer. A GNN builds in the right assumptions (an inductive bias): connected nodes
+      influence each other, and node numbering means nothing.
+
+      **Structure.**
+
+      1. **Input:** node features $x_v$, the edges (usually as an adjacency list), and optionally
+         edge features.
+      2. **Message-passing layers:** layer $k$ turns every $h_v^{(k)}$ into $h_v^{(k+1)}$ using
+         neighbour aggregation, weight matrices and an activation. Each layer has its own weights,
+         shared by all nodes.
+      3. **Output head:** a small MLP on the final vectors. Per node for node classification; on a
+         pair of node vectors for edge prediction; on a pooled summary of all nodes for graph
+         classification.
+
+      **Training.** Choose a loss on the outputs (for example cross-entropy for categories) and
+      train every weight by backpropagation and gradient descent, as in Module 8. Because the same
+      weights apply at every node, a trained GNN can run on graphs it has never seen, of any size.
+
+      **Depth.** With $L$ layers, each node sees only its $L$-hop neighbourhood. Many layers bring
+      oversmoothing, so GNNs are usually much shallower than image or language networks.
+
+      **Families.** Graph convolutional networks (GCN) average neighbours with fixed weights from the
+      degrees; GraphSAGE samples a few neighbours to scale to huge graphs; graph attention networks
+      (GAT) learn how much each neighbour matters.
+
+      **Relatives.** An image's pixel grid is a very regular graph, and the convolutional networks of
+      Module 16 can be seen as a specialised GNN for it. A transformer's self-attention (Module 11) is
+      like message passing on a graph where every token connects to every other.
+
+      **Uses.** Molecules (atoms and bonds), social and citation networks, recommendation (users and
+      items), road traffic, and physics simulation.
+    example: |
+      A made-up two-layer GNN on the friend graph, one number per node:
+
+      $$h_v^{(k+1)} = \text{ReLU}\big(w_k \cdot \text{mean of } v \text{ and its neighbours}\big)$$
+
+      with learned scalars $w_1 = 0.5$ and $w_2 = 2$ (ReLU keeps positives and turns negatives into 0).
+
+      - Layer 1: the means are 4, 4, 5.5, 8 (from the message-passing example), so
+        $h^{(1)} = (2, 2, 2.75, 4)$.
+      - Layer 2: means of the new values. A: $(2 + 2 + 2.75)/3 = 2.25$, times 2 is 4.5. B: also 4.5.
+        C: $(2.75 + 2 + 2 + 4)/4 = 2.6875$, times 2 is 5.375. D: $(4 + 2.75)/2 = 3.375$, times 2 is 6.75.
+
+      A head then maps each final number to a prediction. Training adjusts $w_1$, $w_2$ and the head
+      to make those predictions match the labels.
+    confusions: "A GNN is not a network whose neurons form a graph (every neural network's diagram is a graph); it is a network whose input is a graph. It also does not run a separate network per node: one set of weights is shared by every node."
+    notesOriginal: |
+      Graph Neural Network (GNN): analyze graph data (interconnected relationships) to predict:
+      - Node Classification: predict a trait of a specific node
+      - Edge Prediction: predict if a connection should exist (e.g., People You May Know on Social media)
+      - Graph Classification: predict a property across the entire graph (e.g., feeding GNN a graph of a new chemical compound and determine if it is toxic)
+    notesCorrection: null
+    visual:
+      kind: diagram
+      spec: "Pipeline: an input graph with feature boxes on nodes, then two message-passing layers (same graph, node colours changing as vectors update), then three output heads branching off: per-node labels, a score on a candidate edge, and one label for the whole graph after pooling."
+
+  - id: node-classification
+    term: "Node classification"
+    aliases: []
+    lessonId: dl-graphs-2
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [graph-neural-network, classification-vs-regression, label, softmax, cross-entropy]
+    related: [edge-prediction, graph-classification, supervised-learning, class-imbalance]
+    compareWith: [graph-classification]
+    bridges:
+      - conceptId: classification-vs-regression
+        relation: special-case-of
+        sentence: "Node classification is ordinary classification (Module 4), where each example is a node and its connections are part of the input."
+      - conceptId: graph-neural-network
+        relation: extends
+        sentence: "It is the simplest GNN task: put a softmax classifier on each node's final vector."
+    definition: "The task of predicting a category for each node in a graph, using both the node's own features and its connections. Often only a few nodes have known labels and the model fills in the rest."
+    analogy: "'Tell me who your friends are and I will tell you who you are.' To guess an unknown person's favourite sport, look at what they say about themselves and at what their friends like."
+    analogyLimit: "The saying assumes friends are alike. Some graphs connect opposites: fraudsters link to victims, not to other fraudsters. A GNN can learn such patterns too, but plain neighbour-averaging works best when connected nodes tend to share labels."
+    simpleExplanation: null
+    deepExplanation: |
+      **The task.** Given a graph whose nodes have features, predict a label for each node: the topic
+      of each paper in a citation network, whether each account in a payment network is fraudulent,
+      the role of each protein in an interaction network.
+
+      **The method.**
+
+      1. Run a GNN to get a final vector $h_v$ for every node.
+      2. Feed each $h_v$ into a classifier head ending in softmax, giving class probabilities.
+      3. Compute the cross-entropy loss **only on the nodes whose labels are known**, and train by
+         backpropagation.
+      4. Read off predictions for the unlabelled nodes.
+
+      **Why the edges help.** A node with weak features can borrow evidence from its neighbours,
+      because message passing mixes their information into its vector. This works best when
+      connected nodes tend to share labels (people befriend people with similar interests).
+
+      **A common setting.** Often there is **one big graph** with labels on only a small fraction of
+      nodes, say a few hundred out of thousands. Training and test nodes sit in the same graph, so the
+      unlabelled nodes still take part in message passing during training; only their labels are
+      hidden. Learning from a few labels plus many unlabelled examples is called semi-supervised
+      learning.
+    example: |
+      Made-up fraud example. A payment network has 1,000 accounts; investigators have labelled 50 of
+      them (fraud or not). A GNN gives one account two scores (logits), 2.0 for "fraud" and 0.5 for
+      "legitimate". Softmax turns these into probabilities:
+
+      $$P(\text{fraud}) = \frac{e^{2.0}}{e^{2.0} + e^{0.5}} = \frac{7.39}{7.39 + 1.65} \approx 0.82$$
+
+      If this account is one of the 50 labelled as fraud, its loss is $-\ln 0.82 \approx 0.20$. If it
+      is unlabelled, it adds nothing to the loss, but 0.82 is its prediction.
+    confusions: "Node classification labels each node; graph classification gives one label to a whole graph; edge prediction scores pairs of nodes. Also not clustering: node classification learns from known labels, while clustering groups nodes with no labels at all."
+
+  - id: edge-prediction
+    term: "Edge prediction"
+    aliases: ["link prediction"]
+    lessonId: dl-graphs-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [graph-neural-network, edge, dot-product, sigmoid-and-tanh, data-leakage]
+    related: [node-classification, graph-classification, cosine-similarity, embedding]
+    compareWith: [node-classification]
+    bridges:
+      - conceptId: dot-product
+        relation: extends
+        sentence: "A common edge score is the dot product of the two nodes' GNN vectors: large when they point the same way."
+      - conceptId: data-leakage
+        relation: extends
+        sentence: "The edges you test on must be removed from the graph the GNN sees, or the answer leaks into the input, the Module 4 trap in graph form."
+    definition: "The task of predicting whether an edge should exist between two nodes, such as whether two people know each other. It is used to suggest missing or future connections."
+    analogy: "'People you may know.' If two people share many friends and similar interests but are not yet connected, a social app suggests they connect."
+    analogyLimit: "Mutual friends are a hand-made rule. A GNN learns its own scoring from the graph, and the features it uses can go well beyond mutual friends."
+    simpleExplanation: null
+    deepExplanation: |
+      **The task.** Score a pair of nodes $(u, v)$: how likely is an edge between them? Uses include
+      friend suggestions, recommending products (an edge between a user and an item they might buy),
+      and proposing likely but untested interactions between proteins or drugs.
+
+      **The method.**
+
+      1. Run a GNN to get a vector $z_u$ for each node.
+      2. Score a pair, often with the dot product $z_u \cdot z_v$, then squash it into a probability
+         with the sigmoid function $\sigma(s) = 1 / (1 + e^{-s})$.
+      3. **Train** on existing edges as positives (target 1) and on randomly chosen unconnected pairs
+         as negatives (target 0); this is called **negative sampling**, needed because the graph lists
+         only the edges that exist.
+
+      **The leakage trap.** To test, hide some real edges. They must be removed from the graph used
+      for message passing as well. If a hidden edge stays in the input graph, the two nodes exchange
+      messages along it, and the model "predicts" an edge it can see.
+    example: |
+      Made-up GNN vectors: $z_A = (1, 2)$, $z_D = (2, 0.5)$, $z_B = (-1, 1)$.
+
+      - Pair (A, D): $1 \times 2 + 2 \times 0.5 = 3$; $\sigma(3) \approx 0.95$. Suggest the link.
+      - Pair (B, D): $-1 \times 2 + 1 \times 0.5 = -1.5$; $\sigma(-1.5) \approx 0.18$. Do not suggest.
+    confusions: "Edge prediction scores pairs of nodes; node classification labels single nodes. It is not edge detection in images (Module 14). And a missing edge in the data does not mean the edge is false: it may simply not have been observed yet, which is why random non-edges are only an approximation of negatives."
+
+  - id: graph-classification
+    term: "Graph classification"
+    aliases: ["graph-level classification"]
+    lessonId: dl-graphs-2
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [graph-neural-network, node-classification, permutation-invariance, size-invariance]
+    related: [edge-prediction, logistic-regression, point-cloud]
+    compareWith: [node-classification]
+    bridges:
+      - conceptId: permutation-invariance
+        relation: extends
+        sentence: "To get one answer for the whole graph, the node vectors are pooled with a permutation-invariant sum, mean or max, so the answer cannot depend on node numbering."
+      - conceptId: size-invariance
+        relation: extends
+        sentence: "Pooling also gives size invariance: the same model handles a molecule with 5 atoms or 50."
+      - conceptId: node-classification
+        relation: contrasts
+        sentence: "Node classification gives every node its own label; graph classification gives one label to the whole graph."
+    definition: "The task of predicting one label for an entire graph, such as whether a molecule is toxic. Each graph is one example, and different graphs can have different numbers of nodes."
+    analogy: "Rating a football team as a whole. You consider every player and how they play together, but the final verdict ('likely to win the league') belongs to the team, not to any one player, and it does not change if you list the players in another order."
+    analogyLimit: "Every football team has 11 players. Graphs in one dataset can differ in size, so the summary step must work for any number of nodes."
+    simpleExplanation: null
+    deepExplanation: |
+      **The task.** The dataset is a collection of separate graphs, each with one label: molecules
+      labelled toxic or safe, proteins labelled by function, programs labelled buggy or not.
+
+      **The method.**
+
+      1. Run a GNN on each graph to get a vector $h_v$ for every node.
+      2. **Readout (pooling):** combine all node vectors into one graph vector, usually by sum, mean or
+         max. Each of these gives the same result for any ordering of the nodes (permutation
+         invariance) and works for any number of nodes.
+      3. Feed the graph vector to a classifier head, compute the loss against the graph's label, and
+         train by backpropagation.
+
+      **Choosing the readout.** Sum keeps track of size (a molecule with twice as many of some atom
+      gets a larger total); mean ignores size; max picks out whether some pattern appears anywhere.
+      The right choice depends on whether size matters for the label.
+
+      **Splitting data.** Here train and test are different graphs (new molecules), unlike the common
+      node-classification setting where both live in one graph.
+    example: |
+      A made-up molecule with 3 atoms. After the GNN, the atoms' vectors are $(1, 0)$, $(0, 2)$ and
+      $(1, 1)$.
+
+      - Sum readout: $(1 + 0 + 1, 0 + 2 + 1) = (2, 3)$. Listing the atoms in any other order gives the
+        same $(2, 3)$.
+      - A logistic-regression head with weights $(0.5, -1)$ and bias 1 scores
+        $0.5 \times 2 - 1 \times 3 + 1 = -1$, and $\sigma(-1) \approx 0.27$: a 27% chance the molecule
+        is toxic (illustrative).
+    confusions: "Graph classification gives one label per graph; node classification one per node. Its examples are whole graphs, so a dataset of 10,000 molecules is 10,000 examples, however many atoms each has. Not the same as classifying a chart or a plot image."
+
+  # ===========================================================================
+  # Lesson 3: Continuous time
+  # ===========================================================================
+  - id: time-series
+    term: "Time series"
+    aliases: ["time-series data"]
+    lessonId: dl-graphs-3
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [sequence-data, feature]
+    related: [irregular-sampling, rnn, lstm, neural-ode, data-leakage]
+    compareWith: []
+    bridges:
+      - conceptId: sequence-data
+        relation: special-case-of
+        sentence: "A time series is sequence data (Module 11) whose order comes from time, with each value stamped with when it was measured."
+    definition: "A sequence of measurements of the same quantity taken over time, each paired with the time it was recorded, such as hourly temperatures or a patient's daily heart rate."
+    analogy: "A ship's logbook: every entry records the time and the readings (speed, heading, weather), and reading the entries in order tells the story of the voyage."
+    analogyLimit: "A logbook is written by hand at chosen moments. Many time series come from sensors that record automatically, sometimes thousands of times a second, and sometimes with readings missing."
+    simpleExplanation: null
+    deepExplanation: |
+      A **time series** is a list of pairs $(t_1, x_1), (t_2, x_2), \dots$ where $t_i$ is a time and
+      $x_i$ is what was measured then: a single number (a stock price) or a vector of features (a
+      weather station's temperature, humidity and wind).
+
+      What sets it apart from a table of independent rows:
+
+      - **Order matters.** Shuffling the rows destroys the information.
+      - **Neighbouring values are related.** Today's temperature says a lot about tomorrow's.
+      - **The future must not leak into the past.** When testing a forecast, train on earlier times
+        and test on later ones. A random split would let the model peek ahead (data leakage, Module 4).
+
+      Common tasks: **forecasting** (predict the next values), **classification** (is this heartbeat
+      recording abnormal?) and **anomaly detection** (flag a strange reading).
+
+      Most methods assume **regular sampling**: one reading every fixed interval, such as every hour.
+      Then the time stamps can be dropped and the series treated as a plain sequence, which is what an
+      RNN (Module 11) expects. The next concept is about what happens when the readings are not
+      evenly spaced.
+    example: |
+      A step counter records daily totals (made up): Monday 6,000, Tuesday 7,500, Wednesday 5,200,
+      Thursday 8,100. The readings are evenly spaced, one per day, so the series can be fed to an RNN
+      one step per day. To test a forecaster, train on the first months and test on the most recent
+      weeks.
+    confusions: "Every time series is sequence data, but not every sequence is a time series: a sentence is ordered by position, not by clock time. And a time series is the data, not a model."
+
+  - id: irregular-sampling
+    term: "Irregular sampling"
+    aliases: ["irregularly sampled time series", "irregular time series"]
+    lessonId: dl-graphs-3
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [time-series, rnn]
+    related: [neural-ode, ordinary-differential-equation, lstm, gru]
+    compareWith: []
+    bridges:
+      - conceptId: time-series
+        relation: extends
+        sentence: "Irregular sampling is a time series whose readings come at uneven times, so the gaps between them carry information."
+      - conceptId: rnn
+        relation: contrasts
+        sentence: "An RNN takes one step per reading and assumes the steps are evenly spaced; with irregular sampling, a 5-minute gap and a 5-day gap look the same to it."
+    definition: "When a time series' measurements are taken at uneven, unpredictable times instead of at a fixed interval. Medical records, where tests happen whenever a doctor orders them, are a typical case."
+    analogy: "A diary written only when something happens: three entries in one busy week, then nothing for two months. To read it well you must check the dates, because the gaps are part of the story."
+    analogyLimit: "A diarist chooses when to write. Uneven sampling can also come from sensors dropping out or devices with different clocks, and sometimes the timing itself is informative (a test ordered urgently because the patient looked ill)."
+    simpleExplanation: null
+    deepExplanation: |
+      Many models for sequences, including RNNs (Module 11), take one step per reading and treat every
+      step as the same length of time. That works for hourly weather. It breaks when readings arrive
+      at uneven times:
+
+      - a hospital patient's blood tests, ordered when needed;
+      - a wearable device that loses contact for hours;
+      - several sensors that each record at their own rate.
+
+      **Common workarounds and their costs.**
+
+      1. **Resample onto a fixed grid** (for example hourly bins). Bins with no reading must be
+         filled in by guesswork (imputation), and bins with several readings are averaged, losing
+         detail.
+      2. **Feed the time gap as an extra input** at each RNN step. Simple and often decent, but the
+         network still updates its memory in jumps and must learn from data what a gap means.
+      3. **Model time as continuous.** Let the hidden state evolve smoothly over time, so it can be
+         read at any moment and moved forward by exactly the gap between readings. This is the idea
+         behind the neural ODE at the end of this lesson.
+    example: |
+      A patient's blood pressure is measured at 08:00 and 08:15 on Monday, at 13:40 on Monday, and at
+      09:00 on Tuesday. The gaps are 15 minutes, 5 hours 25 minutes, and 19 hours 20 minutes. A plain
+      RNN would treat them as three identical steps. Hourly binning would leave 08:00 with two readings
+      and most of Monday afternoon and night empty.
+    confusions: "Irregular sampling is about uneven timing, not about missing values in a regular grid (though resampling turns one into the other). It is also unrelated to 'sampling' in the statistical sense of drawing random examples from a distribution."
+
+  - id: ordinary-differential-equation
+    term: "Ordinary differential equation"
+    aliases: ["ODE"]
+    lessonId: dl-graphs-3
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [function, derivative, gradient-descent]
+    related: [neural-ode, residual-connection, irregular-sampling, diffusion-model, score-function]
+    compareWith: [derivative]
+    bridges:
+      - conceptId: derivative
+        relation: extends
+        sentence: "An ODE is an equation about a derivative: instead of giving a function directly, it gives the rule for how fast the function changes."
+      - conceptId: gradient-descent
+        relation: extends
+        sentence: "A gradient descent step is one Euler step of the ODE 'weights change at the rate minus the gradient', taken with the learning rate as the step size."
+    definition: "An equation that describes how a quantity changes over time by giving its rate of change (its derivative) in terms of its current value. Solving it means finding how the quantity evolves from a known starting value."
+    analogy: "A car's speed rule: 'drive at 50 km/h on this road, slow down as the fuel runs low.' Knowing the rule for your speed at every moment, plus where you started, you can work out where you will be at any later time, even though nobody gave you a map of the trip."
+    analogyLimit: "A car's speed is one number. An ODE can track a whole vector (positions, temperatures, a network's hidden state) whose rates of change all depend on each other, and in machine learning the 'speed rule' itself may be learned."
+    simpleExplanation: |
+      Sometimes you do not know a quantity's value at every moment, but you do know the rule for how
+      fast it changes: a hot drink cools faster when it is much hotter than the room. An ordinary
+      differential equation states that rule. Starting from a known value, you can follow the rule
+      forward in small steps: look at the current rate, move a little in that direction, look again.
+      Smaller steps follow the true path more closely. This turns a rule about change into the whole
+      story over time.
+    deepExplanation: |
+      **The form.** An ODE says
+
+      $$\frac{dy}{dt} = f(y, t)$$
+
+      where $y$ is the quantity (a number or a vector), $t$ is time, $\frac{dy}{dt}$ is the derivative
+      of $y$ with respect to time (how fast $y$ is changing), and $f$ is a known rule. "Ordinary"
+      means the rates of change are taken with respect to only one variable, here $t$ (equations with
+      rates of change along several, such as time and position, are partial differential equations).
+
+      **Initial value problem.** Many functions obey the same rule; a starting value $y(0)$ picks out
+      one. A **solution** is a whole function $y(t)$, not a single number.
+
+      **Solving numerically: Euler's method.** Most ODEs have no neat formula for $y(t)$, so we step
+      forward. Over a small time step $h$, the derivative predicts the change (Module 2:
+      $f(x + h) \approx f(x) + f'(x)\,h$):
+
+      $$y(t + h) \approx y(t) + h \cdot f(y(t), t)$$
+
+      Repeat from $t = 0$ to the time you need. Smaller $h$ means more steps and less error. Better
+      **solvers**, such as Runge-Kutta methods, sample $f$ several times per step for more accuracy,
+      and **adaptive** solvers shrink the step where the path curves sharply and lengthen it where it
+      is straight.
+
+      **A link you already know.** Gradient descent updates $w \leftarrow w - \eta\, L'(w)$, where
+      $\eta$ is the learning rate and $L'(w)$ the derivative of the loss. That is exactly one Euler
+      step, of size $\eta$, of the ODE $\frac{dw}{dt} = -L'(w)$: the foggy-hill hiker sliding
+      continuously downhill, approximated by strides.
+
+      **Edge cases.** Too large a step can overshoot and even blow up, just as too large a learning
+      rate does. Some ODEs are "stiff": they change very fast in some places and slowly in others,
+      and need special solvers.
+    example: |
+      A drug's level in the blood falls at a rate proportional to how much is there (rate made up):
+
+      $$\frac{dy}{dt} = -0.5\,y, \qquad y(0) = 8 \text{ mg/L}, \; t \text{ in hours}$$
+
+      The exact solution is $y(t) = 8e^{-0.5t}$, so $y(1) = 8e^{-0.5} \approx 4.85$.
+
+      - Euler, step 0.5: $8 + 0.5 \times (-4) = 6$; then $6 + 0.5 \times (-3) = 4.5$.
+      - Euler, step 0.25: $8 \to 7 \to 6.125 \to 5.36 \to 4.69$.
+
+      Halving the step cuts the error from 0.35 to 0.16; the steps approach the true curve.
+    confusions: "An ODE is not its solution: the equation gives the rate rule, the solution is the function that obeys it. It is not the same as a derivative either: a derivative is computed from a known function, while an ODE runs the other way, from a known rate rule to an unknown function. 'Solving' it in practice usually means stepping forward numerically, not finding a formula."
+    visual:
+      kind: interactive
+      spec: "Plot of y(t) = 8 e^(-0.5 t) for t from 0 to 4 as a smooth curve. A step-size slider (1, 0.5, 0.25, 0.1) draws the Euler approximation as straight segments; each segment's slope is the rule -0.5 y at its start. The error at t = 1 is shown live."
+
+  - id: neural-ode
+    term: "Neural ODE"
+    aliases: ["neural ordinary differential equation", "neural ordinary differential equations"]
+    lessonId: dl-graphs-3
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [ordinary-differential-equation, residual-connection, multilayer-perceptron, irregular-sampling, rnn, backpropagation]
+    related: [resnet, time-series, latent-dynamics, diffusion-model, score-function, world-model]
+    compareWith: [residual-connection]
+    bridges:
+      - conceptId: residual-connection
+        relation: extends
+        sentence: "A residual block computes h + f(h): one Euler step of an ODE with step size 1. A neural ODE takes that idea to its limit, with infinitely many tiny steps."
+      - conceptId: ordinary-differential-equation
+        relation: extends
+        sentence: "It is an ODE whose rate rule f is a small neural network with learned weights, solved by a numerical solver."
+      - conceptId: rnn
+        relation: fixes-flaw-in
+        sentence: "An RNN updates its memory in equal jumps; a neural ODE evolves its state continuously, so it can move forward by exactly the time between irregular readings."
+    definition: "A model whose hidden state changes continuously over time according to an ODE, where the rate-of-change rule is a neural network learned from data. A numerical solver computes the output by following that rule from the input."
+    analogy: "Drop a leaf (the input) into a river. The current at every point (the learned rule) carries it along, and where it ends up downstream is the output. Training reshapes the current so that each leaf lands where it should. You can also look at the leaf at any moment of its trip, not just at fixed checkpoints."
+    analogyLimit: "A river is 2D and its current is fixed. A neural ODE's 'river' has as many dimensions as the hidden vector, its current can change with time, and the solver only approximates the leaf's path in small steps. The analogy does show a real limit: two leaves' paths can never cross."
+    simpleExplanation: |
+      A residual network improves its vector in a series of separate steps, one per layer, like
+      climbing a staircase. A neural ODE replaces the staircase with a smooth ramp. A small network
+      learns the rule for which way and how fast the vector should change at each moment, and a
+      solver follows that rule, in many tiny steps, from the input to the output. Because the state
+      exists at every moment, it suits data that arrives at uneven times: the model just moves
+      forward by exactly the gap between readings.
+    deepExplanation: |
+      **From layers to a flow.** A residual block computes $h_{t+1} = h_t + f(h_t, \theta_t)$, where
+      $h_t$ is the hidden vector after block $t$ and $\theta_t$ are that block's weights. Compare
+      Euler's method for an ODE, $h(t + \Delta t) = h(t) + \Delta t \cdot f(h(t), t)$: with step
+      $\Delta t = 1$ they match. Each block is one stair-step. Shrink the steps toward zero and you
+      get a continuous path. The staircase picture fits residual networks specifically, where each
+      layer adds a change to the same vector; a plain network's layers do not form such a path.
+
+      **The model.** A neural ODE defines
+
+      $$\frac{dh}{dt} = f_\theta(h(t), t)$$
+
+      where $f_\theta$ is a small network (often an MLP) with weights $\theta$ that takes the current
+      state and time and outputs the state's rate of change. The input is the starting state
+      $h(0) = x$; the output is $h(T)$ at an end time $T$, computed by an ODE solver. One set of
+      weights serves every moment, unlike a ResNet's separate weights per block.
+
+      **Training.** The loss depends on $h(T)$. Gradients come either from backpropagating through
+      the solver's steps, or from the **adjoint method**, which solves a second ODE backward in time
+      and needs memory that does not grow with the number of steps.
+
+      **Why use it.**
+
+      - **Continuous time.** The state can be read at any $t$. For irregularly sampled data, a
+        *latent ODE* encodes the readings into a starting state, then evolves it to each requested
+        time.
+      - **Adjustable compute.** Adaptive solvers take more steps where accuracy needs them.
+
+      **Costs and limits.** Training is often slower than a ResNet, and the number of steps the
+      solver needs can grow as training goes on. Because paths of an ODE can never cross, some
+      mappings are impossible in the same number of dimensions; adding extra dimensions to the state
+      fixes this. Neural ODEs were introduced in a 2018 paper by Chen and colleagues.
+    example: |
+      Suppose training produced the rule $f(h) = 2 - h$ (made up), starting from $h(0) = 0$ and
+      ending at $T = 1$. The exact path is $h(t) = 2(1 - e^{-t})$, so $h(1) \approx 1.264$.
+
+      | Euler steps | Step size | Result at $t = 1$ |
+      | --- | --- | --- |
+      | 1 | 1 | 2 (one "residual block") |
+      | 2 | 0.5 | 1.5 |
+      | 4 | 0.25 | 1.367 |
+      | 10 | 0.1 | 1.303 |
+      | 100 | 0.01 | 1.268 |
+
+      More, smaller steps approach the smooth answer. And a reading that arrives at $t = 0.5$ can be
+      handled directly: $h(0.5) = 2(1 - e^{-0.5}) \approx 0.787$, with no need for evenly spaced steps.
+    confusions: "A neural ODE is not a network that solves ODEs from physics homework; the network is the rate rule inside the ODE, and a standard solver does the solving. It does not literally have infinitely many layers' worth of weights: one small network is reused at every moment. 'Smoother' does not mean more accurate in general: it is a different trade-off, often slower to train."
+    # From source-notes/tech_and_ml_notes.md. Judged incomplete, not wrong: the staircase picture
+    # fits residual networks specifically, and the network outputs the rate of change that a solver
+    # steps along. Both points are expanded in the explanation.
+    notesOriginal: |
+      Neural Ordinary Differential Equations (NODE): neural networks goes layer by layer, which creates a staircase pattern, NODE smooths it out, and solves for ODE
+      - we use a neural network (f) that is trained to take in the inputs (current position and time where t= 0 is the start and t = 1 is the end) and outputs which direction and magnitude to step in (through repeated baby steps) to get to the output
+      - good if we have time series with irregular sampling
+    notesCorrection: null
+    visual:
+      kind: interactive
+      spec: "Plot of the hidden state h against time from 0 to 1 for the rule dh/dt = 2 - h. A slider for the number of steps (1, 2, 4, 10, 100) draws the Euler path as a staircase of straight segments over the smooth exact curve, labelled 'ResNet-style steps' vs 'neural ODE'. Dots at uneven times (e.g. t = 0.15, 0.5, 0.9) show the state read off the curve at any moment."
+
+flashcards:
+  # --- graph ------------------------------------------------------------------
+  - id: graph-t2m
+    kind: term_to_meaning
+    conceptId: graph
+    front: "Graph (nodes and edges)"
+    back: |
+      A set of items (nodes) plus the connections between pairs of them (edges). It describes data
+      where relationships matter, such as friendships, chemical bonds or road links.
+
+      *Analogy:* a subway map: stations and the tracks between them, drawn for what connects to what.
+  - id: graph-m2t
+    kind: meaning_to_term
+    conceptId: graph
+    front: "A data structure made of items plus the pairwise connections between them, with no natural order or fixed size, such as a social network or a molecule, is called a _____."
+    back: "Graph"
+  - id: graph-cloze
+    kind: cloze
+    conceptId: graph
+    front: "A table model expects a fixed list of columns in a fixed order, but a graph has no natural _____ and no fixed size."
+    back: "order (there is no 'first' node)"
+
+  # --- graph-node -------------------------------------------------------------
+  - id: graph-node-t2m
+    kind: term_to_meaning
+    conceptId: graph-node
+    front: "Graph node"
+    back: |
+      One item in a graph, such as a person or an atom, usually carrying a feature vector. Nodes joined
+      by an edge are neighbours; a node's degree is its number of edges.
+
+      *Analogy:* a subway station with an information board (its features).
+  - id: graph-node-m2t
+    kind: meaning_to_term
+    conceptId: graph-node
+    front: "In a molecule's graph, each atom, carrying a vector that encodes its element, is one _____ of the graph."
+    back: "Node (also called a vertex)"
+  - id: compare-graph-node-neuron
+    kind: compare
+    pairIds: [graph-node, neuron]
+    front: "Graph node vs neuron (sometimes called a 'node'): what is the difference?"
+    back: |
+      A **graph node** is a data item: a person, an atom, a page, joined to others by edges in the
+      input. A **neuron** (Module 8) is a computing unit inside a model: a weighted sum plus an
+      activation. In a graph neural network, the neurons process the graph's nodes.
+
+  # --- edge ---------------------------------------------------------------------
+  - id: edge-t2m
+    kind: term_to_meaning
+    conceptId: edge
+    front: "Edge (graph)"
+    back: |
+      A connection between two nodes, such as a friendship or a chemical bond. It can be one-way
+      (directed) or two-way, and can carry a weight or features.
+
+      *Analogy:* the track between two subway stations.
+  - id: edge-m2t
+    kind: meaning_to_term
+    conceptId: edge
+    front: "In a citation network, the link recording that paper A cites paper B is a directed _____."
+    back: "Edge"
+
+  # --- adjacency ------------------------------------------------------------------
+  - id: adjacency-t2m
+    kind: term_to_meaning
+    conceptId: adjacency
+    front: "Adjacency matrix"
+    back: |
+      A square matrix with one row and one column per node; entry (i, j) is 1 if node i connects to
+      node j, else 0. Multiplying it by the node features sums each node's neighbours.
+
+      *Analogy:* an airline's direct-flight table, ticked where a direct flight exists.
+  - id: adjacency-m2t
+    kind: meaning_to_term
+    conceptId: adjacency
+    front: "For a graph with 4 nodes, the 4 × 4 table of 0s and 1s whose entry in row i, column j says whether node i connects to node j is called the _____."
+    back: "Adjacency matrix"
+  - id: adjacency-cloze
+    kind: cloze
+    conceptId: adjacency
+    front: "For an undirected graph, the adjacency matrix is _____, because an edge from i to j is also an edge from j to i."
+    back: "symmetric"
+
+  # --- message-passing ------------------------------------------------------------
+  - id: message-passing-t2m
+    kind: term_to_meaning
+    conceptId: message-passing
+    front: "Message passing"
+    back: |
+      Every node gathers its neighbours' vectors, combines them in an order-free way (sum, mean or
+      max), and mixes the result with its own vector. Each round spreads information one more hop.
+
+      *Analogy:* villagers updating their views each evening from what their neighbours think.
+  - id: message-passing-m2t
+    kind: meaning_to_term
+    conceptId: message-passing
+    front: "The step in which all nodes of a graph simultaneously collect their neighbours' vectors, aggregate them with a sum, mean or max, and update their own vector is called _____."
+    back: "Message passing"
+  - id: message-passing-cloze
+    kind: cloze
+    conceptId: message-passing
+    front: "After k rounds of message passing, a node's vector depends on nodes up to _____ away, and on nothing beyond."
+    back: "k hops"
+  - id: compare-message-passing-self-attention
+    kind: compare
+    pairIds: [message-passing, self-attention]
+    front: "Message passing vs self-attention: what is the difference?"
+    back: |
+      **Message passing** gathers only from a node's neighbours in the given graph, usually with an
+      equal-weight sum or mean. **Self-attention** (Module 11) lets every token gather from every
+      other token, weighting each by a learned query-key score. Attention is like message passing on a
+      fully connected graph with learned weights.
+
+  # --- graph-neural-network ---------------------------------------------------------
+  - id: graph-neural-network-t2m
+    kind: term_to_meaning
+    conceptId: graph-neural-network
+    front: "Graph neural network (GNN)"
+    back: |
+      A neural network that takes a graph as input. Its layers are rounds of message passing with
+      learned weights shared by all nodes, followed by a head for node, edge or whole-graph
+      predictions.
+
+      *Analogy:* villagers trading views each evening, with training tuning how they listen.
+  - id: graph-neural-network-m2t
+    kind: meaning_to_term
+    conceptId: graph-neural-network
+    front: "A model that predicts whether a molecule is toxic by repeatedly updating each atom's vector from its bonded neighbours, with learned weights shared across all atoms, is a _____."
+    back: "Graph neural network (GNN)"
+  - id: compare-graph-neural-network-multilayer-perceptron
+    kind: compare
+    pairIds: [graph-neural-network, multilayer-perceptron]
+    front: "Graph neural network vs multilayer perceptron: what is the difference?"
+    back: |
+      An **MLP** (Module 8) takes one fixed-length vector whose positions have fixed meanings. A
+      **GNN** takes a whole graph of any size, gathers information along its edges, and gives the same
+      answers however the nodes are numbered. GNNs often use small MLPs inside each layer and as the
+      output head.
+
+  # --- node-classification ------------------------------------------------------------
+  - id: node-classification-t2m
+    kind: term_to_meaning
+    conceptId: node-classification
+    front: "Node classification"
+    back: |
+      Predicting a category for each node of a graph from its features and its connections. Often
+      only a few nodes are labelled, and the loss uses only those.
+
+      *Analogy:* "tell me who your friends are and I will tell you who you are."
+  - id: node-classification-m2t
+    kind: meaning_to_term
+    conceptId: node-classification
+    front: "Labelling each paper in a citation network with its topic, when only some papers' topics are known, is the graph task called _____."
+    back: "Node classification"
+  - id: compare-graph-classification-node-classification
+    kind: compare
+    pairIds: [graph-classification, node-classification]
+    front: "Graph classification vs node classification: what is the difference?"
+    back: |
+      **Node classification** gives every node its own label (which accounts are fraudulent?), often
+      within one big graph. **Graph classification** gives one label to a whole graph (is this
+      molecule toxic?), pooling all node vectors into one; each graph is one example.
+
+  # --- edge-prediction --------------------------------------------------------------
+  - id: edge-prediction-t2m
+    kind: term_to_meaning
+    conceptId: edge-prediction
+    front: "Edge prediction"
+    back: |
+      Predicting whether an edge should exist between two nodes, often by scoring the dot product of
+      their GNN vectors. Used for friend suggestions and recommendations.
+
+      *Analogy:* "people you may know."
+  - id: edge-prediction-m2t
+    kind: meaning_to_term
+    conceptId: edge-prediction
+    front: "Scoring a user and a product they have never bought, to decide whether to recommend it, is the graph task called _____."
+    back: "Edge prediction (link prediction)"
+  - id: compare-edge-prediction-node-classification
+    kind: compare
+    pairIds: [edge-prediction, node-classification]
+    front: "Edge prediction vs node classification: what is the difference?"
+    back: |
+      **Node classification** labels single nodes (is this account fraudulent?). **Edge prediction**
+      scores pairs of nodes (will these two people connect?), usually from the two nodes' GNN vectors;
+      its test edges must be hidden from the input graph.
+
+  # --- graph-classification ------------------------------------------------------------
+  - id: graph-classification-t2m
+    kind: term_to_meaning
+    conceptId: graph-classification
+    front: "Graph classification"
+    back: |
+      Predicting one label for a whole graph, such as whether a molecule is toxic. Node vectors are
+      pooled (sum, mean or max) into one graph vector, which a head classifies.
+
+      *Analogy:* rating a whole football team, not one player.
+  - id: graph-classification-m2t
+    kind: meaning_to_term
+    conceptId: graph-classification
+    front: "Deciding whether each of 10,000 molecules is toxic, one answer per molecule, is the graph task called _____."
+    back: "Graph classification"
+  - id: graph-classification-cloze
+    kind: cloze
+    conceptId: graph-classification
+    front: "In graph classification, the step that combines all node vectors into one graph vector (for example by sum, mean or max) is called the _____."
+    back: "readout (pooling)"
+
+  # --- time-series ------------------------------------------------------------------
+  - id: time-series-t2m
+    kind: term_to_meaning
+    conceptId: time-series
+    front: "Time series"
+    back: |
+      Measurements of the same quantity over time, each paired with its time stamp, such as hourly
+      temperatures. Order matters, and tests must use later times than training.
+
+      *Analogy:* a ship's logbook with timed entries.
+  - id: time-series-m2t
+    kind: meaning_to_term
+    conceptId: time-series
+    front: "A patient's heart rate recorded once a minute for a week, each value stamped with its time, is an example of a _____."
+    back: "Time series"
+
+  # --- irregular-sampling --------------------------------------------------------------
+  - id: irregular-sampling-t2m
+    kind: term_to_meaning
+    conceptId: irregular-sampling
+    front: "Irregular sampling"
+    back: |
+      A time series whose readings come at uneven times, such as blood tests ordered when needed. The
+      gaps carry information, and models that assume equal steps (like a plain RNN) miss it.
+
+      *Analogy:* a diary written only when something happens.
+  - id: irregular-sampling-m2t
+    kind: meaning_to_term
+    conceptId: irregular-sampling
+    front: "Readings taken at 08:00, 08:15, 13:40 and 09:00 the next day, with no fixed interval between them, show _____."
+    back: "Irregular sampling"
+
+  # --- ordinary-differential-equation -------------------------------------------------
+  - id: ordinary-differential-equation-t2m
+    kind: term_to_meaning
+    conceptId: ordinary-differential-equation
+    front: "Ordinary differential equation (ODE)"
+    back: |
+      An equation giving a quantity's rate of change in terms of its current value, dy/dt = f(y, t).
+      With a starting value, a solver (such as Euler's method) follows the rule forward in time.
+
+      *Analogy:* a rule for a car's speed at every moment, from which you can work out the whole trip.
+  - id: ordinary-differential-equation-m2t
+    kind: meaning_to_term
+    conceptId: ordinary-differential-equation
+    front: "'The temperature of a drink falls at a rate proportional to how much hotter it is than the room' is an example of an _____."
+    back: "Ordinary differential equation (ODE)"
+  - id: ordinary-differential-equation-cloze
+    kind: cloze
+    conceptId: ordinary-differential-equation
+    front: "Euler's method steps an ODE forward with y(t + h) ≈ y(t) + h · _____."
+    back: "f(y(t), t), the rate of change given by the equation"
+  - id: compare-derivative-ordinary-differential-equation
+    kind: compare
+    pairIds: [derivative, ordinary-differential-equation]
+    front: "Derivative vs ordinary differential equation: what is the difference?"
+    back: |
+      A **derivative** is computed from a known function: given y(t), find how fast it changes. An
+      **ODE** runs the other way: given the rule for how fast y changes (and a starting value), find
+      the unknown function y(t), usually by stepping forward numerically.
+
+  # --- neural-ode ----------------------------------------------------------------------
+  - id: neural-ode-t2m
+    kind: term_to_meaning
+    conceptId: neural-ode
+    front: "Neural ODE"
+    back: |
+      A model whose hidden state evolves continuously by dh/dt = f(h, t), where f is a small learned
+      network; an ODE solver carries the input to the output. Suits irregularly timed data.
+
+      *Analogy:* a leaf carried by a river whose current is learned.
+  - id: neural-ode-m2t
+    kind: meaning_to_term
+    conceptId: neural-ode
+    front: "A model that replaces a residual network's separate blocks with a learned rate-of-change rule for its hidden state, followed by a numerical solver, is a _____."
+    back: "Neural ODE (neural ordinary differential equation)"
+  - id: compare-neural-ode-residual-connection
+    kind: compare
+    pairIds: [neural-ode, residual-connection]
+    front: "Neural ODE vs residual connection: what is the difference?"
+    back: |
+      A **residual block** (Module 8) computes h + f(h) once, with its own weights: one discrete step.
+      A **neural ODE** treats that as one Euler step and shrinks the steps toward zero: one learned
+      rule f(h, t), shared across time, followed continuously by a solver.
+
+questions:
+  # ===========================================================================
+  # graph
+  # ===========================================================================
+  - id: graph-mcq-1
+    type: mcq
+    conceptIds: [graph]
+    quickCheck: true
+    prompt: "You redraw a friend network on paper, moving every person to a new spot but keeping exactly the same friendships. What has changed about the graph?"
+    options:
+      - text: "The graph is different, because the positions of the nodes changed"
+        explanation: "Positions on the page are only a drawing choice. A graph is defined by its nodes, edges and features, not by where they are drawn."
+      - text: "The edges are different, because their lengths on the page changed"
+        explanation: "Edge lengths in a drawing mean nothing unless a weight is stored on the edge. The same pairs are still connected."
+      - text: "Nothing: it is the same graph, because the same nodes are joined by the same edges"
+        explanation: "Correct. Like a subway map, a graph records what connects to what. Any layout of the same connections is the same graph."
+      - text: "It is now a directed graph, because the drawing has a new orientation"
+        explanation: "Direction is a property of the edges (one-way vs two-way), not of how the picture is turned. Friendships remain two-way."
+    correctIndex: 2
+  - id: graph-mcq-2
+    type: mcq
+    conceptIds: [graph]
+    prompt: "Why is a set of molecules awkward to feed into the table-based models of Modules 4 to 6, which expect one fixed row of columns per example?"
+    options:
+      - text: "Molecules have no features, so there is nothing to put in the columns"
+        explanation: "Atoms and bonds have plenty of features (element, bond type). The difficulty is the shape of the data, not a lack of features."
+      - text: "Each molecule has a different number of atoms, and its atoms have no natural order, so there is no fixed set of columns"
+        explanation: "Correct. Graphs vary in size and have no first or last node. A table model needs a fixed list of columns in a fixed order."
+      - text: "Molecules are images, so they need convolutional networks"
+        explanation: "A molecule is naturally a graph (atoms as nodes, bonds as edges), not a grid of pixels. Drawing it as a picture would throw away the exact structure."
+      - text: "Table models can only handle regression, and toxicity is a classification problem"
+        explanation: "Table models such as logistic regression and decision trees classify perfectly well. The problem is fitting a variable-size, unordered structure into fixed columns."
+    correctIndex: 1
+  - id: graph-recall
+    type: recall_term
+    conceptIds: [graph]
+    prompt: "What is the name for a data structure made of items plus the connections between pairs of them, such as a social network?"
+    acceptedAnswers: ["graph", "network"]
+  - id: graph-scenario
+    type: scenario
+    conceptIds: [graph]
+    prompt: "A bank wants to spot money-laundering rings, where suspicious accounts send money to each other in loops. Its current model looks at each account's own statistics in isolation. What change in how the data is represented would help most?"
+    options:
+      - text: "Add more columns of per-account statistics to the table"
+        explanation: "More per-account columns still treat each account in isolation. A ring is a pattern of connections between accounts, which a table of rows does not capture."
+      - text: "Shuffle the rows so the model sees accounts in a random order"
+        explanation: "Row order does not add information about which accounts pay which. The connections are still missing."
+      - text: "Sort the accounts by balance before training"
+        explanation: "Sorting changes nothing about the relationships between accounts, which is where the laundering pattern lives."
+      - text: "Represent the accounts as nodes and the payments between them as edges, so the model can see who pays whom"
+        explanation: "Correct. Laundering rings are defined by the connections. A graph keeps each account's features and adds the payments between accounts."
+    correctIndex: 3
+  - id: graph-explain
+    type: explain
+    conceptIds: [graph]
+    prompt: "Explain what a graph is in machine learning, give two examples, and say why graph data does not fit neatly into a table model."
+    modelAnswer: "A graph is a set of nodes (items) plus edges (connections between pairs of nodes). Edges can be undirected, like friendships, or directed, like citations, and can carry weights; nodes and edges can carry feature vectors. Examples are social networks, molecules with atoms as nodes and bonds as edges, and road maps. Graphs do not fit a table model because different graphs have different numbers of nodes and the nodes have no natural order, while a table model needs a fixed list of columns in a fixed order. Where nodes are drawn on a page does not matter; only the connections do."
+    rubric:
+      - "Defines a graph as nodes (items) plus edges (connections between pairs of nodes)"
+      - "Mentions that edges can be directed or undirected and that nodes (and edges) can carry features"
+      - "Gives two concrete examples, such as a social network and a molecule"
+      - "Explains that graphs vary in size and have no natural node order, which a fixed-column table model cannot handle"
+
+  # ===========================================================================
+  # graph-node
+  # ===========================================================================
+  - id: graph-node-mcq-1
+    type: mcq
+    conceptIds: [graph-node]
+    quickCheck: true
+    prompt: "In the friend graph with edges A–B, A–C, B–C and C–D, what is node C's degree?"
+    options:
+      - text: "4"
+        explanation: "4 is the total number of edges in the graph, not the number touching C."
+      - text: "1"
+        explanation: "1 is D's degree: D is connected only to C. C has more connections."
+      - text: "2"
+        explanation: "2 is the degree of A and of B. C is connected to A, B and D."
+      - text: "3"
+        explanation: "Correct. The degree is the number of edges touching a node, and C has three: to A, B and D."
+    correctIndex: 3
+  - id: graph-node-recall
+    type: recall_term
+    conceptIds: [graph-node]
+    prompt: "In a graph, what is one of the items being connected called, such as one person in a social network? (Either common name is fine.)"
+    acceptedAnswers: ["node", "vertex", "vertices"]
+
+  # ===========================================================================
+  # edge
+  # ===========================================================================
+  - id: edge-mcq-1
+    type: mcq
+    conceptIds: [edge]
+    quickCheck: true
+    prompt: "On a social network, Ana follows Ben but Ben does not follow Ana. How should this be stored as an edge?"
+    options:
+      - text: "As an undirected edge between Ana and Ben"
+        explanation: "An undirected edge would claim the relationship goes both ways, which is false here: Ben does not follow Ana."
+      - text: "As a directed edge from Ana to Ben"
+        explanation: "Correct. 'Follows' is one-way, so the edge has a direction: from the follower to the person followed."
+      - text: "As a feature on Ana's node instead of an edge"
+        explanation: "A connection between two people belongs on an edge. Storing it on one node loses who is followed."
+      - text: "As an edge weight of 0.5, half of a friendship"
+        explanation: "A weight measures strength, not direction. A one-way relationship is captured by making the edge directed."
+    correctIndex: 1
+  - id: edge-recall
+    type: recall_term
+    conceptIds: [edge]
+    prompt: "In a graph, what is a connection between two items called, such as a chemical bond between two atoms?"
+    acceptedAnswers: ["edge", "link", "edges"]
+
+  # ===========================================================================
+  # adjacency
+  # ===========================================================================
+  - id: adjacency-mcq-1
+    type: mcq
+    conceptIds: [adjacency]
+    quickCheck: true
+    prompt: "In an adjacency matrix with nodes in the order A, B, C, D, the entry in row B, column D is 0. What does that mean?"
+    options:
+      - text: "Node B's feature value is 0"
+        explanation: "Features live in a separate matrix. Adjacency entries record connections only."
+      - text: "B and D are 0 hops apart"
+        explanation: "0 hops would mean they are the same node. The entry says whether a direct edge exists."
+      - text: "There is no edge from B to D"
+        explanation: "Correct. Entry (i, j) is 1 when node i connects to node j and 0 when it does not."
+      - text: "The edge from B to D has not been learned yet"
+        explanation: "The adjacency matrix comes from the data, not from training. A 0 simply records that the data has no B–D edge."
+    correctIndex: 2
+  - id: adjacency-mcq-2
+    type: mcq
+    conceptIds: [adjacency]
+    prompt: "A is the friend graph's adjacency matrix (order A, B, C, D) and x = (2, 4, 6, 10) holds each person's feature. Using matrix multiplication from Module 1, what does the C entry of A x equal, and why?"
+    options:
+      - text: "6, C's own feature, because the diagonal of A is 1"
+        explanation: "The diagonal is 0 (nobody is their own friend here), so C's own feature is switched off. Message-passing models often add self-loops for exactly this reason."
+      - text: "16, the sum of C's neighbours' features, because row C has 1s only at A, B and D"
+        explanation: "Correct. Row C is (1, 1, 0, 1), and its dot product with x is 2 + 4 + 10 = 16: the neighbours' sum."
+      - text: "22, the sum of all features, because matrix multiplication adds every entry"
+        explanation: "Each output entry is a dot product of one row with x. The 0s in row C switch off C itself, so the sum is 16, not 22."
+      - text: "3, C's degree, because A counts edges"
+        explanation: "The row sum of A (the product with a vector of 1s) gives the degree. Multiplying by x weights each neighbour by its feature instead."
+    correctIndex: 1
+  - id: adjacency-recall
+    type: recall_term
+    conceptIds: [adjacency]
+    prompt: "What is the square table called whose entry in row i, column j is 1 when node i is connected to node j, and 0 otherwise?"
+    acceptedAnswers: ["adjacency matrices"]
+  - id: adjacency-scenario
+    type: scenario
+    conceptIds: [adjacency]
+    prompt: "You have a social graph of 10 million users, each with about 200 friends on average. A colleague wants to store it as a full adjacency matrix. What is the best response?"
+    options:
+      - text: "Store only the list of edges (or each node's neighbour list), because the full matrix would be almost entirely 0s"
+        explanation: "Correct. A full 10-million by 10-million table has 10^14 entries, while the graph has only about a billion edges. Sparse storage keeps just those and still allows the same calculations."
+      - text: "Store the full matrix, because matrix multiplication only works on full tables"
+        explanation: "Sparse matrix formats support the same multiplication while skipping the zeros. Storing 10^14 mostly-zero entries is wasteful."
+      - text: "Store the full matrix but with only the upper half, since friendship is symmetric"
+        explanation: "Halving a hopeless size is still hopeless: about 5 × 10^13 entries, almost all 0. The fix is to store only the edges."
+      - text: "Drop users with fewer than 200 friends so the matrix is smaller"
+        explanation: "That throws away real data and still leaves a huge, mostly empty matrix. Sparse storage solves the size problem without losing anyone."
+    correctIndex: 0
+  - id: adjacency-explain
+    type: explain
+    conceptIds: [adjacency]
+    prompt: "Explain what an adjacency matrix is, what multiplying it by a vector of node features computes, and why big graphs are rarely stored as a full matrix."
+    modelAnswer: "An adjacency matrix has one row and one column per node, with entry (i, j) equal to 1 if node i connects to node j and 0 otherwise (or the edge weight). For an undirected graph it is symmetric, and each row sums to that node's degree. Multiplying it by a vector of node features gives, for each node, the sum of its neighbours' features, because the 0s switch everyone else off; dividing by the degree gives the neighbours' mean. That makes 'gather from neighbours' a single matrix multiplication. Real graphs are sparse, mostly 0s, so they are stored as edge lists or neighbour lists instead."
+    rubric:
+      - "Says entry (i, j) is 1 (or a weight) when node i connects to node j, else 0"
+      - "Notes the matrix is symmetric for undirected graphs, or that row sums are degrees"
+      - "Explains that A times the feature vector sums each node's neighbours' features"
+      - "Explains that big graphs are sparse, so edge or neighbour lists are stored instead of the full matrix"
+
+  # ===========================================================================
+  # message-passing
+  # ===========================================================================
+  - id: message-passing-mcq-1
+    type: mcq
+    conceptIds: [message-passing]
+    quickCheck: true
+    prompt: "After two rounds of message passing, which nodes can have influenced a given node's vector?"
+    options:
+      - text: "Only its direct neighbours"
+        explanation: "That is the reach after one round. In the second round, the neighbours pass on what they heard from their own neighbours."
+      - text: "Every node in the graph, however far away"
+        explanation: "Information travels one hop per round, so nodes three or more hops away cannot have reached it yet."
+      - text: "Only nodes with a higher degree than it"
+        explanation: "Degree does not decide who is heard. Every neighbour sends a message, whatever its degree."
+      - text: "The node itself, its neighbours, and its neighbours' neighbours"
+        explanation: "Correct. Each round extends the reach by one hop, so two rounds cover everything within 2 hops."
+    correctIndex: 3
+  - id: message-passing-mcq-2
+    type: mcq
+    conceptIds: [message-passing]
+    prompt: "A message-passing layer combines a node's neighbours by concatenating their vectors in the order they are stored. Which Module 4 idea does this break, and what goes wrong?"
+    options:
+      - text: "Size invariance only: it fails on graphs with more nodes than during training, but order is fine"
+        explanation: "Concatenation does break with varying neighbour counts, but the deeper problem is order: storing the same neighbours differently changes the result."
+      - text: "Permutation invariance: listing the same neighbours in a different order gives a different result, though the graph is the same"
+        explanation: "Correct. Neighbours have no natural order, so the aggregation must be order-free, such as a sum, mean or max."
+      - text: "Translation invariance: shifting the graph on the page changes the output"
+        explanation: "Graphs have no page position to shift; that idea belongs to images. The problem is the arbitrary order of neighbours."
+      - text: "Nothing is broken, because the model can learn to ignore the order"
+        explanation: "It might partly learn this from huge amounts of data, but building in an order-free aggregation gives it for free, and guarantees the same answer for the same graph."
+    correctIndex: 1
+  - id: message-passing-recall
+    type: recall_term
+    conceptIds: [message-passing]
+    prompt: "What is the name of the operation in which every node in a graph updates its vector by aggregating its neighbours' vectors, spreading information one hop per round?"
+    acceptedAnswers: ["neighbor aggregation", "neighbour aggregation"]
+  - id: message-passing-scenario
+    type: scenario
+    conceptIds: [message-passing]
+    prompt: "A team stacks 30 rounds of mean-based message passing on a citation graph, hoping more rounds mean more knowledge. They find that all papers end up with nearly identical vectors and accuracy drops. What is going on?"
+    options:
+      - text: "Overfitting, because 30 rounds have too many weights"
+        explanation: "Overfitting shows as good training but poor test performance. Here the vectors themselves collapse together, which happens even on training data."
+      - text: "The adjacency matrix has become non-symmetric"
+        explanation: "Repeating rounds does not change the graph or its adjacency matrix. The problem is what repeated averaging does to the node vectors."
+      - text: "Oversmoothing: repeated averaging with neighbours blends every node toward the same vector, so nodes can no longer be told apart"
+        explanation: "Correct. Each round mixes neighbouring vectors; after many rounds they converge. That is why message-passing models usually use only a few rounds."
+      - text: "Vanishing gradients alone, so the fix is a better weight initialization"
+        explanation: "Deep stacks can have gradient problems too, but the described symptom, nearly identical node vectors, is the signature of oversmoothing from too much averaging."
+    correctIndex: 2
+  - id: message-passing-explain
+    type: explain
+    conceptIds: [message-passing]
+    prompt: "Explain one round of message passing (message, aggregate, update), why the aggregation must be order-free, and what happens to a node's reach as rounds are repeated."
+    modelAnswer: "Each node's neighbours send their current vectors as messages. The node aggregates them with a sum, mean or max, then updates its own vector by multiplying its old vector and the aggregate by learned weight matrices, adding them, and applying an activation. All nodes do this at once with the same weights. The aggregation must be permutation invariant because neighbours have no natural order and their number varies, so the result must not depend on how they are listed; this also makes the whole step permutation equivariant. After k rounds a node's vector depends on nodes up to k hops away, but too many rounds of averaging make all vectors alike (oversmoothing)."
+    rubric:
+      - "Describes the three parts: neighbours send vectors, they are aggregated, and the node updates by mixing the aggregate with its own vector using learned weights and an activation"
+      - "Says all nodes update at the same time with the same shared weights"
+      - "Explains the aggregation (sum, mean or max) must be permutation invariant because neighbours have no order and vary in number"
+      - "States that k rounds reach k hops"
+      - "Mentions oversmoothing: too many rounds make node vectors nearly identical"
+
+  # ===========================================================================
+  # graph-neural-network
+  # ===========================================================================
+  - id: graph-neural-network-mcq-1
+    type: mcq
+    conceptIds: [graph-neural-network]
+    quickCheck: true
+    prompt: "What lets one trained graph neural network make predictions on a brand-new graph with a different number of nodes?"
+    options:
+      - text: "It has a separate set of weights for each node position, and unused positions are left empty"
+        explanation: "That is how a fixed-input network would have to work. A GNN avoids per-position weights entirely, since nodes have no fixed positions."
+      - text: "It first resizes every graph to the same number of nodes"
+        explanation: "No resizing is needed. Graphs of any size can be processed directly."
+      - text: "Each layer applies the same learned rule at every node, gathering from however many neighbours that node has"
+        explanation: "Correct. Shared weights plus an order-free aggregation mean the layer works for any number of nodes and neighbours."
+      - text: "It memorises every graph seen in training and looks up the closest one"
+        explanation: "A GNN learns a general rule for updating nodes from their neighbours; it does not store and look up training graphs."
+    correctIndex: 2
+  - id: graph-neural-network-mcq-2
+    type: mcq
+    conceptIds: [graph-neural-network]
+    prompt: "Someone flattens a small graph's adjacency matrix and features into one long vector and trains an MLP on it. Compared with a GNN, what is the main flaw?"
+    options:
+      - text: "The MLP cannot be trained by backpropagation"
+        explanation: "MLPs train by backpropagation just as GNNs do. The flaw is in what the input vector means."
+      - text: "Renumbering the nodes changes the vector, so the same graph can get a different prediction, and graphs of other sizes do not fit"
+        explanation: "Correct. An MLP's inputs have fixed positions and a fixed count. A GNN shares weights across nodes and aggregates without order, so numbering and size do not matter."
+      - text: "The MLP ignores the edges entirely, because the adjacency matrix cannot be flattened"
+        explanation: "The adjacency matrix can be flattened into numbers; the edges are in there. The problem is that their positions depend on an arbitrary node numbering."
+      - text: "An MLP always has fewer parameters than a GNN, so it underfits"
+        explanation: "The flattened MLP would usually have far more parameters, since its input grows with the square of the node count. Size is not its main flaw."
+    correctIndex: 1
+  - id: graph-neural-network-recall
+    type: recall_term
+    conceptIds: [graph-neural-network]
+    prompt: "What kind of neural network takes a graph as input and is built from layers of learned message passing?"
+    acceptedAnswers: ["graph neural networks", "graph network"]
+  - id: graph-neural-network-scenario
+    type: scenario
+    conceptIds: [graph-neural-network]
+    prompt: "A chemistry lab wants to predict a property of new molecules, each described by its atoms and the bonds between them; molecules range from 5 to 80 atoms. Which model fits the data best?"
+    options:
+      - text: "A graph neural network over atoms (nodes) and bonds (edges), followed by pooling and a classifier"
+        explanation: "Correct. Molecules are graphs of varying size with no natural atom order. A GNN uses the bond structure directly and handles any size."
+      - text: "An MLP on a fixed vector of 80 atom slots, padding smaller molecules with zeros"
+        explanation: "This depends on how atoms are numbered into slots and largely ignores which atoms are bonded. The same molecule numbered differently would get a different answer."
+      - text: "An RNN reading the atoms one after another"
+        explanation: "An RNN imposes an order the molecule does not have, and loses the branching bond structure. Its answer would depend on the reading order."
+      - text: "Linear regression on the count of each element"
+        explanation: "Element counts ignore structure entirely: two molecules with the same atoms bonded differently can have very different properties."
+    correctIndex: 0
+  - id: graph-neural-network-explain
+    type: explain
+    conceptIds: [graph-neural-network]
+    prompt: "Explain how a graph neural network is built and trained, and why it suits graph data better than an ordinary MLP."
+    modelAnswer: "A GNN starts from each node's features and applies several message-passing layers: in each, every node aggregates its neighbours' vectors with an order-free sum, mean or max and updates its own vector with learned weights and an activation. Each layer's weights are shared by all nodes. After L layers, each node's vector summarises its L-hop neighbourhood, and an output head makes predictions per node, per pair of nodes, or for the whole graph after pooling. The whole thing is trained with a loss and backpropagation. Unlike an MLP, which needs a fixed-length input in a fixed order, a GNN works for graphs of any size and gives the same answer however the nodes are numbered. Too many layers cause oversmoothing, so GNNs are usually shallow."
+    rubric:
+      - "Describes stacked message-passing layers that update each node from its neighbours with learned weights"
+      - "Says the weights are shared across all nodes, so any graph size works"
+      - "Mentions an output head for node, edge or whole-graph predictions, trained with a loss by backpropagation"
+      - "Contrasts with an MLP: fixed input length and order vs independence from node numbering"
+      - "Notes depth is limited (L layers reach L hops; oversmoothing with many layers)"
+
+  # ===========================================================================
+  # node-classification
+  # ===========================================================================
+  - id: node-classification-mcq-1
+    type: mcq
+    conceptIds: [node-classification]
+    quickCheck: true
+    prompt: "In a citation network of 5,000 papers, 200 have known topics. A GNN is trained to predict topics. Which nodes contribute to the training loss?"
+    options:
+      - text: "All 5,000 papers, using the most common topic as a stand-in label for unknown ones"
+        explanation: "Inventing labels would teach the model wrong answers. The loss uses only the known labels."
+      - text: "Only the 200 labelled papers, though the other papers still take part in message passing"
+        explanation: "Correct. Loss needs a true label, so only labelled nodes count; unlabelled nodes still pass messages, which is how they help."
+      - text: "Only the 4,800 unlabelled papers, since those are the ones we want to predict"
+        explanation: "There is no correct answer to compare with for unlabelled papers, so they cannot produce a loss."
+      - text: "None: node classification needs no labels at all"
+        explanation: "That would be clustering. Node classification learns from the labels that are known."
+    correctIndex: 1
+  - id: node-classification-mcq-2
+    type: mcq
+    conceptIds: [node-classification]
+    prompt: "A paper's own text is too short to guess its topic, yet a GNN classifies it confidently and correctly. What is the most likely reason?"
+    options:
+      - text: "The GNN looked up the paper's label in the training set"
+        explanation: "If the paper were labelled, there would be nothing to predict. The model's evidence came from somewhere else."
+      - text: "GNNs ignore node features and use only node degree"
+        explanation: "GNNs use features and connections together. Degree alone says little about topic."
+      - text: "Message passing mixed in information from the papers it cites and is cited by, which tend to share its topic"
+        explanation: "Correct. When connected nodes tend to share labels, a node with weak features can borrow evidence from its neighbours."
+      - text: "The softmax step adds extra information about the paper"
+        explanation: "Softmax only turns scores into probabilities. It adds no new evidence."
+    correctIndex: 2
+  - id: node-classification-recall
+    type: recall_term
+    conceptIds: [node-classification]
+    prompt: "What is the graph task called where you predict a category for each individual item in a graph, using its features and connections?"
+    acceptedAnswers: []
+  - id: node-classification-scenario
+    type: scenario
+    conceptIds: [node-classification]
+    prompt: "A payment company has one big network of accounts linked by transactions. Investigators have confirmed a few hundred accounts as fraud or legitimate, and the company wants a fraud score for every other account. Which framing fits?"
+    options:
+      - text: "Graph classification: one label for the whole payment network"
+        explanation: "One label for the entire network would not say which accounts are fraudulent. The question is about individual accounts."
+      - text: "Edge prediction: predict which transactions will happen next"
+        explanation: "Predicting future transactions is a different question. The company wants a label for each account."
+      - text: "Clustering, since only a few labels exist"
+        explanation: "Clustering ignores the known labels. With a few hundred confirmed cases, node classification can learn from them directly."
+      - text: "Node classification: label each account, training on the confirmed ones and using the transaction links as extra evidence"
+        explanation: "Correct. Each account is a node with a label to predict, a few labels are known, and the edges let evidence flow between related accounts."
+    correctIndex: 3
+  - id: node-classification-explain
+    type: explain
+    conceptIds: [node-classification]
+    prompt: "Explain how a GNN performs node classification, including which nodes the loss uses and why the graph's edges help."
+    modelAnswer: "A GNN runs message passing to give each node a final vector that combines its own features with information from its neighbourhood. A classifier head with softmax turns each vector into class probabilities. Often only a few nodes are labelled, so the cross-entropy loss is computed only on those, while the unlabelled nodes still take part in message passing and receive predictions. The edges help because connected nodes often share labels, so a node with weak features can borrow evidence from its neighbours. This works less well when connected nodes tend to differ."
+    rubric:
+      - "Says a GNN computes a final vector per node from its features and neighbourhood"
+      - "Mentions a classifier head with softmax giving class probabilities per node"
+      - "Explains the loss uses only labelled nodes, while unlabelled nodes still pass messages and get predictions"
+      - "Explains edges help because connected nodes often share labels (and notes the limit when they do not)"
+
+  # ===========================================================================
+  # edge-prediction
+  # ===========================================================================
+  - id: edge-prediction-mcq-1
+    type: mcq
+    conceptIds: [edge-prediction]
+    quickCheck: true
+    prompt: "To test an edge-prediction model, you hide 10% of a graph's real edges and ask the model to find them. What else must you do?"
+    options:
+      - text: "Remove those edges from the graph the GNN uses for message passing too, so the answers are not visible in the input"
+        explanation: "Correct. If a hidden edge stayed in the input graph, the two nodes would exchange messages along it, and the model could detect the very edge it is meant to predict: data leakage."
+      - text: "Nothing else: hiding the edges from the labels is enough"
+        explanation: "The edges would still be in the input graph, so the model could see them through message passing. That leaks the answer."
+      - text: "Also hide the features of every node touching a hidden edge"
+        explanation: "Node features are legitimate inputs. The leak is the edge itself, not the features."
+      - text: "Add the hidden edges twice so the model notices them"
+        explanation: "That would make the leak worse. The point of a test is that the model has not seen the answers."
+    correctIndex: 0
+  - id: edge-prediction-recall
+    type: recall_term
+    conceptIds: [edge-prediction]
+    prompt: "What is the graph task called where a model scores whether a connection should exist between two items, as in friend suggestions?"
+    acceptedAnswers: ["link prediction"]
+
+  # ===========================================================================
+  # graph-classification
+  # ===========================================================================
+  - id: graph-classification-mcq-1
+    type: mcq
+    conceptIds: [graph-classification]
+    quickCheck: true
+    prompt: "In graph classification, how many labels does the model predict for a molecule with 12 atoms?"
+    options:
+      - text: "12, one per atom"
+        explanation: "One label per atom would be node classification. Graph classification describes the molecule as a whole."
+      - text: "One per bond"
+        explanation: "Scoring bonds is closer to edge prediction. Graph classification gives a single verdict for the whole graph."
+      - text: "12 × 12, one per pair of atoms"
+        explanation: "Scoring every pair is edge prediction. Here the whole molecule gets one label."
+      - text: "One, for the whole molecule"
+        explanation: "Correct. Each graph is one example with one label, such as toxic or safe, however many atoms it has."
+    correctIndex: 3
+  - id: graph-classification-mcq-2
+    type: mcq
+    conceptIds: [graph-classification]
+    prompt: "To turn node vectors into one graph vector, a model takes the vector of whichever node is numbered first. Why is this a poor readout?"
+    options:
+      - text: "It is too slow on large graphs"
+        explanation: "Picking one vector is the fastest readout possible. The problem is correctness, not speed."
+      - text: "Node numbering is arbitrary, so the same graph numbered differently would get a different prediction; a sum, mean or max avoids this"
+        explanation: "Correct. The readout must be permutation invariant, the Module 4 idea, so it cannot depend on which node happens to be first."
+      - text: "The first node always has the lowest degree"
+        explanation: "Numbering says nothing about degree. The issue is that the choice of 'first' is arbitrary."
+      - text: "It makes the model unable to use backpropagation"
+        explanation: "Gradients can flow through a selected vector. The flaw is that the result depends on node order."
+    correctIndex: 1
+  - id: graph-classification-recall
+    type: recall_term
+    conceptIds: [graph-classification]
+    prompt: "What is the graph task called where each whole graph, such as a molecule, gets one predicted label?"
+    acceptedAnswers: ["graph level classification", "graph-level prediction"]
+  - id: graph-classification-scenario
+    type: scenario
+    conceptIds: [graph-classification]
+    prompt: "A drug-discovery team has 20,000 molecules, each tested once as active or inactive against a target. They want to screen new molecules before testing them. Which framing fits?"
+    options:
+      - text: "Node classification on one giant graph that joins all molecules"
+        explanation: "The molecules are separate graphs, and the label belongs to each molecule, not to individual atoms."
+      - text: "Edge prediction between atoms"
+        explanation: "Predicting bonds would not say whether a molecule is active. The label is a property of the whole molecule."
+      - text: "Graph classification: each molecule is one graph with one label, with node vectors pooled into a molecule vector"
+        explanation: "Correct. Each molecule is one example with one active/inactive label, and pooling handles molecules of any size and atom order."
+      - text: "Time-series forecasting of activity"
+        explanation: "There is no time dimension here: each molecule was tested once. The structure to exploit is the molecule's graph."
+    correctIndex: 2
+  - id: graph-classification-explain
+    type: explain
+    conceptIds: [graph-classification]
+    prompt: "Explain how a GNN does graph classification, why the readout must be a sum, mean or max, and how the train/test split differs from typical node classification."
+    modelAnswer: "Each example is a whole graph with one label, such as a molecule labelled toxic or safe. A GNN computes a vector for every node, then a readout pools all node vectors into one graph vector, and a classifier head predicts the label, trained with a loss by backpropagation. The readout must be a permutation-invariant operation such as sum, mean or max, so that the prediction does not depend on how nodes are numbered and works for any number of nodes; sum keeps track of size while mean ignores it. Train and test sets are different graphs (new molecules), whereas typical node classification trains and tests on nodes of the same graph."
+    rubric:
+      - "Says each whole graph is one example with one label"
+      - "Describes GNN node vectors pooled by a readout into one graph vector, then a classifier head"
+      - "Explains the readout must be permutation invariant (sum, mean or max) and work for any number of nodes"
+      - "Notes train and test are different graphs, unlike node classification within one graph"
+
+  # ===========================================================================
+  # time-series
+  # ===========================================================================
+  - id: time-series-mcq-1
+    type: mcq
+    conceptIds: [time-series]
+    quickCheck: true
+    prompt: "You have three years of daily electricity demand and want to test a forecasting model fairly. How should you split the data?"
+    options:
+      - text: "Randomly assign days to training and test sets"
+        explanation: "A random split lets the model train on days after the test days, peeking at the future. That is data leakage."
+      - text: "Train on the first part of the period and test on the most recent part"
+        explanation: "Correct. A forecast must predict later from earlier, so the test set must come after the training data."
+      - text: "Test on the first part and train on the most recent part"
+        explanation: "This trains on the future to predict the past, which is the opposite of how the model will be used."
+      - text: "Shuffle the days first, since order does not matter for daily data"
+        explanation: "Order is the heart of a time series: yesterday's demand tells you a lot about today's."
+    correctIndex: 1
+  - id: time-series-recall
+    type: recall_term
+    conceptIds: [time-series]
+    prompt: "What is the name for a sequence of measurements of one quantity taken over time, each stamped with when it was recorded?"
+    acceptedAnswers: ["time series data", "timeseries"]
+
+  # ===========================================================================
+  # irregular-sampling
+  # ===========================================================================
+  - id: irregular-sampling-mcq-1
+    type: mcq
+    conceptIds: [irregular-sampling]
+    quickCheck: true
+    prompt: "A patient's readings arrive 15 minutes apart, then 5 hours apart, then 19 hours apart. Why is a plain RNN that takes one step per reading a poor fit?"
+    options:
+      - text: "RNNs cannot handle more than three readings"
+        explanation: "RNNs handle sequences of any length. The issue is the uneven spacing."
+      - text: "The readings must be shuffled before an RNN can use them"
+        explanation: "Shuffling would destroy the order, which matters for a time series. The problem is elsewhere."
+      - text: "An RNN treats every step as the same length of time, so it cannot tell a 15-minute gap from a 19-hour one"
+        explanation: "Correct. With irregular sampling the gaps carry information, and a plain RNN ignores them unless the gap is added as an input or time is modelled continuously."
+      - text: "An RNN needs the readings to be images"
+        explanation: "RNNs take any sequence of vectors. The issue is the uneven time between steps."
+    correctIndex: 2
+  - id: irregular-sampling-recall
+    type: recall_term
+    conceptIds: [irregular-sampling]
+    prompt: "What is the name for a time series whose measurements come at uneven, unpredictable times instead of at a fixed interval?"
+    acceptedAnswers: ["irregularly sampled", "irregularly sampled data", "uneven sampling"]
+
+  # ===========================================================================
+  # ordinary-differential-equation
+  # ===========================================================================
+  - id: ordinary-differential-equation-mcq-1
+    type: mcq
+    conceptIds: [ordinary-differential-equation]
+    quickCheck: true
+    prompt: "You know the rule for how fast a quantity changes at any moment, and its value at the start. What can you work out by following the rule forward in small steps?"
+    options:
+      - text: "Only the rate of change at the start"
+        explanation: "You already know that from the rule. Following it forward gives much more."
+      - text: "The quantity's value at later times, approximately, with smaller steps giving a closer answer"
+        explanation: "Correct. That is solving an ODE numerically: look at the current rate, step a little, repeat."
+      - text: "Nothing, unless you also know the value at the end"
+        explanation: "The starting value plus the rate rule is enough. That is exactly an initial value problem."
+      - text: "The exact value at every moment, with no error, whatever the step size"
+        explanation: "Stepping methods are approximate. Large steps can drift from the true path; smaller steps reduce the error."
+    correctIndex: 1
+  - id: ordinary-differential-equation-mcq-2
+    type: mcq
+    conceptIds: [ordinary-differential-equation]
+    prompt: "Gradient descent updates a weight as w ← w − η L'(w), with learning rate η. How does this relate to Euler's method for ODEs?"
+    options:
+      - text: "It is one Euler step, of size η, for the ODE dw/dt = −L'(w), where the weight slides continuously downhill"
+        explanation: "Correct. Euler's step is y + h × (rate). With rate −L'(w) and step h = η, you get the gradient descent update."
+      - text: "It is unrelated, because gradient descent has no notion of time"
+        explanation: "Each update can be read as a small step in time. Seen that way, gradient descent follows a continuous downhill path in strides."
+      - text: "It is an exact solution of the ODE, with no approximation error"
+        explanation: "Like any Euler step, it is approximate. Too large a learning rate overshoots, just as too large a step does in Euler's method."
+      - text: "It is Euler's method for the ODE dw/dt = +L'(w)"
+        explanation: "That sign would move the weight uphill, increasing the loss. Gradient descent follows minus the derivative."
+    correctIndex: 0
+  - id: ordinary-differential-equation-recall
+    type: recall_term
+    conceptIds: [ordinary-differential-equation]
+    prompt: "What is the name for an equation that gives a quantity's rate of change over time in terms of its current value, such as dy/dt = −0.5y?"
+    acceptedAnswers: ["differential equation", "ordinary differential equations"]
+  - id: ordinary-differential-equation-scenario
+    type: scenario
+    conceptIds: [ordinary-differential-equation]
+    prompt: "You simulate dy/dt = −0.5y from y(0) = 8 with Euler's method using a step of 0.5 and get y(1) = 4.5, but the exact answer is about 4.85. You need a closer result. What should you do?"
+    options:
+      - text: "Increase the step size to 1, so there are fewer steps to accumulate error"
+        explanation: "One big step gives 8 + 1 × (−4) = 4, further from 4.85. Bigger steps follow the curve less closely."
+      - text: "Change the starting value until the answer matches"
+        explanation: "The starting value is part of the problem, not a knob to tune. Changing it solves a different problem."
+      - text: "Use smaller steps or a more accurate solver, such as a Runge-Kutta method"
+        explanation: "Correct. A step of 0.25 already gives about 4.69, and better solvers sample the rate several times per step for more accuracy."
+      - text: "Replace the rule with its derivative"
+        explanation: "The equation already gives the derivative. The error comes from approximating the path with large straight steps."
+    correctIndex: 2
+  - id: ordinary-differential-equation-explain
+    type: explain
+    conceptIds: [ordinary-differential-equation]
+    prompt: "Explain what an ordinary differential equation is, what it means to solve one from a starting value, and how Euler's method does it."
+    modelAnswer: "An ODE gives the rate of change of a quantity in terms of its current value (and time): dy/dt = f(y, t). It does not give y directly. A starting value y(0) picks out one solution, which is a whole function y(t) describing how the quantity evolves. Most ODEs are solved numerically. Euler's method repeatedly computes the current rate f(y, t) and steps forward: y(t + h) ≈ y(t) + h·f(y(t), t). Smaller steps follow the true path more closely, and better solvers like Runge-Kutta or adaptive solvers are more accurate. A gradient descent update is one Euler step of dw/dt = −L'(w)."
+    rubric:
+      - "Says an ODE gives the rate of change (derivative) in terms of the current value, dy/dt = f(y, t)"
+      - "Explains a starting value is needed and the solution is a whole function over time"
+      - "Describes Euler's method: y(t + h) ≈ y(t) + h·f(y, t), repeated"
+      - "Notes smaller steps or better solvers reduce the error"
+
+  # ===========================================================================
+  # neural-ode
+  # ===========================================================================
+  - id: neural-ode-mcq-1
+    type: mcq
+    conceptIds: [neural-ode]
+    quickCheck: true
+    prompt: "In a neural ODE, what does the neural network itself compute?"
+    options:
+      - text: "The final output directly, in one pass, like an ordinary classifier"
+        explanation: "The network does not jump straight to the output. A solver follows the network's rule from the input to the output."
+      - text: "The best step size for the solver"
+        explanation: "Step sizes are chosen by the solver (adaptive solvers pick them automatically). The network supplies the rule being followed."
+      - text: "The rate of change of the hidden state at the current state and time, which a solver follows step by step"
+        explanation: "Correct. The network is the rule dh/dt = f(h, t); a numerical solver turns that rule into a path from input to output."
+      - text: "A separate set of weights for each of infinitely many layers"
+        explanation: "One small network, with one set of weights, is reused at every moment. That is a key difference from a ResNet's per-block weights."
+    correctIndex: 2
+  - id: neural-ode-mcq-2
+    type: mcq
+    conceptIds: [neural-ode]
+    prompt: "A residual block computes h + f(h). Why does this motivate the neural ODE?"
+    options:
+      - text: "It is one Euler step of size 1 of the ODE dh/dt = f(h); making the steps smaller and smaller gives a continuous flow"
+        explanation: "Correct. Euler's method computes h + Δt × f(h). With Δt = 1 that is a residual block, so a stack of blocks is a coarse ODE solve."
+      - text: "Residual blocks stop gradients from flowing, and a neural ODE restores them"
+        explanation: "Residual connections help gradients flow; that is why they are used. The link to neural ODEs is the shape of the update."
+      - text: "A residual block computes a derivative, and a neural ODE computes an integral"
+        explanation: "The block adds a change to the vector, like a step along a path. Both models build a path from many small changes."
+      - text: "Residual networks only work on time series, so the neural ODE generalizes them to images"
+        explanation: "ResNets are best known for images. The connection is mathematical, not about data type."
+    correctIndex: 0
+  - id: neural-ode-recall
+    type: recall_term
+    conceptIds: [neural-ode]
+    prompt: "What is the name for a model whose hidden state evolves continuously according to a learned rate-of-change rule, computed by a numerical solver?"
+    acceptedAnswers: ["NODE", "neural ODEs", "ODE net", "ODE-Net"]
+  - id: neural-ode-scenario
+    type: scenario
+    conceptIds: [neural-ode]
+    prompt: "An intensive-care team has vital signs recorded at irregular times: sometimes every few minutes, sometimes hours apart. They want a model that can estimate a patient's state at any moment, including between readings. Which approach fits best?"
+    options:
+      - text: "A plain RNN with one step per reading"
+        explanation: "A plain RNN treats every gap as the same and only has a state at reading times, not between them."
+      - text: "A graph neural network over the readings"
+        explanation: "There is no graph of relationships to exploit here; the challenge is uneven timing."
+      - text: "Resample to fixed hourly bins and use a standard model, discarding bins without readings"
+        explanation: "Binning forces guesses for empty bins or drops data, and blurs bursts of close readings into one value."
+      - text: "A latent neural ODE: encode the readings into a hidden state that evolves continuously, and read it off at any time"
+        explanation: "Correct. A neural ODE's state exists at every moment, so it can move forward by exactly each gap and be queried between readings."
+    correctIndex: 3
+  - id: neural-ode-explain
+    type: explain
+    conceptIds: [neural-ode]
+    prompt: "Explain what a neural ODE is, how it relates to residual networks, how it is trained, and when it is worth using."
+    modelAnswer: "A residual block computes h + f(h), which is one Euler step of size 1 of the ODE dh/dt = f(h); a ResNet is a staircase of such steps, each with its own weights. A neural ODE takes the limit: a small network f with one set of weights, taking the state and time, defines dh/dt = f(h, t), and a numerical ODE solver follows it from the input h(0) to the output h(T). Training puts a loss on the output and gets gradients by backpropagating through the solver steps or with the adjoint method, which uses memory that does not grow with the number of steps. It is worth using when time is continuous, especially for irregularly sampled data, since the state can be read at any moment. Costs: it is often slower, and because trajectories cannot cross, some mappings need extra dimensions."
+    rubric:
+      - "Explains that a residual block h + f(h) is one Euler step, and a neural ODE shrinks the steps to a continuous flow"
+      - "Says a small network defines the rate of change dh/dt = f(h, t), with one set of weights reused over time, and a solver computes the output"
+      - "Mentions training by backpropagating through the solver or with the memory-saving adjoint method"
+      - "Says it suits irregularly sampled time series because the state can be read at any time"
+      - "Names a cost or limit: slower training, or trajectories cannot cross"

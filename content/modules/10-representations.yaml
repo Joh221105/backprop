@@ -1,0 +1,1645 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 10: Representations.
+# How networks turn things into useful vectors, and the spaces those vectors live in.
+# Lessons: (1) learned representations: embeddings and encoders, (2) autoencoders and
+# latent spaces, (3) contrastive learning and looking at embedding spaces.
+# Running example in lesson 2: 28 x 28 grayscale digit images (784 numbers) squeezed to a
+# 32-number code.
+
+moduleId: dl-representations
+
+lessons:
+  - id: dl-representations-1
+    moduleId: dl-representations
+    title: "Learned representations: embeddings and encoders"
+    order: 1
+    conceptIds: [embedding, embedding-space, representation-learning, encoder]
+  - id: dl-representations-2
+    moduleId: dl-representations
+    title: "Autoencoders and latent spaces"
+    order: 2
+    conceptIds: [decoder, autoencoder, bottleneck-encoder-decoder, latent-space, latent-dynamics]
+  - id: dl-representations-3
+    moduleId: dl-representations
+    title: "Shaping and seeing embedding spaces"
+    order: 3
+    conceptIds: [contrastive-learning, contrastive-loss, dimensionality-reduction-visualization]
+
+concepts:
+  # ===========================================================================
+  # Lesson 1: Learned representations: embeddings and encoders
+  # ===========================================================================
+  - id: embedding
+    term: "Embedding"
+    aliases: ["embedding vector", "vector embedding"]
+    lessonId: dl-representations-1
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [vector, cosine-similarity, feature-space, weight-matrix]
+    related: [embedding-space, dense-search, vector-database, token, clip, bertscore, backpropagation]
+    compareWith: []
+    bridges:
+      - conceptId: vector
+        relation: extends
+        sentence: "An embedding is a vector from Module 1 whose numbers were learned by a model, so that the vector's position says something about the item it stands for."
+      - conceptId: cosine-similarity
+        relation: extends
+        sentence: "Module 1 said embeddings are compared with cosine similarity; this is where those vectors come from, and why their directions carry meaning."
+      - conceptId: feature-space
+        relation: contrasts
+        sentence: "A feature vector's axes were chosen by people (area, bedrooms); an embedding's axes are invented by the network during training and usually have no names."
+    definition: "A learned vector that stands for an item, such as a word, image, product or user, so a model can work with it. Training places items that behave alike at nearby vectors."
+    analogy: "A librarian with no catalogue watches which books readers borrow together, and keeps moving books so that ones borrowed together sit closer on the shelves. After months of this, a book's shelf position says what it is about, even though nobody ever wrote down a topic: position was learned from use."
+    analogyLimit: "Shelves give a book two or three coordinates; an embedding has hundreds. And the librarian understands books, while the model only follows its training signal: if that signal is purchases, 'phone' ends up next to 'phone case', not next to 'tablet'."
+    simpleExplanation: |
+      Models only work with numbers, so a word, a picture or a product must become a list of numbers
+      before a model can use it. An embedding is that list, but people do not choose the numbers: the
+      model learns them during training. Training nudges the numbers so that items that behave alike,
+      such as words used in similar sentences, end up with similar vectors. Then "how similar are these
+      two things?" becomes "how close are their vectors?", which cosine similarity answers.
+    deepExplanation: |
+      **The problem.** The simplest way to turn a word into numbers is **one-hot encoding** (Module 4):
+      with a vocabulary of 50,000 words, each word becomes a 50,000-entry vector with a single 1. That
+      has two flaws. It is huge, and every pair of different words is equally unrelated: the dot
+      product of two different one-hot vectors is 0, so their cosine similarity is 0. "Dog" is as far
+      from "puppy" as from "invoice", and nothing a model learns about one word helps with another.
+
+      **The fix: a learned lookup table.** Make a table $E$ with one row per item and $d$ columns,
+      where $d$ (the embedding size) is often a few hundred to a few thousand. The embedding of item
+      $i$ is row $i$ of $E$. Multiplying a one-hot vector by $E$ picks out exactly that row, so the
+      table is just a weight matrix (Module 1), and an **embedding layer** is a layer whose weights are
+      that table.
+
+      **How the numbers are learned.** The rows start random. The whole network is then trained on
+      some task: predict the next word, say whether a photo matches a caption, or guess which product
+      a shopper buys next. Backpropagation (Module 8) adjusts the rows used in each example like any
+      other weights. Items that play the same role in the task get pushed toward similar rows,
+      because similar rows lead to the same predictions. Word2vec (2013) showed that just predicting a
+      word's neighbours yields word vectors in which related words sit close together.
+
+      **Not only tables.** A photo or a whole sentence has too many possible values for a table.
+      Instead, a network computes the vector from the input, and the output of one of its later layers
+      serves as the embedding (see **encoder**, later this lesson).
+
+      **Edge cases.**
+
+      - A single axis rarely means anything readable. Meaning lives in directions and distances.
+      - Embeddings from different models, or even two training runs of one model, are not comparable:
+        each run invents its own coordinates.
+      - Similarity reflects the training task, not some universal meaning.
+      - Vector length can carry side information (such as how common a word is), which is one reason
+        embeddings are usually compared by cosine similarity rather than raw distance.
+    example: |
+      A tiny embedding table for 4 words with $d = 3$ (made-up numbers, as if after training):
+
+      | Row | Word | Embedding |
+      | --- | --- | --- |
+      | 0 | dog | (0.8, 0.6, 0.1) |
+      | 1 | puppy | (0.7, 0.7, 0.2) |
+      | 2 | invoice | (−0.1, 0.2, 0.9) |
+      | 3 | kitten | (0.6, 0.7, 0.3) |
+
+      **Lookup.** "puppy" is one-hot $(0, 1, 0, 0)$. Multiplying it by the $4 \times 3$ table picks row 1:
+      $(0.7, 0.7, 0.2)$.
+
+      **Compare.** Cosine similarity of dog and puppy: dot product $0.56 + 0.42 + 0.02 = 1.00$; lengths
+      $\approx 1.005$ and $\approx 1.010$; so cosine $\approx 0.99$. Dog and invoice: dot product
+      $-0.08 + 0.12 + 0.09 = 0.13$, lengths $\approx 1.005$ and $\approx 0.927$, cosine $\approx 0.14$.
+      With one-hot vectors, both pairs would have scored exactly 0.
+    confusions: "An embedding is one vector for one item; the embedding space is the whole space those vectors live in. An embedding is not a hand-made feature vector: nobody chose its axes. And 'embedding' is not 'encoding' in general: one-hot encoding is a fixed code that knows nothing, while an embedding is learned and places similar items close together."
+    visual:
+      kind: diagram
+      spec: "Left: a vocabulary list with one-hot vectors, all at right angles (every pair labelled 'cosine 0'). Arrow labelled 'look up row in learned table E'. Right: a 2D scatter of word embeddings where dog, puppy and kitten cluster together, car and truck cluster elsewhere, and invoice sits alone; cosine values shown for one close pair and one far pair."
+
+  - id: embedding-space
+    term: "Embedding space"
+    aliases: []
+    lessonId: dl-representations-1
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [embedding, feature-space, k-nearest-neighbors]
+    related: [latent-space, dense-search, approximate-nearest-neighbor, vector-database, clip, contrastive-learning]
+    compareWith: [latent-space, feature-space]
+    bridges:
+      - conceptId: embedding
+        relation: extends
+        sentence: "One embedding is one point; the embedding space is the whole space of such points, where closeness between points is what makes embeddings useful."
+      - conceptId: feature-space
+        relation: contrasts
+        sentence: "Like a feature space, it places each item as a point; unlike a feature space, a network learned the axes, so that distance tracks similarity of meaning rather than the values of features people picked."
+    definition: "The space in which a model's embeddings live, one point per item. It is learned so that distance or angle between points reflects how similar the items are."
+    analogy: "An embedding space is like a city where the planners let shops move freely, and shops that share customers drift next to each other. To find something like your favourite bakery, you walk to it and look at the neighbours: nearness is the search."
+    analogyLimit: "A city has two dimensions and named streets. An embedding space has hundreds of unnamed dimensions, and 'nearby' is measured by cosine similarity or distance computed over all of them."
+    simpleExplanation: null
+    deepExplanation: |
+      Once a model gives every item an embedding, all those vectors together sit in one space, the
+      **embedding space**. Its key property is designed in by training: **similar items are close**.
+      That turns many questions into geometry:
+
+      - **Search by meaning.** Embed a query, then return the items whose embeddings are nearest,
+        just like k-nearest neighbors (Module 6) in a learned space. This is how dense search
+        (Module 22) finds documents that mean the same thing but use different words.
+      - **Grouping.** Clustering embeddings finds groups of similar items without labels.
+      - **Matching across kinds of data.** Some models put images and text in one shared embedding
+        space, so a caption and a matching photo land close together (CLIP, Module 20).
+
+      Closeness is usually measured by cosine similarity, which ignores vector length.
+
+      Two cautions. The space only means something within one model: points from two different
+      models are on unrelated axes. And "similar" means similar for the training task, which may not be
+      the similarity you care about.
+
+      **Embedding space vs latent space.** The terms overlap heavily and are often used
+      interchangeably, as the note below does. When people distinguish them, "embedding space"
+      stresses comparing and retrieving items, and "latent space" (next lesson) stresses the
+      compressed internal code a model uses to rebuild or generate data.
+    example: |
+      Using the made-up embeddings from the previous concept, search for the nearest neighbours of the
+      query "kitten" (0.6, 0.7, 0.3) by cosine similarity:
+
+      | Item | Cosine with kitten |
+      | --- | --- |
+      | puppy (0.7, 0.7, 0.2) | ≈ 0.99 |
+      | dog (0.8, 0.6, 0.1) | ≈ 0.95 |
+      | invoice (−0.1, 0.2, 0.9) | ≈ 0.39 |
+
+      The top 2 results are puppy and dog. No one wrote a rule saying kittens are like puppies; the
+      layout of the space says it.
+    confusions: "The embedding space is the space, an embedding is one point in it. It is not a feature space: no person picked its axes. It is closely related to a latent space; the words are often swapped, with 'embedding space' leaning toward comparison and search, 'latent space' toward compression and generation."
+    disambiguation: "Embedding space here means a learned space built so that distance reflects similarity, used to compare and search items. A latent space (next lesson) is the compressed space of internal codes a network uses to rebuild or generate data; the two overlap and are often used interchangeably. A feature space (Module 4) has axes that people chose."
+    # The only note mentioning embedding space is the latent-space note, which treats the two terms
+    # as interchangeable. That matches common usage, so no correction; the nuance is taught above.
+    notesOriginal: |
+      latent space: hidden raw data that are compressed into a map by an encoder (embedding space used interchangeably), related points are grouped together
+    notesCorrection: null
+
+  - id: representation-learning
+    term: "Representation learning"
+    aliases: ["feature learning"]
+    lessonId: dl-representations-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [feature, deep-learning, embedding]
+    related: [self-supervised-learning, transfer-learning, pretraining, contrastive-learning, autoencoder, backbone]
+    compareWith: []
+    bridges:
+      - conceptId: feature
+        relation: fixes-flaw-in
+        sentence: "Module 4's features were designed by people, which is slow and misses patterns no one thinks of; representation learning lets the model learn its own features from raw data."
+      - conceptId: embedding
+        relation: extends
+        sentence: "An embedding is one kind of learned representation; representation learning is the general goal of learning such vectors for any input."
+    definition: "Learning useful features automatically from raw data, instead of having people design them. The learned features, called representations, are vectors that make later tasks easier."
+    analogy: "A new radiologist is not given a checklist of what to look for; they study thousands of scans and gradually learn to see the patterns that matter. What they learn transfers: a doctor trained on chest X-rays picks up hand X-rays far faster than a beginner."
+    analogyLimit: "The doctor can explain the patterns in words. A network's learned features are columns of numbers that usually have no readable meaning, and whether they transfer depends on how similar the new data is to the old."
+    simpleExplanation: null
+    deepExplanation: |
+      Classical machine learning depends on **features** (Module 4) that people design: for a photo,
+      someone might hand-write code that counts edges or measures colours. Good features matter more
+      than the choice of model, and designing them is slow, needs expert knowledge, and misses
+      patterns nobody thought of.
+
+      **Representation learning** hands that job to the model. Feed it raw data (pixels, characters,
+      audio samples) and let training discover which features help. In a deep network (Module 8), each
+      layer turns the previous layer's output into a new vector, a new **representation** of the input.
+      Early layers in an image network tend to respond to edges and colours, later layers to parts and
+      whole objects. Deep learning is, at heart, representation learning done in many stages.
+
+      **Why it matters beyond one task.** A good representation is reusable. A network trained on one
+      large dataset can hand its inner vectors to a new, small task, which is the idea behind transfer
+      learning and pretraining (Module 9). A common test of quality is a **linear probe**: freeze the
+      network, then train only a simple linear model on its representations. If that works well, the
+      useful information is easy to read off.
+
+      This module covers the main ways to learn representations: as a side effect of a task
+      (embeddings), by reconstruction (autoencoders) and by comparison (contrastive learning).
+    example: |
+      A real turning point: in the 2012 ImageNet image-recognition competition, most entries used
+      hand-designed image features. AlexNet, a deep network that learned its features straight from
+      pixels, cut the top-5 error rate (the share of images whose true label was not among the model's
+      5 best guesses) to about 15%, against about 26% for the best hand-designed entry. Within a few
+      years, learned features had replaced hand-designed ones in most image tasks.
+    confusions: "Representation learning is a goal, not one algorithm: embeddings, autoencoders and contrastive learning are all ways to do it. It is not the same as dimensionality reduction, though learned representations are often smaller than the input. And hand-designed features are not obsolete: for tables of measured values, they still work well."
+
+  - id: encoder
+    term: "Encoder"
+    aliases: ["encoder network"]
+    lessonId: dl-representations-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [representation-learning, multilayer-perceptron, embedding]
+    related: [decoder, autoencoder, encoder-vs-decoder-models, bi-encoder, clip, unet, backbone, transfer-learning]
+    compareWith: [decoder]
+    bridges:
+      - conceptId: representation-learning
+        relation: extends
+        sentence: "An encoder is the piece of a network that does representation learning's job: it turns a raw input into a learned representation."
+      - conceptId: multilayer-perceptron
+        relation: special-case-of
+        sentence: "The simplest encoder is a multilayer perceptron whose layers get narrower, so each layer passes on fewer, more abstract numbers."
+    definition: "The part of a network that turns a raw input, such as an image or a sentence, into a compact vector representation. Its output is the input's embedding or code."
+    analogy: "An encoder is like an analyst who reads a 50-page report and writes a one-paragraph brief for the boss. The brief keeps what matters for decisions and drops the rest, and different reports produce different briefs."
+    analogyLimit: "The brief is in words anyone can read; an encoder's output is a vector whose entries mean nothing on their own. And what 'matters' is not judged by the encoder: it is set entirely by what the training objective rewarded."
+    simpleExplanation: null
+    deepExplanation: |
+      An **encoder** maps an input $\mathbf{x}$ to a vector $\mathbf{z}$, usually much shorter than the
+      input. It is a stack of layers (Module 8) whose output is the representation.
+
+      **Why have one.** Raw inputs are large and redundant: neighbouring pixels are nearly equal, and
+      many sentences say the same thing. The encoder compresses this into numbers that capture what the
+      training task needed. That vector can then be compared (search, clustering), fed to a small model
+      (a classifier), or passed to a **decoder** (next lesson) that builds an output from it.
+
+      **What it looks like.** For images, an encoder is typically a stack of layers that shrink the
+      image while extracting more abstract patterns (convolutional networks, Module 16). For text, it is
+      usually a transformer (Module 11). For tables, a multilayer perceptron with narrowing layers.
+
+      **Where the name shows up.**
+
+      - In an **autoencoder** (next lesson), the encoder is trained together with a decoder.
+      - In models such as CLIP (Module 20), separate image and text encoders map both kinds of data
+        into one embedding space.
+      - In segmentation networks such as U-Net (Module 18), the encoder is the shrinking half.
+
+      Careful: transformer models also use "encoder" for a specific design (encoder-only models such as
+      BERT, Module 11). That is the same idea, input in, representation out, applied to text.
+    example: |
+      A 28 × 28 grayscale image of a handwritten digit is 784 pixel values. A simple encoder:
+
+      1. Flatten the image to a 784-entry vector.
+      2. A layer from 784 to 256 numbers: $784 \times 256 = 200{,}704$ weights plus 256 biases, so
+         200,960 parameters.
+      3. A layer from 256 to 32 numbers: $256 \times 32 + 32 = 8{,}224$ parameters.
+
+      Output: a 32-number code, 24.5 times fewer numbers than the image, computed by 209,184 learned
+      parameters.
+    confusions: "An encoder is not a fixed encoding scheme like one-hot or JPEG; it is learned. It is not the whole model: its output usually goes on to a decoder, a classifier or a similarity search. And the transformer sense of 'encoder-only model' (Module 11) is one specific architecture, not a different idea."
+
+  # ===========================================================================
+  # Lesson 2: Autoencoders and latent spaces
+  # ===========================================================================
+  - id: decoder
+    term: "Decoder"
+    aliases: ["decoder network"]
+    lessonId: dl-representations-2
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [encoder]
+    related: [autoencoder, encoder-vs-decoder-models, unet, upsampling, vae, gan]
+    compareWith: [encoder]
+    bridges:
+      - conceptId: encoder
+        relation: contrasts
+        sentence: "A decoder runs the encoder's direction in reverse: it takes a compact vector and expands it into a full-size output."
+    definition: "The part of a network that turns a compact vector representation back into a full output, such as an image, a sentence or a segmentation mask. It usually mirrors an encoder."
+    analogy: "A jazz musician playing a full song from a one-page chord chart: the chart is short, and the musician's learned skill fills in every note. A good chart plus a skilled player rebuilds the song."
+    analogyLimit: "A musician improvises differently each night; a standard decoder gives the same output for the same input vector. And its 'skill' covers only what it saw in training: give it a code unlike any it learned from and the output can be nonsense."
+    simpleExplanation: null
+    deepExplanation: |
+      A **decoder** maps a short vector $\mathbf{z}$ to a large output $\hat{\mathbf{x}}$ (read "x-hat",
+      meaning an estimate of $\mathbf{x}$). Structurally it is often an encoder in reverse: layers that
+      get wider, or, for images, layers that grow the picture back to full size (upsampling,
+      Module 16).
+
+      **Why it is needed.** Many tasks need a large output, not a label: a full image, a mask with one
+      value per pixel, a translated sentence. The encoder squeezes the input into a code; the decoder
+      must produce every output number from that code, so the code has to carry the information the
+      output needs.
+
+      **Where it appears.**
+
+      - In an **autoencoder** (next concept), the decoder rebuilds the original input.
+      - In segmentation networks such as U-Net (Module 18), the decoder grows feature maps back into a
+        per-pixel mask.
+      - In image generators (Module 24), a decoder turns a vector, sometimes random, into a new image.
+
+      As with encoders, transformers use "decoder" for a specific design (decoder-only models such as
+      GPT, Module 11), which generates text one piece at a time. The general idea, representation in,
+      full output out, is the same.
+    example: |
+      Mirroring the encoder from lesson 1: take the 32-number code, apply a layer from 32 to 256 numbers
+      ($32 \times 256 + 256 = 8{,}448$ parameters), then a layer from 256 to 784 numbers
+      ($256 \times 784 + 784 = 201{,}488$ parameters), and reshape the 784 numbers into a 28 × 28 image.
+    confusions: "A decoder is not 'the encoder run backwards' in the sense of undoing it exactly; it is a separate network with its own learned weights. Its output is an estimate, not a perfect copy. And 'decoder-only' language models (Module 11) are one specific use of the word."
+
+  - id: autoencoder
+    term: "Autoencoder"
+    aliases: ["AE"]
+    lessonId: dl-representations-2
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [encoder, decoder, mean-squared-error, self-supervised-learning, principal-component-analysis]
+    related: [bottleneck-encoder-decoder, latent-space, vae, outlier, representation-learning, unet]
+    compareWith: [principal-component-analysis]
+    bridges:
+      - conceptId: self-supervised-learning
+        relation: special-case-of
+        sentence: "An autoencoder is self-supervised learning in its purest form: the label for each example is the example itself."
+      - conceptId: principal-component-analysis
+        relation: extends
+        sentence: "Like PCA, it compresses data into a few numbers that keep as much as possible; because its layers are nonlinear, it can follow curved structure that PCA's straight axes miss."
+      - conceptId: encoder
+        relation: extends
+        sentence: "It joins an encoder to a decoder and trains both together, so the encoder learns codes the decoder can rebuild the input from."
+    definition: "A network that squeezes its input into a small code with an encoder, then rebuilds the input from that code with a decoder. It is trained only to make the rebuilt copy match the original."
+    analogy: "Two players describe faces over a phone line with a 30-word limit. The describer looks at a face and picks words; the sketch artist draws from those words alone; both are scored on how close the sketch is to the real face. Over many rounds they settle on the words that carry the most about a face."
+    analogyLimit: "The players use human words they already share. The encoder and decoder invent their code together from scratch, as numbers with no readable meaning, and they only work well on inputs like the ones they practised on."
+    simpleExplanation: |
+      An autoencoder has two halves. The encoder squeezes the input through a narrow middle into a few
+      numbers, and the decoder tries to rebuild the original input from those numbers alone. Training
+      compares the rebuilt copy with the original and adjusts both halves to make them match. Because
+      the middle is narrow, the network cannot simply copy; it has to learn what is typical about the
+      data so it can store each input briefly. No labels are needed, because the input is its own target.
+    deepExplanation: |
+      **The setup.** An encoder $f$ maps input $\mathbf{x}$ to a code $\mathbf{z} = f(\mathbf{x})$; a
+      decoder $g$ maps the code back to a reconstruction $\hat{\mathbf{x}} = g(\mathbf{z})$. Training
+      minimizes the **reconstruction error**, usually the mean squared error (Module 5):
+
+      $$L = \frac{1}{n} \sum_{i=1}^{n} (x_i - \hat{x}_i)^2$$
+
+      where $n$ is the number of entries in the input (784 for a 28 × 28 image), $x_i$ is entry $i$ of
+      the input and $\hat{x}_i$ the matching entry of the reconstruction.
+
+      **Why the narrow middle.** If the code were as large as the input, the network could learn to
+      copy and would learn nothing useful. Making the code small (the **bottleneck**, next concept)
+      forces it to keep only what is needed to rebuild typical inputs: in digit images, stroke shapes
+      rather than each pixel.
+
+      **The link to PCA.** An autoencoder with no nonlinear activations and MSE loss learns a code that
+      spans the same subspace as the top principal components (Module 6). With nonlinear layers it can
+      capture curved structure, which is its main advantage, at the cost of slower training and no
+      neat ranking of components.
+
+      **Uses.**
+
+      - **Compression and features:** the code is a learned representation for other tasks.
+      - **Denoising:** a **denoising autoencoder** gets a corrupted input but is scored against the
+        clean one, so it learns to remove noise.
+      - **Anomaly detection:** trained on normal data, it rebuilds normal inputs well and unusual ones
+        badly, so a high reconstruction error flags an outlier.
+
+      **Edge cases.** An overly wide or overly powerful autoencoder can still memorize instead of
+      learning structure, so code size is a key setting. And a plain autoencoder is a poor generator:
+      its codes are scattered with gaps, so decoding a random code often gives garbage. The variational
+      autoencoder (Module 24) fixes this by organizing the code space.
+    example: |
+      A tiny 4-pixel input $\mathbf{x} = (0.9, 0.1, 0.8, 0.2)$ is rebuilt as
+      $\hat{\mathbf{x}} = (0.8, 0.2, 0.8, 0.4)$ (made-up values).
+
+      - Differences: $0.1, -0.1, 0, -0.2$.
+      - Squares: $0.01, 0.01, 0, 0.04$, sum $0.06$.
+      - Reconstruction error: $0.06 / 4 = 0.015$.
+
+      **Anomaly check (made-up numbers):** an autoencoder trained on photos of good circuit boards
+      rebuilds new good boards with errors around 0.01 to 0.02. A board with a missing chip gets 0.2,
+      because the network never learned to draw that defect, so it stands out.
+
+      With the lesson's running example, the code holds 32 numbers per 784-pixel image: 24.5 times
+      fewer.
+    confusions: "An autoencoder is not a classifier and needs no labels. It is not a good image generator on its own (that is the VAE, Module 24). It is not U-Net: U-Net's skip connections carry detail around the narrow middle, which would let an autoencoder cheat. And it is not lossless compression: the rebuilt copy is close, not exact."
+    visual:
+      kind: diagram
+      spec: "Hourglass shape: a 28x28 digit image on the left, encoder layers narrowing (784 -> 256 -> 32), a small labelled code vector in the middle (the bottleneck), decoder layers widening (32 -> 256 -> 784), and a slightly blurrier copy of the digit on the right. A curved arrow from output back to input labelled 'reconstruction error: compare and adjust both halves'."
+
+  - id: bottleneck-encoder-decoder
+    term: "Bottleneck (encoder-decoder)"
+    aliases: ["encoder-decoder bottleneck", "autoencoder bottleneck"]
+    lessonId: dl-representations-2
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [autoencoder]
+    related: [latent-space, bottleneck-layer, system-bottleneck, unet, vae, encoder-decoder-skip-connections]
+    compareWith: [bottleneck-layer]
+    bridges:
+      - conceptId: autoencoder
+        relation: extends
+        sentence: "The bottleneck is the narrow middle of the autoencoder you just met; its size decides how much the code can hold."
+    definition: "The narrowest point in the middle of an encoder-decoder network, where the whole input is squeezed into a small code. Everything the decoder knows about the input must pass through it."
+    analogy: "The narrow waist of an hourglass: every grain must pass through it, and the waist's width sets how much can flow at once."
+    analogyLimit: "Sand goes through an hourglass unchanged; data reaching the bottleneck has been transformed into a compact code. And the waist does not choose which grains pass, whereas the network learns what to keep."
+    simpleExplanation: null
+    deepExplanation: |
+      In an encoder-decoder network, the encoder's layers get narrower and the decoder's get wider
+      again. The narrowest layer between them is the **bottleneck**, and its output is the **code**
+      (also called the latent code or latent representation).
+
+      **Why it matters.** The decoder sees nothing but the code, so the bottleneck's size controls what
+      the network can learn:
+
+      - **Too wide** (as large as the input or more): the network can pass the input straight through
+        and learns little about structure.
+      - **Too narrow:** too little information fits, and reconstructions come out blurry, keeping only
+        the broadest shapes.
+      - **In between:** the network must keep the most important patterns and drop detail and noise.
+
+      Code size is therefore a hyperparameter, tuned like any other.
+
+      **When there are skip connections.** Some encoder-decoder networks, such as U-Net (Module 18),
+      add skip connections that carry detail from encoder to decoder around the bottleneck. That is
+      what you want for sharp segmentation masks, but it means the bottleneck no longer has to hold
+      everything, so such networks are not used to learn compressed codes.
+    example: |
+      Digit images (784 numbers) through autoencoders with different bottleneck sizes (illustrative):
+
+      - Code of 2 numbers: digits come back as blurry blobs; 3, 5 and 8 often look alike.
+      - Code of 32 numbers: digits are clearly readable, with fine stroke detail smoothed away.
+      - Code of 1,000 numbers: larger than the input, so the network can learn to copy, and the code
+        is not a useful summary.
+    confusions: "This bottleneck is a deliberate design choice that forces compression. It is not the ResNet bottleneck layer (Module 8), which shrinks and re-expands the number of features inside a block to save computation, with a skip connection around it. And it is not a system bottleneck (Module 30), the slowest part of a computer system."
+    disambiguation: "Bottleneck here means the narrow middle of an encoder-decoder network, where the whole input is squeezed into a small code. A bottleneck layer (Module 8) is a building block in deep ResNets that shrinks the number of features, does its main work, then expands them again to save computation, while a skip connection carries information around it. A system bottleneck (Module 30) is the slowest part of a computer system, which limits its overall speed."
+
+  - id: latent-space
+    term: "Latent space"
+    aliases: []
+    lessonId: dl-representations-2
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [bottleneck-encoder-decoder, autoencoder, embedding-space, feature-space]
+    related: [latent-dynamics, vae, latent-diffusion, gan, principal-component-analysis, dimensionality-reduction-visualization]
+    compareWith: [embedding-space, feature-space]
+    bridges:
+      - conceptId: bottleneck-encoder-decoder
+        relation: extends
+        sentence: "Each input's bottleneck code is one point; the latent space is the space of all those codes."
+      - conceptId: embedding-space
+        relation: contrasts
+        sentence: "Both are learned spaces where similar inputs sit close; an embedding space is built for comparing items, a latent space is the compressed code a model uses to rebuild or generate data."
+      - conceptId: feature-space
+        relation: contrasts
+        sentence: "A feature space has axes people chose; a latent space's axes were invented by the network and usually have no names."
+    definition: "The space of compressed internal codes a network learns, such as all possible outputs of an autoencoder's bottleneck. Each input becomes one point, and similar inputs land near each other."
+    analogy: "A latent space is like a recipe card system for a bakery. Every cake can be written as a short card (amounts of flour, sugar, cocoa, baking time), and the baker can bake any card back into a cake. Cards for similar cakes look similar, and a card halfway between a chocolate and a vanilla card bakes something in between."
+    analogyLimit: "Recipe cards have labelled fields people understand. Latent axes are learned and usually unlabelled, one axis may mix several properties, and 'halfway' cards only bake something sensible where the training data was dense."
+    simpleExplanation: null
+    deepExplanation: |
+      "Latent" means hidden. An encoder maps every input to a short code, and all possible codes form
+      the **latent space**: a learned, compressed space with one point per input. The note's
+      description, "compressed into a map by an encoder, related points grouped together", is the core
+      idea.
+
+      **Why it is useful.**
+
+      - **It is small.** Working with 32 numbers is far cheaper than with 784 pixels, or with millions
+        in a large photo. Latent diffusion models (Module 24) generate images in a latent space for
+        exactly this reason, then decode the result to pixels.
+      - **It is organized.** Similar inputs get similar codes, so nearness means similarity.
+      - **You can move in it.** Pick two codes and walk the straight line between them; decoding the
+        points along the way gives a gradual morph from one input to the other (interpolation).
+        Certain directions can line up with recognizable changes, such as stroke thickness in digits.
+        Averaging pixels instead would just blend two images on top of each other.
+
+      **Limits.** In a plain autoencoder, the latent space has gaps: regions no training input mapped
+      to, which decode to nonsense. Variational autoencoders (Module 24) make the space smooth enough
+      to sample from. And the axes are rarely meaningful one at a time.
+
+      **Latent vs embedding space.** They overlap heavily, and many people use the terms
+      interchangeably. When they are distinguished, "latent space" stresses an internal compressed
+      code used for rebuilding or generating, and "embedding space" stresses comparing and searching
+      items.
+    example: |
+      An autoencoder with a 2-number bottleneck maps one image of a "1" to $\mathbf{z}_a = (1.0, -2.0)$
+      and an image of a "7" to $\mathbf{z}_b = (3.0, 2.0)$ (made-up codes). Points on the line between
+      them are $\mathbf{z}_a + t(\mathbf{z}_b - \mathbf{z}_a)$, with $t$ from 0 to 1 and
+      $\mathbf{z}_b - \mathbf{z}_a = (2.0, 4.0)$:
+
+      | $t$ | Code | Decoded image (typical) |
+      | --- | --- | --- |
+      | 0 | (1.0, −2.0) | the "1" |
+      | 0.25 | (1.5, −1.0) | a "1" starting to bend |
+      | 0.5 | (2.0, 0.0) | a shape between 1 and 7 |
+      | 0.75 | (2.5, 1.0) | a "7" with a short top bar |
+      | 1 | (3.0, 2.0) | the "7" |
+    confusions: "'Latent' means hidden, not late. A latent space is a space, a latent code is one point in it. It overlaps heavily with an embedding space and is often used interchangeably; the distinction, when made, is emphasis (compression and generation vs comparison). It is not a feature space, whose axes people chose."
+    disambiguation: "Latent space here means the compressed space of internal codes a network learns, such as its bottleneck outputs, used to rebuild or generate data. An embedding space (lesson 1) is a learned space built for comparing and searching items; the two overlap and are often used interchangeably. A feature space (Module 4) has axes that people chose."
+    visual:
+      kind: interactive
+      spec: "A 2D latent-space scatter of digit codes coloured by digit. The learner drags a point across the plane and sees the decoded 28x28 image update live; a second mode picks two points and plays the interpolation between them. Empty regions are shaded to show where decodes become garbled."
+    # From source-notes/tech_and_ml_notes.md. Loose wording ("hidden raw data") but right in spirit,
+    # and the two terms really are often used interchangeably, so no correction; nuance taught above.
+    notesOriginal: |
+      latent space: hidden raw data that are compressed into a map by an encoder (embedding space used interchangeably), related points are grouped together
+    notesCorrection: null
+
+  - id: latent-dynamics
+    term: "Latent dynamics"
+    aliases: ["latent dynamics model"]
+    lessonId: dl-representations-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [latent-space, encoder, decoder]
+    related: [world-model, time-series, neural-ode, ordinary-differential-equation, sequence-data, rnn]
+    compareWith: []
+    bridges:
+      - conceptId: latent-space
+        relation: extends
+        sentence: "A latent space gives a snapshot one compact point; latent dynamics adds time, learning how that point moves from one moment to the next."
+    definition: "How a system's compact latent code changes over time, and the learned model that predicts it. Instead of predicting the next full observation, the model predicts the next point in latent space."
+    analogy: "A weather forecaster does not track every air molecule; they track a handful of numbers such as pressure, temperature and wind, and predict how those numbers change hour by hour. Latent dynamics does the same with a compact learned state instead of raw pixels."
+    analogyLimit: "The forecaster's numbers have physical meaning that people chose. A latent state is learned and unlabelled, and its usefulness depends entirely on whether the encoder kept what matters for predicting the future."
+    simpleExplanation: null
+    deepExplanation: |
+      Many problems are about change over time: a robot moving, a video playing, a patient's
+      measurements drifting. Predicting the next raw observation (every pixel of the next frame) is
+      expensive and wasteful, because most pixels are background that barely changes.
+
+      **The idea.** Encode each observation into a latent code $\mathbf{z}_t$ ($t$ is the time step).
+      Then learn a small model that predicts the next code from the current one, and optionally from
+      an action $\mathbf{a}_t$ the agent takes:
+
+      $$\mathbf{z}_{t+1} \approx h(\mathbf{z}_t, \mathbf{a}_t)$$
+
+      Here $h$ is a learned network, the **latent dynamics model**. A decoder can turn predicted codes
+      back into observations when needed, for checking or display.
+
+      **Why it is useful.** Predicting a few dozen numbers per step is cheap, so the model can roll
+      forward many steps to "imagine" futures. That is the heart of a **world model** in reinforcement
+      learning (Module 23): an agent plans by trying actions inside its learned latent simulator
+      instead of the real world. The same idea appears in video prediction, and in neural ODEs
+      (Module 12), which model the latent state as changing smoothly in continuous time.
+
+      **Caution.** Small prediction errors compound over long rollouts, so imagined futures drift
+      from reality the further ahead they go.
+    example: |
+      A robot's camera gives 64 × 64 colour frames: $64 \times 64 \times 3 = 12{,}288$ numbers each. An
+      encoder compresses each frame to a 32-number latent code, 384 times fewer. The dynamics model
+      takes the current code plus the motor command and predicts the next code. To plan, the robot
+      tries 10 candidate command sequences, rolls each forward 20 steps in latent space (only 32
+      numbers per step), and picks the sequence whose predicted end state is closest to its goal
+      without ever rendering a pixel.
+    confusions: "Latent dynamics is not time-series forecasting on raw values: it predicts in a learned compact space. It is not the whole world model either: a world model typically bundles an encoder, the latent dynamics and often a reward predictor. And 'dynamics' means change over time, not anything to do with dynamic programming."
+    # From source-notes/tech_and_ml_notes.md. Accurate; expanded above.
+    notesOriginal: |
+      latent dynamics: calculates and predicts how data in latent space evolve over time
+    notesCorrection: null
+
+  # ===========================================================================
+  # Lesson 3: Shaping and seeing embedding spaces
+  # ===========================================================================
+  - id: contrastive-learning
+    term: "Contrastive learning"
+    aliases: []
+    lessonId: dl-representations-3
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [self-supervised-learning, embedding-space, cosine-similarity, encoder, data-augmentation]
+    related: [contrastive-loss, clip, zero-shot-classification, representation-learning, pretraining, bi-encoder, dense-search]
+    compareWith: [contrastive-loss]
+    bridges:
+      - conceptId: self-supervised-learning
+        relation: special-case-of
+        sentence: "It is a kind of self-supervised learning (Module 4) whose made-up task is 'which of these belong together?', with the answer taken from the data itself."
+      - conceptId: embedding-space
+        relation: extends
+        sentence: "Instead of hoping a good embedding space appears as a side effect, contrastive learning shapes the space directly: matching items close, others far."
+      - conceptId: cosine-similarity
+        relation: extends
+        sentence: "Closeness is scored with cosine similarity from Module 1: training raises it for matching pairs and lowers it for the rest."
+    definition: "A way to learn an embedding space by pulling matching pairs of items together and pushing non-matching items apart. The pairs come from the data itself, such as two edited copies of one photo, or a photo and its caption."
+    analogy: "A matching game: you are shown a photo of a person and must pick the same person out of a line-up of strangers, from a photo with different lighting and a different haircut. To win often, you learn what really identifies a face (eye shape, jaw line) and learn to ignore lighting and hair."
+    analogyLimit: "You already know what faces are. The network starts knowing nothing and discovers features only by playing this game millions of times. And some 'strangers' in its line-up may really be the same kind of thing, such as two different dogs, which it is wrongly told to push apart."
+    simpleExplanation: |
+      Contrastive learning trains an encoder by comparison. It is shown pairs that belong together,
+      such as two differently cropped copies of one photo, or a photo and the caption posted with it.
+      The encoder is rewarded when the two members of a pair get close embeddings, and when they are far
+      from everything else in the batch. Nobody labels anything: the data says which items form a pair.
+      To win this game, the encoder must learn what really makes things alike, which gives an embedding
+      space that is useful for search and for other tasks.
+    deepExplanation: |
+      **Positives and negatives.** Each training example is an **anchor** with one **positive** (an item
+      that should match it) and many **negatives** (items that should not). Positives come free:
+
+      - **Two views of one item.** Apply random data augmentation (Module 9), such as crops, colour
+        changes and blur, to one photo twice. Methods such as SimCLR treat the two results as a pair.
+      - **Naturally paired data.** A photo and its caption, an audio clip and its transcript. CLIP
+        (Module 20) learned from hundreds of millions of image-caption pairs from the web.
+
+      Negatives are usually just the other items in the same batch.
+
+      **One training step (two-encoder version, as in CLIP).**
+
+      1. Take a batch of $N$ pairs; encode the images and the captions into vectors of equal length,
+         scaled to length 1.
+      2. Compute all $N \times N$ cosine similarities. The $N$ on the diagonal are positives, the other
+         $N^2 - N$ are negatives.
+      3. Apply the **contrastive loss** (next concept), which is low when each positive beats all the
+         negatives in its row and column.
+      4. Backpropagate and update both encoders.
+
+      **Why negatives are needed.** If training only pulled positives together, the encoder could map
+      every input to the same vector: every pair would match perfectly and the embedding would be
+      useless. This failure is called **collapse**. Pushing negatives apart prevents it. (Some later
+      methods avoid explicit negatives with other tricks, but the danger is the same.)
+
+      **What the augmentations decide.** The encoder learns to ignore whatever the augmentations
+      change. Random colour changes teach it that colour does not matter, which is bad if your later
+      task is telling ripe from unripe fruit.
+
+      **Edge cases.** **False negatives**: two different dog photos in one batch get pushed apart even
+      though they are alike. More negatives per batch usually helps, so batches are large.
+
+      **After training,** the encoder is reused: as features for a small classifier, for search, or,
+      with paired text, for **zero-shot classification** (Module 20), where a photo is compared with
+      captions such as "a photo of a dog" for classes never trained on.
+    example: |
+      A batch of 3 image-caption pairs. Cosine similarities after some training (made-up numbers):
+
+      | | "a dog on a beach" | "a red bicycle" | "a bowl of soup" |
+      | --- | --- | --- | --- |
+      | dog photo | **0.31** | 0.12 | 0.05 |
+      | bicycle photo | 0.08 | **0.29** | 0.10 |
+      | soup photo | 0.02 | 0.11 | **0.27** |
+
+      The 3 bold diagonal entries are positives; the other $3^2 - 3 = 6$ are negatives. Training pushes
+      the diagonal up and everything else down. Each row's positive already beats its negatives, so the
+      loss is moderate and will keep shrinking as the gaps widen. With $N = 1{,}000$ pairs per batch, the
+      same step would use 1,000 positives and 999,000 negatives.
+    confusions: "Contrastive learning is the training approach; contrastive loss is the formula it minimizes. It is usually self-supervised, not supervised: no one labels classes. It is not clustering: it learns an encoder, and clusters may appear in the space as a result. And CLIP uses it to embed and match images and text; it does not generate text."
+    visual:
+      kind: diagram
+      spec: "Top: two augmented crops of one dog photo pass through the same encoder; their two points in a 2D embedding space are pulled together by an arrow, while points from other photos in the batch are pushed away. Bottom: an N x N similarity grid for image-caption pairs with the diagonal highlighted as positives and the rest shaded as negatives."
+
+  - id: contrastive-loss
+    term: "Contrastive loss"
+    aliases: []
+    lessonId: dl-representations-3
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [contrastive-learning, cross-entropy, softmax, loss-function]
+    related: [clip, cosine-similarity, temperature-sampling, focal-loss, euclidean-distance]
+    compareWith: [contrastive-learning]
+    bridges:
+      - conceptId: cross-entropy
+        relation: special-case-of
+        sentence: "The most common contrastive loss is cross-entropy from Module 5, where the 'correct class' is the positive and the other classes are the negatives in the batch."
+      - conceptId: softmax
+        relation: extends
+        sentence: "It runs the similarity scores through softmax (Module 8), turning them into the probability of picking the right partner."
+      - conceptId: contrastive-learning
+        relation: extends
+        sentence: "It turns contrastive learning's 'pull matching pairs together, push the rest apart' into one number that training can push down."
+    definition: "A loss function that is low when matching pairs have similar embeddings and non-matching items have dissimilar ones, and high otherwise. It is the objective that drives contrastive learning."
+    analogy: "A teacher grading the face line-up game: you score well only when you point at the right person with confidence, and you lose points for every stranger you rated as a close match."
+    analogyLimit: "A teacher grades one answer; the loss is computed for every anchor in a batch at once and averaged. And the grade is a smooth number that tells training which way to nudge every embedding, not just right or wrong."
+    simpleExplanation: null
+    deepExplanation: |
+      There are two main forms.
+
+      **1. Pairwise margin loss (the classic form).** For each pair, $d$ is the distance between the two
+      embeddings. A matching pair costs $d^2$, so it is pulled together. A non-matching pair costs
+      $\max(0, m - d)^2$, where the **margin** $m$ is a chosen distance: pairs closer than $m$ are pushed
+      apart, pairs already farther away cost nothing.
+
+      **2. InfoNCE (the modern form, used by SimCLR and CLIP).** For one anchor, let $s_+$ be its cosine
+      similarity with the positive and $s_j$ its similarity with each candidate $j$ (the positive and
+      all negatives). Then
+
+      $$L = -\log \frac{e^{s_+/\tau}}{\sum_j e^{s_j/\tau}}$$
+
+      The fraction is a softmax: the probability the model gives to picking the right partner out of the
+      batch. Taking $-\log$ makes this cross-entropy, so the loss is near 0 when the positive clearly wins
+      and large when a negative scores higher. $\tau$ (tau), the **temperature**, is a small positive
+      number that sharpens the scores: dividing by a small $\tau$ magnifies gaps between similarities.
+
+      **Where the labels come from.** Only which items form a pair, and that comes from the data: two
+      edited copies of one photo, or a photo and its caption. No one labels classes.
+    example: |
+      InfoNCE for one anchor with temperature $\tau = 0.5$ (made-up similarities):
+
+      **Good embedding:** positive 0.8, negatives 0.1 and 0.3. Scaled: 1.6, 0.2, 0.6.
+      $e^{1.6} \approx 4.95$, $e^{0.2} \approx 1.22$, $e^{0.6} \approx 1.82$; sum $\approx 8.00$.
+      Probability of the positive $\approx 4.95 / 8.00 \approx 0.62$; loss $= -\ln 0.62 \approx 0.48$.
+
+      **Bad embedding:** positive 0.1, negatives 0.8 and 0.3. Same sum; probability
+      $\approx 1.22 / 8.00 \approx 0.15$; loss $\approx 1.88$, about four times higher.
+
+      **Margin form** with $m = 1$: a non-matching pair at distance 0.4 costs $(1 - 0.4)^2 = 0.36$; at
+      distance 1.5 it costs 0. A matching pair at distance 0.4 costs $0.4^2 = 0.16$.
+    confusions: "Contrastive loss is the formula; contrastive learning is the whole training approach. It is mostly used without manual labels, not as a supervised loss on classes. Its InfoNCE form is cross-entropy over 'which item is my partner?', not over the dataset's classes. And its temperature is a training setting, unrelated to the temperature used when sampling text from a language model (Module 11), though both divide scores before a softmax."
+    # From source-notes/extra_terms.tsv (term and note joined with ": "). PRD accuracy correction applied.
+    notesOriginal: |
+      Contrastive Loss: loss function that rewards grouping similar things together or pushing dissimilar things apart. Punishes the opposite... (part of supervised learning), CLIP uses this for matching text to images ("dog smiling" to a picture of a happy dog)
+    notesCorrection: "Contrastive loss is mostly used in self-supervised learning, or on naturally paired data such as CLIP's image-caption pairs, with no manual labels. The only 'label' is which items form a pair, and it comes free from the data (two edited copies of one photo, or a photo and the caption posted with it). A supervised variant that uses class labels to choose positives exists, but it is the less common case."
+
+  - id: dimensionality-reduction-visualization
+    term: "Dimensionality reduction for visualization (t-SNE, UMAP)"
+    aliases: ["t-SNE", "UMAP"]
+    lessonId: dl-representations-3
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [principal-component-analysis, embedding-space, kl-divergence, k-nearest-neighbors]
+    related: [latent-space, curse-of-dimensionality, k-means-clustering, probability-distribution, gaussian-distribution]
+    compareWith: [principal-component-analysis]
+    bridges:
+      - conceptId: principal-component-analysis
+        relation: contrasts
+        sentence: "PCA keeps the directions of greatest spread with straight axes; t-SNE and UMAP bend the space freely to keep each point's nearest neighbours together, which gives clearer clusters but distorts distances."
+      - conceptId: embedding-space
+        relation: extends
+        sentence: "Embedding spaces have hundreds of dimensions no one can see; these methods draw them as a 2D map so you can look at their structure."
+      - conceptId: kl-divergence
+        relation: extends
+        sentence: "t-SNE uses KL divergence from Module 3 to measure how badly the 2D map's neighbour probabilities disagree with the original ones, and moves points to shrink it."
+    definition: "Nonlinear methods, mainly t-SNE and UMAP, that draw high-dimensional data as a 2D or 3D map in which each point's nearest neighbours stay nearby. They are for looking at data: sizes of clusters and distances between far-apart clusters are not meaningful."
+    analogy: "A seating plan for a huge wedding drawn on one sheet: the planner makes sure everyone sits next to their close friends and family. Tables of friends come out clearly, but where the tables sit relative to each other says little about how the groups relate."
+    analogyLimit: "A planner decides with care; t-SNE and UMAP follow an optimization that starts from a random or rough layout, so two runs can give different-looking maps. And unlike a seating plan, the map can make loose groups look like tight, separate tables."
+    simpleExplanation: |
+      An embedding space has hundreds of dimensions, which no one can picture. t-SNE and UMAP squash it
+      onto a flat 2D map. They care mostly about one thing: points that were close neighbours in the
+      original space should still be neighbours on the map. That makes groups of similar items show up as
+      clear islands, which is great for spotting structure. But to achieve it they stretch and shrink the
+      space unevenly, so the size of an island and the gap between two far islands do not mean anything.
+    deepExplanation: |
+      **Why not PCA?** PCA (Module 6) keeps the straight directions of greatest spread. Data in
+      embedding spaces usually lies along curved shapes, and two PCA axes often show one overlapping
+      blob. t-SNE and UMAP drop straight axes and instead try to keep **local neighbourhoods**.
+
+      **t-SNE** (t-distributed stochastic neighbour embedding):
+
+      1. In the original space, for each point $i$, turn distances into probabilities $p_{j|i}$ that
+         $i$ would pick $j$ as a neighbour, using a bell curve centred on $i$ (close points get high
+         probability). The curve's width is set per point by a `perplexity` setting, roughly the number
+         of neighbours each point pays attention to (often 5 to 50).
+      2. Place the points randomly in 2D and define matching probabilities $q_{ij}$ there, but with a
+         **heavy-tailed** curve (the Student's t-distribution) that falls off slowly with distance.
+      3. Move the 2D points by gradient descent to shrink the KL divergence (Module 3) between the
+         original probabilities and the 2D ones.
+
+      The heavy tail is the clever part: in 2D there is not enough room to keep every moderate distance,
+      so moderately dissimilar points are allowed to sit far apart, which separates clusters.
+
+      **UMAP** (uniform manifold approximation and projection) builds a nearest-neighbour graph in the
+      original space (each point linked to its $k$ nearest), then lays out a 2D graph whose links match
+      it. It is usually much faster than t-SNE on large datasets, can map new points onto an existing
+      map, and is often said to keep more of the large-scale layout, though far distances are still
+      unreliable.
+
+      **Reading the maps safely.**
+
+      - Points close on the map are likely close originally. The reverse is weaker.
+      - Cluster sizes and gaps between far clusters are not meaningful.
+      - Settings (perplexity, number of neighbours) and the random start change the picture; try
+        several before trusting a pattern.
+      - Poorly tuned runs can show clusters in data that has none.
+      - Use them to look, not to measure: do clustering or distance analysis in the original space.
+
+      A common recipe is PCA down to about 50 dimensions first (fast, removes noise), then t-SNE or UMAP
+      down to 2.
+    example: |
+      **Size of the job.** 10,000 sentence embeddings of 768 numbers each (7,680,000 numbers) become a 2D
+      map of 20,000 numbers.
+
+      **Why the heavy tail matters.** Compare how fast the two curves fall at a distance of 3 units:
+
+      - Bell curve (shape $e^{-d^2/2}$): $e^{-4.5} \approx 0.011$.
+      - Student's t with one degree of freedom (shape $1/(1 + d^2)$): $1/10 = 0.1$.
+
+      At that distance the t-curve still gives about 9 times more weight, so t-SNE can push moderately
+      dissimilar points far apart on the map without a big penalty, which opens up gaps between clusters.
+    confusions: "t-SNE and UMAP are for visualization, not general compression: their axes have no meaning, distances between far clusters are unreliable, and standard t-SNE cannot place new points without rerunning. They are not clustering algorithms: they draw a map, and any clusters you see should be checked in the original space. PCA is linear and keeps global spread; these are nonlinear and keep local neighbourhoods."
+    visual:
+      kind: interactive
+      spec: "Three panels of the same labelled high-dimensional dataset (e.g. digit embeddings): PCA to 2D (overlapping blobs), t-SNE (tight separated islands) and UMAP. A perplexity / neighbours slider and a 'rerun with new seed' button change the t-SNE and UMAP layouts, showing islands moving and resizing while membership stays stable."
+
+flashcards:
+  # --- embedding ------------------------------------------------------------
+  - id: embedding-t2m
+    kind: term_to_meaning
+    conceptId: embedding
+    front: "Embedding"
+    back: |
+      A learned vector that stands for an item (word, image, product, user). Training places items that
+      behave alike at nearby vectors, so similarity becomes closeness, compared with cosine similarity.
+
+      *Analogy:* a librarian shelving books by which ones are borrowed together, until shelf position
+      reveals the topic.
+  - id: embedding-m2t
+    kind: meaning_to_term
+    conceptId: embedding
+    front: "_____: a vector a model learns for each word, product or image, so that items that behave alike end up with nearby vectors."
+    back: "Embedding"
+  - id: embedding-cloze
+    kind: cloze
+    conceptId: embedding
+    front: "An embedding layer is a weight matrix with one _____ per item; looking up an item's embedding is the same as multiplying its one-hot vector by the matrix."
+    back: "row"
+
+  # --- embedding-space ------------------------------------------------------
+  - id: embedding-space-t2m
+    kind: term_to_meaning
+    conceptId: embedding-space
+    front: "Embedding space"
+    back: |
+      The learned space a model's embeddings live in, one point per item, arranged so that distance or
+      angle reflects similarity. Search becomes "find the nearest points".
+
+      *Analogy:* a city where shops that share customers drift next to each other.
+  - id: embedding-space-m2t
+    kind: meaning_to_term
+    conceptId: embedding-space
+    front: "_____: the whole space of a model's learned item vectors, where nearby points mean similar items and search means finding nearest neighbours."
+    back: "Embedding space"
+  - id: compare-embedding-space-latent-space
+    kind: compare
+    pairIds: [embedding-space, latent-space]
+    front: "Embedding space vs latent space: what is the difference?"
+    back: |
+      Both are learned spaces where similar inputs sit close, and the terms are often used interchangeably.
+      When distinguished: an **embedding space** is built for comparing and searching items (dense search,
+      CLIP); a **latent space** is the compressed internal code a model uses to rebuild or generate data
+      (autoencoders, latent diffusion).
+
+  # --- representation-learning ----------------------------------------------
+  - id: representation-learning-t2m
+    kind: term_to_meaning
+    conceptId: representation-learning
+    front: "Representation learning"
+    back: |
+      Learning useful features automatically from raw data instead of designing them by hand. Each layer
+      of a deep network produces a new representation; good ones transfer to new tasks.
+
+      *Analogy:* a radiologist who learns what to look for from thousands of scans, not from a checklist.
+  - id: representation-learning-m2t
+    kind: meaning_to_term
+    conceptId: representation-learning
+    front: "_____: letting a model discover its own features from raw pixels, text or audio, instead of people hand-designing them."
+    back: "Representation learning (feature learning)"
+
+  # --- encoder --------------------------------------------------------------
+  - id: encoder-t2m
+    kind: term_to_meaning
+    conceptId: encoder
+    front: "Encoder"
+    back: |
+      The part of a network that turns a raw input (image, sentence) into a compact learned vector, its
+      embedding or code.
+
+      *Analogy:* an analyst condensing a 50-page report into a one-paragraph brief.
+  - id: encoder-m2t
+    kind: meaning_to_term
+    conceptId: encoder
+    front: "_____: the network part that takes a 784-pixel image in and passes a 32-number learned summary out."
+    back: "Encoder"
+  - id: compare-decoder-encoder
+    kind: compare
+    pairIds: [decoder, encoder]
+    front: "Encoder vs decoder: what is the difference?"
+    back: |
+      An **encoder** turns a big input into a compact vector (image to code). A **decoder** turns a compact
+      vector into a big output (code to image, mask or sentence). Each has its own learned weights; the
+      decoder does not exactly undo the encoder.
+
+  # --- decoder --------------------------------------------------------------
+  - id: decoder-t2m
+    kind: term_to_meaning
+    conceptId: decoder
+    front: "Decoder"
+    back: |
+      The part of a network that expands a compact vector into a full output, such as an image, mask or
+      sentence. Usually mirrors an encoder.
+
+      *Analogy:* a musician playing a whole song from a one-page chord chart.
+  - id: decoder-m2t
+    kind: meaning_to_term
+    conceptId: decoder
+    front: "_____: the network part that takes a 32-number code and widens it, layer by layer, back into a 28 × 28 image."
+    back: "Decoder"
+
+  # --- autoencoder ----------------------------------------------------------
+  - id: autoencoder-t2m
+    kind: term_to_meaning
+    conceptId: autoencoder
+    front: "Autoencoder"
+    back: |
+      Encoder squeezes the input into a small code; decoder rebuilds the input from it; both are trained
+      to minimize reconstruction error. No labels: the input is its own target.
+
+      *Analogy:* describing faces over the phone in 30 words to a sketch artist, scored on the sketch.
+  - id: autoencoder-m2t
+    kind: meaning_to_term
+    conceptId: autoencoder
+    front: "_____: a network trained only to reproduce its own input at its output, after squeezing it through a narrow middle."
+    back: "Autoencoder"
+  - id: autoencoder-cloze
+    kind: cloze
+    conceptId: autoencoder
+    front: "Trained only on normal data, an autoencoder rebuilds unusual inputs badly, so a high _____ flags an anomaly."
+    back: "reconstruction error"
+  - id: compare-autoencoder-principal-component-analysis
+    kind: compare
+    pairIds: [autoencoder, principal-component-analysis]
+    front: "Autoencoder vs PCA: what is the difference?"
+    back: |
+      Both compress data into a few numbers that keep as much as possible. **PCA** finds straight,
+      ranked, uncorrelated axes in one exact calculation. An **autoencoder** learns a nonlinear encoder and
+      decoder by gradient descent, so it can follow curved structure. A linear autoencoder with MSE loss
+      learns the same subspace as PCA.
+
+  # --- bottleneck-encoder-decoder -------------------------------------------
+  - id: bottleneck-encoder-decoder-t2m
+    kind: term_to_meaning
+    conceptId: bottleneck-encoder-decoder
+    front: "Bottleneck (encoder-decoder)"
+    back: |
+      The narrowest layer in the middle of an encoder-decoder network, whose output is the code. Too wide
+      and the network can copy; too narrow and reconstructions blur.
+
+      *Analogy:* the waist of an hourglass that all the sand must pass through.
+  - id: bottleneck-encoder-decoder-m2t
+    kind: meaning_to_term
+    conceptId: bottleneck-encoder-decoder
+    front: "_____: the narrow middle of an autoencoder, where a 784-number image is squeezed down to 32 numbers before being rebuilt."
+    back: "Bottleneck (encoder-decoder)"
+  - id: compare-bottleneck-encoder-decoder-bottleneck-layer
+    kind: compare
+    pairIds: [bottleneck-encoder-decoder, bottleneck-layer]
+    front: "Encoder-decoder bottleneck vs ResNet bottleneck layer: what is the difference?"
+    back: |
+      The **encoder-decoder bottleneck** is the narrow middle of the whole network: everything about the
+      input must pass through it, which forces compression. A **bottleneck layer** (Module 8) is a block
+      inside a ResNet that briefly shrinks and re-expands the number of features to save computation, with a skip
+      connection around it, so nothing is forced to compress.
+
+  # --- latent-space ---------------------------------------------------------
+  - id: latent-space-t2m
+    kind: term_to_meaning
+    conceptId: latent-space
+    front: "Latent space"
+    back: |
+      The learned, compressed space of a network's internal codes (for example all bottleneck outputs).
+      Similar inputs land close; walking between two codes and decoding gives a smooth morph.
+
+      *Analogy:* a bakery's recipe cards: short, similar cakes have similar cards, and a card halfway
+      between two bakes something in between.
+  - id: latent-space-m2t
+    kind: meaning_to_term
+    conceptId: latent-space
+    front: "_____: the hidden, compressed space of codes inside an autoencoder, where you can pick two points, walk between them and decode a gradual morph."
+    back: "Latent space"
+
+  # --- latent-dynamics ------------------------------------------------------
+  - id: latent-dynamics-t2m
+    kind: term_to_meaning
+    conceptId: latent-dynamics
+    front: "Latent dynamics"
+    back: |
+      How a compact latent code changes over time, and the learned model that predicts the next code from
+      the current one (and an action). The core of world models.
+
+      *Analogy:* a forecaster predicting a few weather numbers, not every air molecule.
+  - id: latent-dynamics-m2t
+    kind: meaning_to_term
+    conceptId: latent-dynamics
+    front: "_____: predicting the robot's next 32-number compressed state from its current state and motor command, instead of predicting the next camera frame."
+    back: "Latent dynamics"
+
+  # --- contrastive-learning -------------------------------------------------
+  - id: contrastive-learning-t2m
+    kind: term_to_meaning
+    conceptId: contrastive-learning
+    front: "Contrastive learning"
+    back: |
+      Learning an embedding space by pulling matching pairs together and pushing non-matching items apart.
+      Pairs come free from the data: two augmented copies of one photo, or a photo and its caption.
+      Negatives prevent collapse.
+
+      *Analogy:* picking the same person out of a line-up from a photo with different lighting.
+  - id: contrastive-learning-m2t
+    kind: meaning_to_term
+    conceptId: contrastive-learning
+    front: "_____: training an encoder, without labels, so that two cropped copies of the same photo get close vectors and photos of other things get distant ones."
+    back: "Contrastive learning"
+  - id: contrastive-learning-cloze
+    kind: cloze
+    conceptId: contrastive-learning
+    front: "If contrastive training only pulled positives together, the encoder could map every input to the same vector. This failure is called _____."
+    back: "collapse"
+  - id: compare-contrastive-learning-contrastive-loss
+    kind: compare
+    pairIds: [contrastive-learning, contrastive-loss]
+    front: "Contrastive learning vs contrastive loss: what is the difference?"
+    back: |
+      **Contrastive learning** is the whole approach: how pairs are made (augmentations, image-caption
+      pairs), the encoders, the batches. **Contrastive loss** is the formula inside it that scores one
+      batch, such as InfoNCE or the margin loss, and that training pushes down.
+
+  # --- contrastive-loss -----------------------------------------------------
+  - id: contrastive-loss-t2m
+    kind: term_to_meaning
+    conceptId: contrastive-loss
+    front: "Contrastive loss"
+    back: |
+      A loss that is low when matching pairs are close and non-matching items far apart. Main forms: the
+      margin loss and InfoNCE, a softmax cross-entropy over "which item is my partner?". Mostly used
+      without manual labels.
+
+      *Analogy:* grading the line-up game, losing points for every stranger rated a close match.
+  - id: contrastive-loss-m2t
+    kind: meaning_to_term
+    conceptId: contrastive-loss
+    front: "_____: the objective CLIP minimizes so that each image's similarity with its own caption beats its similarity with every other caption in the batch."
+    back: "Contrastive loss"
+  - id: contrastive-loss-cloze
+    kind: cloze
+    conceptId: contrastive-loss
+    front: 'InfoNCE is $-\log$ of a softmax over similarities divided by the _____ $\tau$, which magnifies the gaps between scores.'
+    back: "temperature"
+
+  # --- dimensionality-reduction-visualization -------------------------------
+  - id: dimensionality-reduction-visualization-t2m
+    kind: term_to_meaning
+    conceptId: dimensionality-reduction-visualization
+    front: "Dimensionality reduction for visualization (t-SNE, UMAP)"
+    back: |
+      Nonlinear methods that draw high-dimensional data as a 2D map keeping each point's nearest
+      neighbours nearby. For looking only: cluster sizes and gaps between far clusters mean nothing.
+
+      *Analogy:* a wedding seating plan: friends sit together, but table placement says little.
+  - id: dimensionality-reduction-visualization-m2t
+    kind: meaning_to_term
+    conceptId: dimensionality-reduction-visualization
+    front: "_____: the nonlinear methods you run to turn 10,000 embeddings of 768 numbers into a 2D scatter plot that keeps neighbours together."
+    back: "t-SNE or UMAP (dimensionality reduction for visualization)"
+  - id: compare-dimensionality-reduction-visualization-principal-component-analysis
+    kind: compare
+    pairIds: [dimensionality-reduction-visualization, principal-component-analysis]
+    front: "t-SNE/UMAP vs PCA: what is the difference?"
+    back: |
+      **PCA** is linear: straight, ranked axes that keep global spread, reusable on new data, with
+      meaningful distances. **t-SNE and UMAP** are nonlinear: they keep local neighbourhoods, so clusters
+      show clearly, but axes, cluster sizes and far distances mean nothing. Use PCA to compress; use
+      t-SNE/UMAP to look.
+
+questions:
+  # ===========================================================================
+  # embedding
+  # ===========================================================================
+  - id: embedding-mcq-1
+    type: mcq
+    conceptIds: [embedding]
+    quickCheck: true
+    prompt: "Who decides the numbers in a word's embedding?"
+    options:
+      - text: "A linguist assigns one number per property, such as 'is an animal' or 'is plural'"
+        explanation: "That would be a hand-made feature vector. Embedding numbers are not chosen by people and usually have no named meaning."
+      - text: "The model learns them during training, so words that behave alike end up with similar vectors"
+        explanation: "Correct. The numbers start random and are adjusted by training until similar items sit close together."
+      - text: "They are fixed by the word's position in the dictionary, like a one-hot code"
+        explanation: "That is one-hot encoding, which puts every pair of words equally far apart. Embeddings are learned so that distance carries meaning."
+      - text: "They are computed from the word's letters, so similar spellings get similar vectors"
+        explanation: "Spelling is not the basis. 'Dog' and 'puppy' share no letters but get close embeddings because they are used in similar ways."
+    correctIndex: 1
+  - id: embedding-mcq-2
+    type: mcq
+    conceptIds: [embedding]
+    prompt: "Why do embeddings beat one-hot vectors for words, in terms of Module 1's cosine similarity?"
+    options:
+      - text: "One-hot vectors give every pair of different words a cosine similarity of 0, so they carry no notion of similarity; learned embeddings give related words high cosine similarity"
+        explanation: "Correct. Two different one-hot vectors never share a 1, so their dot product is 0. Embeddings are trained so that closeness reflects similarity."
+      - text: "One-hot vectors give every pair of words a cosine similarity of 1, so all words look identical"
+        explanation: "The dot product of two different one-hot vectors is 0, not 1: they are at right angles, not parallel."
+      - text: "Cosine similarity cannot be computed on one-hot vectors because they contain zeros"
+        explanation: "It can be computed; it is just always 0 for two different words, which is the problem."
+      - text: "Embeddings are longer than one-hot vectors, which makes cosine similarity more precise"
+        explanation: "It is the other way round: embeddings are much shorter (hundreds of entries rather than one per vocabulary word). Their advantage is learned meaning, not length."
+    correctIndex: 0
+  - id: embedding-recall
+    type: recall_term
+    conceptIds: [embedding]
+    prompt: "What do we call the learned vector a model keeps for each word, product or user, arranged so that similar items get nearby vectors?"
+    acceptedAnswers: ["embeddings", "learned embedding"]
+  - id: embedding-scenario
+    type: scenario
+    conceptIds: [embedding]
+    prompt: "A shop wants to recommend products similar to the one a customer is viewing, among 200,000 products. It has years of records of which products were bought together, but no descriptions. Which approach fits best?"
+    options:
+      - text: "Give each product a one-hot vector and recommend the products with the highest cosine similarity"
+        explanation: "Every pair of different one-hot vectors has cosine 0, so every product would tie. One-hot vectors know nothing about similarity."
+      - text: "Learn an embedding for each product from the purchase records, then recommend the nearest embeddings"
+        explanation: "Correct. Training on co-purchases places products bought together close, so nearest neighbours make sensible recommendations, with no descriptions needed."
+      - text: "Have staff hand-label each product with 10 features and use those as vectors"
+        explanation: "That could work but is slow for 200,000 products and misses patterns in the purchase data that no one thinks to label."
+      - text: "Sort products by price and recommend the ones with the closest price"
+        explanation: "Price is one hand-picked feature. Products with the same price are often unrelated."
+    correctIndex: 1
+  - id: embedding-explain
+    type: explain
+    conceptIds: [embedding]
+    prompt: "Explain what an embedding is, how its numbers get learned, and why it is better than a one-hot code."
+    modelAnswer: "An embedding is a learned vector that stands for an item such as a word or product. For items from a fixed list it is a row in a table with one row per item, which is just a weight matrix: looking it up equals multiplying a one-hot vector by the table. The rows start random and are adjusted by backpropagation while the network trains on some task, such as predicting nearby words; items that play similar roles get pushed toward similar rows. A one-hot code is huge and puts every pair of different items at cosine similarity 0, so nothing learned about one item helps with another. Embeddings are short and similar items get high cosine similarity. Their axes have no names, and embeddings from different models are not comparable."
+    rubric:
+      - "Says an embedding is a vector for an item whose numbers are learned, not hand-chosen"
+      - "Explains the lookup table: one row per item, equivalent to a weight matrix times a one-hot vector"
+      - "Says the numbers are learned by training the network on a task, which pushes similar items to similar vectors"
+      - "Explains the one-hot flaw: every pair of different items has cosine similarity 0 (and the vectors are huge)"
+      - "Notes a caveat: axes have no readable meaning, or embeddings from different models are not comparable"
+
+  # ===========================================================================
+  # embedding-space
+  # ===========================================================================
+  - id: embedding-space-mcq-1
+    type: mcq
+    conceptIds: [embedding-space]
+    quickCheck: true
+    prompt: "Compared with Module 4's feature space, what is special about an embedding space?"
+    options:
+      - text: "It has exactly two axes, so it can be drawn"
+        explanation: "Embedding spaces usually have hundreds of dimensions. Drawing them needs extra tools (lesson 3)."
+      - text: "Its axes are features people picked, such as price and size"
+        explanation: "That describes a feature space."
+      - text: "A network learned its axes so that nearby points are items with similar meaning"
+        explanation: "Correct. Training arranges the space so closeness reflects similarity, with axes nobody named."
+      - text: "Each point is a whole dataset rather than one item"
+        explanation: "Each point is one item's embedding, just as in a feature space each point is one example."
+    correctIndex: 2
+  - id: embedding-space-recall
+    type: recall_term
+    conceptIds: [embedding-space]
+    prompt: "What is the name for the whole learned space where a model's item vectors live, arranged so that nearby points mean similar items?"
+    acceptedAnswers: ["embeddings space", "vector space of embeddings"]
+
+  # ===========================================================================
+  # representation-learning
+  # ===========================================================================
+  - id: representation-learning-mcq-1
+    type: mcq
+    conceptIds: [representation-learning]
+    quickCheck: true
+    prompt: "What problem with classical machine learning does representation learning address?"
+    options:
+      - text: "Classical models cannot handle more than two features"
+        explanation: "Classical models handle many features. The issue is who designs them."
+      - text: "Features had to be designed by people, which is slow and misses patterns nobody thinks of"
+        explanation: "Correct. Representation learning lets the model learn its own features from raw data."
+      - text: "Classical models always overfit, and learned features prevent overfitting"
+        explanation: "Learned features can overfit too. The point is automating feature design, not curing overfitting."
+      - text: "Labels were too expensive, so representation learning removes the need for any training data"
+        explanation: "It still needs data, often lots of it. Removing labels is self-supervised learning's contribution, which is one way to learn representations."
+    correctIndex: 1
+  - id: representation-learning-recall
+    type: recall_term
+    conceptIds: [representation-learning]
+    prompt: "What is the general name for letting a model discover useful features from raw data, rather than having people hand-design them?"
+    acceptedAnswers: ["learning representations"]
+
+  # ===========================================================================
+  # encoder
+  # ===========================================================================
+  - id: encoder-mcq-1
+    type: mcq
+    conceptIds: [encoder]
+    quickCheck: true
+    prompt: "What does an encoder output?"
+    options:
+      - text: "A compact learned vector summarizing the input"
+        explanation: "Correct. The encoder turns a large raw input into a short representation, its embedding or code."
+      - text: "A full-size copy of the input"
+        explanation: "Producing a full-size output from a code is the decoder's job."
+      - text: "The input converted to a one-hot code"
+        explanation: "One-hot is a fixed scheme, not something learned, and it makes vectors longer, not more compact."
+      - text: "A compressed file, like a JPEG, that can be decoded exactly"
+        explanation: "An encoder is learned, and its output is a representation for a task, not an exact, reversible file format."
+    correctIndex: 0
+  - id: encoder-mcq-2
+    type: mcq
+    conceptIds: [encoder]
+    prompt: "How does a simple encoder relate to the multilayer perceptron from Module 8?"
+    options:
+      - text: "It is a multilayer perceptron whose layers get wider, so it can store more detail"
+        explanation: "Wider layers would make the output bigger. An encoder's layers usually get narrower."
+      - text: "It is a multilayer perceptron with narrowing layers, so each layer passes on fewer, more abstract numbers"
+        explanation: "Correct. For example 784 to 256 to 32: the output is a compact representation."
+      - text: "It is unrelated: encoders have no weights and use a fixed formula"
+        explanation: "Encoders are learned networks with weights, trained like any other."
+      - text: "It is a multilayer perceptron with its last layer replaced by a softmax over classes"
+        explanation: "That is a classifier. An encoder outputs a representation vector, not class probabilities."
+    correctIndex: 1
+  - id: encoder-recall
+    type: recall_term
+    conceptIds: [encoder]
+    prompt: "Which part of a network takes a raw input such as a photo and produces a compact learned vector summarizing it?"
+    acceptedAnswers: []
+  - id: encoder-scenario
+    type: scenario
+    conceptIds: [encoder]
+    prompt: "You have a network trained on millions of photos and want a fixed-length vector for each of your product photos, to find visually similar products. Which output of the network should you use?"
+    options:
+      - text: "The raw pixels, flattened into one long vector"
+        explanation: "Raw pixels are huge, and two photos of the same product shifted by a few pixels can look very different by pixel distance."
+      - text: "The final class probabilities over the categories it was trained on"
+        explanation: "These only say how much each photo resembles a few fixed categories, throwing away most detail that distinguishes similar products."
+      - text: "The output of its encoder part, the compact representation before any task-specific layers"
+        explanation: "Correct. The encoder output is a learned summary in which visually similar photos get similar vectors."
+      - text: "A one-hot code of each product's ID"
+        explanation: "One-hot IDs carry no visual information: every product would be equally different from every other."
+    correctIndex: 2
+  - id: encoder-explain
+    type: explain
+    conceptIds: [encoder]
+    prompt: "Explain what an encoder does, why it is useful, and where it appears in different models."
+    modelAnswer: "An encoder is the part of a network that maps a large raw input, such as a 784-pixel image or a sentence, to a compact learned vector, its representation or code. It is typically a stack of layers that get narrower. It is useful because raw inputs are large and redundant; the encoder keeps what the training task needed in far fewer numbers, which can then be compared for search, fed to a small classifier, or passed to a decoder. It appears in autoencoders (paired with a decoder), in CLIP (separate image and text encoders mapping into one space), in segmentation networks like U-Net as the shrinking half, and in transformer encoder-only models like BERT."
+    rubric:
+      - "Says an encoder maps a large raw input to a compact learned vector (representation or code)"
+      - "Says it is a stack of learned layers, typically narrowing"
+      - "Explains why: raw inputs are large and redundant; the code keeps what the task needs in few numbers"
+      - "Names a use of the output: similarity search, a small classifier, or a decoder"
+      - "Gives at least one place it appears: autoencoder, CLIP, U-Net or encoder-only transformers"
+
+  # ===========================================================================
+  # decoder
+  # ===========================================================================
+  - id: decoder-mcq-1
+    type: mcq
+    conceptIds: [decoder]
+    quickCheck: true
+    prompt: "In an image autoencoder, what does the decoder receive and what does it produce?"
+    options:
+      - text: "It receives the image and produces a short code"
+        explanation: "That is the encoder's job."
+      - text: "It receives the short code and produces a full-size image"
+        explanation: "Correct. The decoder expands the compact code back into a full output."
+      - text: "It receives the image and produces a class label"
+        explanation: "That is a classifier. An autoencoder's decoder rebuilds the input."
+      - text: "It receives the code and produces the exact original image, bit for bit"
+        explanation: "The decoder produces an estimate, usually close but not exact, because the code dropped some detail."
+    correctIndex: 1
+  - id: decoder-recall
+    type: recall_term
+    conceptIds: [decoder]
+    prompt: "Which part of a network expands a compact code into a full-size output such as an image or segmentation mask?"
+    acceptedAnswers: []
+
+  # ===========================================================================
+  # autoencoder
+  # ===========================================================================
+  - id: autoencoder-mcq-1
+    type: mcq
+    conceptIds: [autoencoder]
+    quickCheck: true
+    prompt: "What is an autoencoder trained to do?"
+    options:
+      - text: "Predict a label that a person attached to each input"
+        explanation: "An autoencoder needs no labels. Its target is the input itself."
+      - text: "Rebuild its own input after squeezing it through a narrow middle"
+        explanation: "Correct. The training target is the input; the narrow middle forces it to learn a compact code."
+      - text: "Generate brand-new, realistic images from random numbers"
+        explanation: "A plain autoencoder is poor at this: random codes often decode to garbage. That is what VAEs (Module 24) fix."
+      - text: "Copy the input pixel by pixel through equally wide layers"
+        explanation: "Copying would teach nothing. The narrow middle is what stops plain copying."
+    correctIndex: 1
+  - id: autoencoder-mcq-2
+    type: mcq
+    conceptIds: [autoencoder]
+    prompt: "How does an autoencoder relate to PCA from Module 6?"
+    options:
+      - text: "They are unrelated: PCA compresses data and autoencoders classify it"
+        explanation: "Autoencoders compress too; their code is a learned compression of the input."
+      - text: "An autoencoder always finds exactly PCA's ranked components, just more slowly"
+        explanation: "Only a linear autoencoder with MSE loss matches PCA, and even then it learns the same subspace, not neatly ranked components."
+      - text: "Both compress data into a few numbers; a linear autoencoder learns PCA's subspace, and nonlinear layers let an autoencoder follow curved structure PCA misses"
+        explanation: "Correct. Nonlinearity is the main advantage over PCA's straight axes."
+      - text: "PCA is a kind of autoencoder that needs labels"
+        explanation: "Neither needs labels: both are unsupervised (the autoencoder's target is its input)."
+    correctIndex: 2
+  - id: autoencoder-recall
+    type: recall_term
+    conceptIds: [autoencoder]
+    prompt: "What is the name of a network trained to reproduce its own input at its output after squeezing it through a narrow middle?"
+    acceptedAnswers: ["auto-encoder", "auto encoder"]
+  - id: autoencoder-scenario
+    type: scenario
+    conceptIds: [autoencoder]
+    prompt: "A factory has 50,000 photos of good circuit boards but only a handful of defective ones, with defects of many unpredictable kinds. It wants to flag unusual boards. Which approach fits best?"
+    options:
+      - text: "Train a classifier on good vs defective boards"
+        explanation: "With only a handful of defect photos, and new kinds of defects appearing, a classifier has too few positive examples to learn from."
+      - text: "Train an autoencoder on good boards only and flag boards with high reconstruction error"
+        explanation: "Correct. It learns to rebuild normal boards well; a defect it never saw is rebuilt badly, so its error stands out."
+      - text: "Run PCA and flag boards whose first component is largest"
+        explanation: "A large first-component score just means the board sits far along the main direction of variation, not that it is defective."
+      - text: "Use t-SNE to plot the photos and look for clusters"
+        explanation: "t-SNE is for looking at data, not for an automatic per-board decision, and it cannot place new boards without rerunning."
+    correctIndex: 1
+  - id: autoencoder-explain
+    type: explain
+    conceptIds: [autoencoder]
+    prompt: "Explain how an autoencoder is built and trained, why its middle must be narrow, and one practical use."
+    modelAnswer: "An autoencoder joins an encoder, which maps the input x to a small code z, with a decoder, which rebuilds an estimate x-hat from z. It is trained to minimize reconstruction error, usually the mean squared difference between x and x-hat, so no labels are needed: the input is its own target. The middle (the bottleneck) must be narrow, otherwise the network could simply copy the input; squeezing it forces the network to keep the most important structure and drop detail and noise. With linear layers it learns the same subspace as PCA; nonlinear layers let it capture curved structure. Uses include learned features, denoising, and anomaly detection: trained on normal data, it rebuilds unusual inputs badly, so high reconstruction error flags them. A plain autoencoder is a poor generator because its code space has gaps."
+    rubric:
+      - "Describes the encoder mapping input to a small code and the decoder rebuilding the input from it"
+      - "States the training target is the input itself, via a reconstruction error such as MSE (no labels)"
+      - "Explains the narrow bottleneck prevents copying and forces it to keep the important structure"
+      - "Gives a use with its mechanism, e.g. anomaly detection via high reconstruction error, or denoising"
+      - "Relates it to PCA (linear case) or notes plain autoencoders generate poorly because the code space has gaps"
+
+  # ===========================================================================
+  # bottleneck-encoder-decoder
+  # ===========================================================================
+  - id: bottleneck-encoder-decoder-mcq-1
+    type: mcq
+    conceptIds: [bottleneck-encoder-decoder]
+    quickCheck: true
+    prompt: "What happens if an autoencoder's bottleneck is made larger than its input?"
+    options:
+      - text: "Reconstructions become blurrier"
+        explanation: "Blurry reconstructions come from a bottleneck that is too narrow, not too wide."
+      - text: "The network can learn to pass the input straight through, so the code is not a useful summary"
+        explanation: "Correct. With room to spare, copying is the easy solution, and the network learns little about structure."
+      - text: "Training becomes impossible because the decoder has nothing to work with"
+        explanation: "The decoder gets more information, not less. Training works; it just learns something trivial."
+      - text: "The bottleneck starts saving computation, like a ResNet bottleneck layer"
+        explanation: "That is a different idea (Module 8). A wide encoder-decoder bottleneck costs more computation, not less."
+    correctIndex: 1
+  - id: bottleneck-encoder-decoder-recall
+    type: recall_term
+    conceptIds: [bottleneck-encoder-decoder]
+    prompt: "In an encoder-decoder network, what is the narrowest layer in the middle called, the one every bit of information about the input must pass through?"
+    acceptedAnswers: ["bottleneck", "bottleneck layer of an autoencoder", "code layer"]
+
+  # ===========================================================================
+  # latent-space
+  # ===========================================================================
+  - id: latent-space-mcq-1
+    type: mcq
+    conceptIds: [latent-space]
+    quickCheck: true
+    prompt: "In an autoencoder, what is the latent space?"
+    options:
+      - text: "The set of training images"
+        explanation: "The training images live in pixel space. The latent space holds their compressed codes."
+      - text: "The space of all compressed codes the bottleneck can produce, one point per input"
+        explanation: "Correct. Each input becomes one point, and similar inputs land near each other."
+      - text: "A space whose axes people chose, such as brightness and size"
+        explanation: "That would be a feature space. Latent axes are learned by the network."
+      - text: "The part of the network that is hidden from the user during deployment"
+        explanation: "'Latent' does mean hidden, but it refers to the learned code space, not to software visibility."
+    correctIndex: 1
+  - id: latent-space-mcq-2
+    type: mcq
+    conceptIds: [latent-space]
+    prompt: "Why does walking between two points in a plain autoencoder's latent space sometimes decode into garbage?"
+    options:
+      - text: "The decoder only works on exactly the codes of the training images"
+        explanation: "It works on codes near the training codes too. The problem is regions far from any of them."
+      - text: "The latent space has gaps: regions no training input mapped to, where the decoder never learned what to draw"
+        explanation: "Correct. Variational autoencoders (Module 24) organize the space to remove these gaps."
+      - text: "Interpolation in latent space is the same as averaging pixels, which always looks bad"
+        explanation: "It is different: averaging pixels overlays two images, while a latent walk can produce a real in-between shape."
+      - text: "Latent codes are one-hot vectors, so in-between values are meaningless"
+        explanation: "Latent codes are dense learned vectors, so in-between values can be meaningful where the space is well covered."
+    correctIndex: 1
+  - id: latent-space-recall
+    type: recall_term
+    conceptIds: [latent-space]
+    prompt: "What is the name for the hidden, compressed space of codes a network learns internally, such as the space of all its bottleneck outputs?"
+    acceptedAnswers: ["latent representation space"]
+  - id: latent-space-scenario
+    type: scenario
+    conceptIds: [latent-space]
+    prompt: "A designer wants a smooth animation that morphs one handwritten digit into another, with every frame looking like plausible handwriting. Which approach fits best?"
+    options:
+      - text: "Blend the two images pixel by pixel, from 100% the first to 100% the second"
+        explanation: "Pixel blending overlays one image on the other, giving ghostly double digits mid-way rather than plausible handwriting."
+      - text: "Encode both digits, walk the straight line between their codes in the autoencoder's latent space, and decode each step"
+        explanation: "Correct. Nearby codes decode to similar digits, so the walk gives gradual, plausible shapes, as long as it stays in well-covered regions."
+      - text: "Plot both digits with t-SNE and draw the frames along the line between them on the map"
+        explanation: "A t-SNE map is for viewing; it has no decoder to turn a map position back into an image."
+      - text: "Use a feature space with hand-picked axes like stroke count and width"
+        explanation: "Hand-picked features cannot be turned back into a detailed image; there is no way to draw a digit from them."
+    correctIndex: 1
+  - id: latent-space-explain
+    type: explain
+    conceptIds: [latent-space]
+    prompt: "Explain what a latent space is, why it is useful, and how it differs from an embedding space and a feature space."
+    modelAnswer: "A latent space is the learned, compressed space of internal codes a network produces, for example all the possible outputs of an autoencoder's bottleneck. Each input becomes one point, and similar inputs land close together. It is useful because it is small (cheap to work in, which is why latent diffusion generates in it), organized by similarity, and navigable: walking between two codes and decoding gives a gradual morph. In a plain autoencoder it has gaps that decode to nonsense, which VAEs fix. An embedding space is also learned and the terms are often used interchangeably, but embedding space stresses comparing and searching items while latent space stresses the compressed code used to rebuild or generate. A feature space differs more: people chose its axes."
+    rubric:
+      - "Defines it as the learned compressed space of internal codes (e.g. bottleneck outputs), one point per input"
+      - "Says similar inputs land close together"
+      - "Gives a use: cheaper to work in, or interpolation by walking between codes and decoding"
+      - "Notes a limit: gaps in a plain autoencoder's latent space decode to nonsense"
+      - "Distinguishes it from embedding space (overlapping; comparison vs compression/generation) and feature space (human-chosen axes)"
+
+  # ===========================================================================
+  # latent-dynamics
+  # ===========================================================================
+  - id: latent-dynamics-mcq-1
+    type: mcq
+    conceptIds: [latent-dynamics]
+    quickCheck: true
+    prompt: "Why would a robot predict the future in latent space rather than predicting future camera frames?"
+    options:
+      - text: "Latent codes are much smaller, so predicting many steps ahead is cheap enough for planning"
+        explanation: "Correct. A few dozen numbers per step instead of thousands of pixels lets the robot imagine many futures."
+      - text: "Latent predictions never accumulate errors over many steps"
+        explanation: "They do: small errors compound over long rollouts, just as with any step-by-step prediction."
+      - text: "Camera frames cannot be predicted by neural networks"
+        explanation: "They can, but it is expensive and wasteful, since most pixels barely change."
+      - text: "Latent codes have human-readable meanings like 'arm angle', which makes planning easier"
+        explanation: "Latent axes are learned and usually have no readable meaning."
+    correctIndex: 0
+  - id: latent-dynamics-recall
+    type: recall_term
+    conceptIds: [latent-dynamics]
+    prompt: "What is the name for how a system's compressed learned state changes over time, and the model that predicts its next state from the current one?"
+    acceptedAnswers: []
+
+  # ===========================================================================
+  # contrastive-learning
+  # ===========================================================================
+  - id: contrastive-learning-mcq-1
+    type: mcq
+    conceptIds: [contrastive-learning]
+    quickCheck: true
+    prompt: "In contrastive learning on photos, where do the matching pairs usually come from?"
+    options:
+      - text: "People label each photo with a class, and photos of the same class are paired"
+        explanation: "That is the less common supervised variant. Usually no one labels anything."
+      - text: "Two randomly edited copies (crops, colour changes) of the same photo form a pair"
+        explanation: "Correct. The pair comes free from the data, so no labels are needed."
+      - text: "Photos with similar pixel values are paired automatically"
+        explanation: "Pixel similarity is a poor guide to meaning; learning a better notion of similarity is the whole point."
+      - text: "The pairs are chosen at random from the dataset"
+        explanation: "Random pairs would mostly be unrelated items. Those serve as negatives, not as matching pairs."
+    correctIndex: 1
+  - id: contrastive-learning-mcq-2
+    type: mcq
+    conceptIds: [contrastive-learning]
+    prompt: "How does contrastive learning fit into self-supervised learning from Module 4?"
+    options:
+      - text: "It is a kind of self-supervised learning: the made-up task is 'which items belong together?', with the answer taken from the data"
+        explanation: "Correct. Like predicting a hidden word, the pairing provides a free training signal."
+      - text: "It is the opposite of self-supervised learning, because it needs a person to choose every pair"
+        explanation: "Pairs come from augmentations or naturally paired data; no person chooses them."
+      - text: "It is reinforcement learning, because the encoder is rewarded for good pairs"
+        explanation: "'Rewarded' is loose language. Training minimizes a loss on fixed data; there is no agent acting in an environment."
+      - text: "It is clustering: it groups the data into a fixed number of clusters"
+        explanation: "It learns an encoder and an embedding space; it does not assign items to a set number of clusters."
+    correctIndex: 0
+  - id: contrastive-learning-recall
+    type: recall_term
+    conceptIds: [contrastive-learning]
+    prompt: "What is the training approach that builds an embedding space by pulling matching pairs (such as two crops of one photo) together and pushing other items apart?"
+    acceptedAnswers: ["contrastive representation learning", "contrastive pretraining"]
+  - id: contrastive-learning-scenario
+    type: scenario
+    conceptIds: [contrastive-learning]
+    prompt: "A team trains an encoder on fruit photos with contrastive learning, using random crops and strong random colour changes as augmentations. They then use it to sort ripe from unripe bananas, and it does poorly. What is the most likely cause?"
+    options:
+      - text: "Contrastive learning cannot produce features useful for classification"
+        explanation: "Contrastive features often work very well for classification; the problem is specific to this setup."
+      - text: "The batch was too large, giving too many negatives"
+        explanation: "Large batches generally help contrastive learning."
+      - text: "The colour augmentation taught the encoder to ignore colour, which is exactly what ripeness depends on"
+        explanation: "Correct. The encoder learns to ignore whatever the augmentations change, so augmentations must keep what later tasks need."
+      - text: "There were no negatives, so the embeddings collapsed"
+        explanation: "Collapse would make the encoder useless for everything; here it only fails on a colour-based task, pointing at the augmentations."
+    correctIndex: 2
+  - id: contrastive-learning-explain
+    type: explain
+    conceptIds: [contrastive-learning]
+    prompt: "Explain how contrastive learning trains an encoder: where positives and negatives come from, why negatives are needed, and what the augmentations decide."
+    modelAnswer: "Contrastive learning shapes an embedding space by comparison. Each anchor has a positive that should match it and negatives that should not. Positives come free from the data: two random augmentations of the same photo, or naturally paired data such as an image and its caption (as in CLIP). Negatives are usually the other items in the batch. The encoder embeds everything, cosine similarities are computed, and a contrastive loss rewards each positive pair for scoring higher than all its negatives. Negatives are needed to prevent collapse: if training only pulled pairs together, the encoder could map every input to the same vector. The encoder learns to ignore whatever the augmentations change, so augmentations must not destroy information later tasks need. False negatives (similar items pushed apart) are a known weakness. It is usually self-supervised, with no manual labels."
+    rubric:
+      - "Explains positives come from the data itself: two augmentations of one item, or natural pairs like image and caption"
+      - "Says negatives are usually the other items in the batch, pushed apart while positives are pulled together (via cosine similarity)"
+      - "Explains negatives prevent collapse, where every input maps to the same vector"
+      - "Says the encoder becomes invariant to whatever the augmentations change"
+      - "Mentions it needs no manual labels, or names a weakness such as false negatives"
+
+  # ===========================================================================
+  # contrastive-loss
+  # ===========================================================================
+  - id: contrastive-loss-mcq-1
+    type: mcq
+    conceptIds: [contrastive-loss]
+    quickCheck: true
+    prompt: "When is a contrastive loss low?"
+    options:
+      - text: "When every embedding is the same vector"
+        explanation: "Then negatives would be as close as positives, so the loss would be high. That failure is collapse."
+      - text: "When matching pairs have similar embeddings and non-matching items have dissimilar ones"
+        explanation: "Correct. Close positives and distant negatives give a low loss."
+      - text: "When the model predicts each item's class label correctly"
+        explanation: "That describes an ordinary classification loss over labelled classes. A contrastive loss is about pairs."
+      - text: "When non-matching items have similar embeddings"
+        explanation: "That is exactly what the loss punishes."
+    correctIndex: 1
+  - id: contrastive-loss-mcq-2
+    type: mcq
+    conceptIds: [contrastive-loss]
+    prompt: "How is the InfoNCE form of contrastive loss related to cross-entropy from Module 5?"
+    options:
+      - text: "It is cross-entropy where the 'classes' are the candidates in the batch and the correct class is the anchor's positive"
+        explanation: "Correct. Softmax over similarities gives the probability of picking the right partner, and −log of that is cross-entropy."
+      - text: "It is cross-entropy over the dataset's real class labels"
+        explanation: "No class labels are used. The 'correct answer' is which item is the anchor's pair."
+      - text: "It is mean squared error between embeddings, unrelated to cross-entropy"
+        explanation: "Squared distances appear in the older margin form. InfoNCE is a softmax plus −log, which is cross-entropy."
+      - text: "It is cross-entropy with the sign flipped, so it is maximized"
+        explanation: "It is minimized like any cross-entropy; the −log already makes good predictions give low values."
+    correctIndex: 0
+  - id: contrastive-loss-recall
+    type: recall_term
+    conceptIds: [contrastive-loss]
+    prompt: "What loss function is low when matching pairs have close embeddings and non-matching items have distant ones, and is the objective CLIP minimizes?"
+    acceptedAnswers: ["InfoNCE", "InfoNCE loss", "NT-Xent"]
+  - id: contrastive-loss-scenario
+    type: scenario
+    conceptIds: [contrastive-loss]
+    prompt: "An engineer writes a loss that only rewards high cosine similarity between the two augmented copies of each photo. After training, the encoder outputs nearly the same vector for every image. What went wrong?"
+    options:
+      - text: "The temperature was too high"
+        explanation: "Temperature affects how sharply gaps are scored, but with no negatives there is nothing to separate in the first place."
+      - text: "The learning rate was too low"
+        explanation: "A low learning rate slows training; it does not drive every output to one vector."
+      - text: "The loss had no term pushing non-matching images apart, so mapping everything to one vector scored perfectly"
+        explanation: "Correct. Without negatives, collapse is a perfect solution. A contrastive loss such as InfoNCE needs the negatives in its denominator."
+      - text: "Cosine similarity cannot be used with augmented images"
+        explanation: "Cosine similarity is the standard score in contrastive learning."
+    correctIndex: 2
+  - id: contrastive-loss-explain
+    type: explain
+    conceptIds: [contrastive-loss]
+    prompt: "Explain the InfoNCE contrastive loss: what goes into it, what each symbol means, and why it is cross-entropy. Also say where its 'labels' come from."
+    modelAnswer: "For one anchor, compute its cosine similarity with its positive (s+) and with every candidate in the batch, the positive and all negatives (s_j). Divide each by a small temperature τ, which magnifies the gaps, exponentiate, and divide the positive's value by the sum: that is a softmax giving the probability of picking the right partner. The loss is −log of that probability: near 0 when the positive clearly wins, large when a negative scores higher. That is exactly cross-entropy, with the batch's candidates as the classes and the positive as the correct one. The loss is averaged over all anchors. The older margin form instead uses squared distances, pushing non-matching pairs apart only until a margin. The only labels are which items form a pair, taken from the data itself (augmentations, image-caption pairs), so it is mostly used without manual labels."
+    rubric:
+      - "Says it uses the anchor's similarity with its positive and with all negatives in the batch"
+      - "Explains the softmax over similarities divided by a temperature τ that sharpens gaps"
+      - "States the loss is −log of the positive's probability, i.e. cross-entropy with the positive as the correct class"
+      - "Explains the loss is low when the positive beats the negatives and high otherwise"
+      - "Says the pairing labels come from the data itself, not manual class labels"
+
+  # ===========================================================================
+  # dimensionality-reduction-visualization
+  # ===========================================================================
+  - id: dimensionality-reduction-visualization-mcq-1
+    type: mcq
+    conceptIds: [dimensionality-reduction-visualization]
+    quickCheck: true
+    prompt: "A t-SNE plot of your embeddings shows two islands far apart and one island close to a third. What can you safely conclude?"
+    options:
+      - text: "The far-apart islands are more different from each other than the close ones"
+        explanation: "Gaps between far clusters are not meaningful in t-SNE, so this comparison is not safe."
+      - text: "Points within each island were likely neighbours in the original space"
+        explanation: "Correct. t-SNE and UMAP mainly preserve local neighbourhoods, so nearness within an island is the trustworthy part."
+      - text: "The biggest island contains the most varied data"
+        explanation: "Island sizes are distorted by the method and do not reflect spread in the original space."
+      - text: "The plot's horizontal axis measures the most important property of the data"
+        explanation: "t-SNE axes have no meaning. That reading applies to PCA's first component, not t-SNE."
+    correctIndex: 1
+  - id: dimensionality-reduction-visualization-mcq-2
+    type: mcq
+    conceptIds: [dimensionality-reduction-visualization]
+    prompt: "Compared with PCA from Module 6, what do t-SNE and UMAP give up, and what do they gain?"
+    options:
+      - text: "They give up straight, meaningful axes and reliable far distances; they gain clear clusters by keeping local neighbourhoods on curved data"
+        explanation: "Correct. PCA keeps global spread with straight axes; t-SNE and UMAP bend the space to keep neighbours together."
+      - text: "They give up speed but gain exact preservation of all distances"
+        explanation: "No 2D map can preserve all distances from hundreds of dimensions; these methods deliberately distort far distances."
+      - text: "They give up nothing: they are PCA with better default settings"
+        explanation: "They are different, nonlinear methods built on neighbour probabilities or graphs, not on principal components."
+      - text: "They give up the need for any input data, generating maps from labels alone"
+        explanation: "They need the high-dimensional data itself and use no labels at all."
+    correctIndex: 0
+  - id: dimensionality-reduction-visualization-recall
+    type: recall_term
+    conceptIds: [dimensionality-reduction-visualization]
+    prompt: "Name a nonlinear method used to draw high-dimensional embeddings as a 2D scatter plot that keeps each point's nearest neighbours nearby."
+    acceptedAnswers: ["tSNE", "t-distributed stochastic neighbor embedding", "uniform manifold approximation and projection", "dimensionality reduction for visualization"]
+  - id: dimensionality-reduction-visualization-scenario
+    type: scenario
+    conceptIds: [dimensionality-reduction-visualization]
+    prompt: "You have 50,000 product embeddings of 768 numbers each. You want (a) a picture to see whether products form groups, and (b) a compact 50-number version to feed a downstream model, also applied to new products every day. Which plan fits best?"
+    options:
+      - text: "t-SNE for both: the 2D map for viewing and a 50-dimensional t-SNE for the model"
+        explanation: "t-SNE distorts distances and standard t-SNE cannot place new products without rerunning, so it is a poor input for a daily model."
+      - text: "PCA for both: a 2D PCA plot is always the clearest picture"
+        explanation: "PCA is right for the compact features, but its 2D plot often shows one overlapping blob when the structure is curved."
+      - text: "PCA to 50 numbers for the model, and t-SNE or UMAP to 2D for the picture"
+        explanation: "Correct. PCA is linear, reusable on new data and keeps global spread; t-SNE or UMAP shows local cluster structure for viewing."
+      - text: "UMAP to 2D for the model and PCA to 2D for viewing"
+        explanation: "Two numbers per product throws away most information for the model, and PCA's 2D view is the less informative picture."
+    correctIndex: 2
+  - id: dimensionality-reduction-visualization-explain
+    type: explain
+    conceptIds: [dimensionality-reduction-visualization]
+    prompt: "Explain how t-SNE builds its 2D map, why it uses a heavy-tailed curve, and the rules for reading the result safely."
+    modelAnswer: "t-SNE turns distances in the original high-dimensional space into neighbour probabilities: each point picks others as neighbours with a bell curve centred on it, its width set by the perplexity setting. It then places the points in 2D with matching probabilities computed from a heavy-tailed Student's t curve, and moves them by gradient descent to minimize the KL divergence between the original and 2D probabilities. The heavy tail matters because 2D lacks room for all moderate distances; it lets moderately dissimilar points sit far apart without much penalty, which opens gaps between clusters. Reading rules: neighbours on the map were likely neighbours originally, but cluster sizes and distances between far clusters are not meaningful, axes have no meaning, results change with settings and random start, and clusters should be checked in the original space. Unlike PCA it is nonlinear and keeps local rather than global structure. UMAP does a similar job with a neighbour graph, usually faster."
+    rubric:
+      - "Describes neighbour probabilities in the original space from a bell curve, with width set by perplexity"
+      - "Says 2D positions are moved by gradient descent to minimize KL divergence between original and 2D probabilities"
+      - "Explains the heavy-tailed t curve lets moderately dissimilar points spread out, separating clusters"
+      - "States that cluster sizes and far distances are not meaningful (only local neighbourhoods are trustworthy)"
+      - "Notes results depend on settings and random start, or contrasts with PCA (linear, global spread)"

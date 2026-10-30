@@ -142,3 +142,18 @@ One line per judgment call. Newest at the bottom of each phase.
 - Writers proposed extra notes corrections beyond the PRD (BLEU, Gaussian process, relaxation algorithms); the fact-check pass ruled on each under the "wrong vs merely incomplete" rule.
 - Fact-check rulings: the extra corrections on `relaxation-algorithms`, `gaussian-process` and `bleu` were removed (loose wording or overclaim, not wrong, per the PRD's "incomplete" rule); their teaching stays in the explanations. Part 2 keeps only the PRD-required corrections (SVM, ROC-AUC, dimension invariant).
 - Recall `acceptedAnswers` must not accept a different concept's name (removed "ridge"/"lasso" for regularization, "area under the curve" for ROC-AUC).
+
+## Phase 4: Content batch 3 (Part 3: Deep learning)
+
+- Five modules written in parallel; cross-module collision compare cards were assigned to one writer each to avoid duplicate ids.
+- Core share: Module 8 63%, 9 56%, 10 58%, 11 62%, 12 62%. Hard share 25-33% per module.
+- Module order changes: M8 activation function/value before MLP, sigmoid-and-tanh before ReLU, logits before softmax; M9 gradient clipping into the optimizer lesson, checkpoint after curves and augmentation; M10 embedding-space and representation-learning right after embedding, latent-dynamics after latent-space; M11 temperature and top-k/top-p sampling right after causal masking; M12 message passing before GNN.
+- The PRD's "Batch norm and ResNet" correction sits on `residual-connection`, because that note line lives inside the learner's residual-connection entry.
+- The "Sharding" note lives on `data-sharding` with the PRD correction; Module 31's `database-sharding` must be `source: added` (or deliberately share the note).
+- Part 3 cannot build on Part 6, so GPU memory, bits, floating point, VRAM and Tensor Cores are explained in plain words where used and linked only via `related`; `numeric-precision` teaches bits from scratch.
+- Terms chosen to keep auto-linking precise: "Layer (neural network)", "Graph (nodes and edges)", "Edge (graph)", "Graph node", "Token vocabulary", "Byte-pair encoding (BPE)", "Bottleneck (encoder-decoder)", "Bottleneck layer", "MoE router"; "skip connection", "perceptron", "NODE", "temperature", "router" and similar are accepted recall answers, not aliases.
+- No "LN" alias for layer norm ("ln" is the logarithm's alias); "BN" stays for batch norm.
+- Module 8's backpropagation page names the app after the algorithm (PRD Overview).
+- Module 11's attention follows the PRD's simple layer wording and bridges to dot products (Module 1) and softmax (Module 8).
+- Fact-check rulings: the extra correction on `bottleneck-layer` was kept (the note attributes ResNet's 256 -> 64 -> 256 block to U-Net and calls it lossy, which is wrong, not just incomplete); all Module 11 and 12 notes stay correction-free.
+- Mixture-of-experts text hedges "1 or 2 experts per token": some recent models route each token to about 8 of hundreds of smaller experts.

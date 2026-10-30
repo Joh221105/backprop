@@ -94,8 +94,8 @@ modules:
     partId: part-3-dl
     order: 8
     title: "Neural networks"
-    planned: [neuron, layer, multilayer-perceptron, deep-learning, activation-function, activation-value, relu,
-      sigmoid-and-tanh, gelu, softmax, logits, forward-pass, backpropagation, vanishing-gradient, exploding-gradient,
+    planned: [neuron, layer, activation-function, activation-value, multilayer-perceptron, deep-learning,
+      sigmoid-and-tanh, relu, gelu, logits, softmax, forward-pass, backpropagation, vanishing-gradient, exploding-gradient,
       weight-initialization, xavier-init, kaiming-init, dropout, batch-normalization, layer-normalization,
       residual-connection, resnet, bottleneck-layer]
 
@@ -103,9 +103,9 @@ modules:
     partId: part-3-dl
     order: 9
     title: "Training deep networks"
-    planned: [momentum, adam, learning-rate-schedule, lr-warmup, decay-phase, cosine-decay, linear-decay,
-      inverse-sqrt-decay, gradient-clipping, gradient-accumulation, numeric-precision, mixed-precision-training,
-      checkpoint, training-validation-curves, data-augmentation, pretraining, foundation-model, transfer-learning,
+    planned: [momentum, adam, gradient-clipping, learning-rate-schedule, lr-warmup, decay-phase, cosine-decay,
+      linear-decay, inverse-sqrt-decay, gradient-accumulation, numeric-precision, mixed-precision-training,
+      training-validation-curves, data-augmentation, checkpoint, pretraining, foundation-model, transfer-learning,
       frozen-layers, fine-tuning, lora, distributed-data-parallel, data-sharding, model-parallelism,
       parameter-sharding]
 
@@ -113,8 +113,8 @@ modules:
     partId: part-3-dl
     order: 10
     title: "Representations"
-    planned: [embedding, encoder, decoder, autoencoder, bottleneck-encoder-decoder, latent-space, embedding-space,
-      representation-learning, contrastive-learning, contrastive-loss, latent-dynamics,
+    planned: [embedding, embedding-space, representation-learning, encoder, decoder, autoencoder,
+      bottleneck-encoder-decoder, latent-space, latent-dynamics, contrastive-learning, contrastive-loss,
       dimensionality-reduction-visualization]
 
   - id: dl-sequences
@@ -123,14 +123,14 @@ modules:
     title: "Sequences and transformers"
     planned: [sequence-data, token, tokenization, vocabulary, bpe-tokenization, rnn, lstm, gru, attention,
       self-attention, query-key-value, multi-head-attention, positional-encoding, transformer,
-      encoder-vs-decoder-models, causal-masking, context-window, context-rot, salient-tokens, temperature-sampling,
-      top-k-top-p-sampling, flash-attention, mixture-of-experts, moe-router, dense-moe, sparse-moe]
+      encoder-vs-decoder-models, causal-masking, temperature-sampling, top-k-top-p-sampling, context-window,
+      context-rot, salient-tokens, flash-attention, mixture-of-experts, moe-router, dense-moe, sparse-moe]
 
   - id: dl-graphs
     partId: part-3-dl
     order: 12
     title: "Graphs and continuous time"
-    planned: [graph, graph-node, edge, adjacency, graph-neural-network, message-passing, node-classification,
+    planned: [graph, graph-node, edge, adjacency, message-passing, graph-neural-network, node-classification,
       edge-prediction, graph-classification, time-series, irregular-sampling, ordinary-differential-equation,
       neural-ode]
 
