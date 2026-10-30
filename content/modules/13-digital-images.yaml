@@ -1,0 +1,2202 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 13: Digital images (Part 4: Computer vision).
+# Pixels, the image as an array, color spaces, bit depth, compression,
+# histograms and preparing pixel values for models.
+
+moduleId: cv-images
+
+lessons:
+  - id: cv-images-1
+    moduleId: cv-images
+    title: "Pixels and the image grid"
+    order: 1
+    conceptIds: [pixel, image-as-array, resolution, aspect-ratio]
+  - id: cv-images-2
+    moduleId: cv-images
+    title: "Color channels and color spaces"
+    order: 2
+    conceptIds: [channels, rgb, bgr, grayscale, hsv-hsl, cmyk]
+  - id: cv-images-3
+    moduleId: cv-images
+    title: "Storing pixel values: bit depth and compression"
+    order: 3
+    conceptIds: [bit-depth, image-compression, lossy-vs-lossless]
+  - id: cv-images-4
+    moduleId: cv-images
+    title: "Pixel statistics and preparing images for models"
+    order: 4
+    conceptIds: [histogram, histogram-equalization, pixel-normalization]
+
+concepts:
+  # -------------------------------------------------------------------------
+  # Lesson 1: Pixels and the image grid
+  # -------------------------------------------------------------------------
+  - id: pixel
+    term: "Pixel"
+    aliases: ["picture element", "pel"]
+    lessonId: cv-images-1
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [scalar, vector]
+    related: [image-as-array, resolution, channels, voxel]
+    compareWith: []
+    bridges:
+      - conceptId: scalar
+        relation: special-case-of
+        sentence: "A pixel in a gray image is a single scalar: one number saying how bright that spot is."
+      - conceptId: vector
+        relation: special-case-of
+        sentence: "A pixel in a color image is a short vector, usually three numbers: how much red, green and blue light to mix."
+    definition: "The smallest unit of a digital image: one tiny square of the image's grid, holding a single color. The computer stores it as one number (for gray) or a few numbers (for color)."
+    analogy: "A mosaic made of square tiles. Each tile is one solid color, and the picture only appears when you step back and see thousands of tiles together. Zoom far into a digital photo and you hit the tiles."
+    analogyLimit: "Mosaic tiles are physical objects with a real size. A pixel is just numbers in memory, with no fixed physical size: how big it looks depends on the screen or the print."
+    simpleExplanation: null
+    deepExplanation: |
+      A digital photo is not a smooth picture. It is a grid of tiny squares, and each square holds
+      one color. Each square is a **pixel**, short for "picture element". Images stored as a grid
+      like this are called raster images.
+
+      The computer stores each pixel as numbers:
+
+      - In a **gray** image, a pixel is one number for brightness. Usually 0 is black, 255 is white,
+        and the values in between are shades of gray. (Why 255? That comes with bit depth, in
+        lesson 3.)
+      - In a **color** image, a pixel is usually three numbers: how much red, green and blue light
+        to mix. (200, 30, 30) is a strong red.
+
+      A pixel's position is not stored inside it. Position comes from where it sits in the grid:
+      its row and column.
+
+      One pixel on its own tells you almost nothing. Edges, textures and objects only appear as
+      **patterns across many neighboring pixels**, and much of computer vision is about finding
+      those patterns.
+
+      Why it matters for ML: a model never sees "a cat". It receives a big grid of pixel numbers,
+      and everything it learns has to come from them.
+    example: |
+      A 1920 × 1080 photo has 1920 × 1080 = 2,073,600 pixels. Zoom into the edge of a red apple on
+      a white table and you might find pixels like (255, 255, 255) for the table, (225, 120, 115)
+      for a pixel that covers a bit of both, and (200, 30, 30) for the apple (illustrative values).
+      Changing any one of those two million pixels barely changes what a person sees.
+    confusions: |
+      An image pixel is a number in memory; a screen pixel is a physical dot of light on a display.
+      When you zoom in, one image pixel may be drawn using many screen pixels. A pixel also does not
+      store its own position: that comes from its place in the grid. Not to be confused with a
+      voxel (Module 19), which is a small cube in a 3D grid.
+    visual:
+      kind: diagram
+      spec: "A small photo with a magnified inset of a 6 × 6 block of solid colored squares, each labeled with its (R, G, B) numbers; beside it, the same block in gray, each square labeled with a single number from 0 to 255."
+    # From source-notes/computer_vision_glossary.md, section 1. Accurate.
+    notesOriginal: |
+      *   **Pixel (Picture Element):** The smallest addressable unit in a raster image, typically represented by numeric intensity values.
+    notesCorrection: null
+
+  - id: image-as-array
+    term: "Image as an array"
+    aliases: ["image tensor", "image array"]
+    lessonId: cv-images-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [pixel, matrix, tensor, dimensions]
+    related: [channels, resolution, batch, opencv]
+    compareWith: []
+    bridges:
+      - conceptId: matrix
+        relation: special-case-of
+        sentence: "A gray image is a matrix: one row of numbers for each row of pixels, one column for each column of pixels."
+      - conceptId: tensor
+        relation: special-case-of
+        sentence: "A color image is a tensor with three axes: height, width, and one more axis for the color numbers of each pixel."
+    definition: "A digital image stored as a grid of numbers: a height × width matrix for a gray image, or a height × width × 3 block (a 3-axis tensor) for a color image. This is the form every image takes inside code and inside a model."
+    analogy: "A spreadsheet where every cell holds one pixel's brightness. A color image is three such spreadsheets stacked like sheets of paper: one for red amounts, one for green, one for blue."
+    analogyLimit: "Spreadsheet cells can hold anything, but every cell of an image array holds the same type of number in a fixed range. And while the order of spreadsheet tabs rarely matters, the stacking order of an image's layers does (RGB vs BGR, next lesson)."
+    simpleExplanation: null
+    deepExplanation: |
+      Inside the computer, an image is a block of numbers with a **shape**.
+
+      1. **Gray image: a matrix.** One number per pixel, in rows and columns. An image 480 pixels
+         tall and 640 wide is a matrix with 480 rows and 640 columns. Its shape is (480, 640).
+      2. **Color image: a 3-axis tensor.** Each pixel has three numbers, so a third axis is added. The
+         shape is (height, width, 3). Picture three matrices stacked: one holds every pixel's red
+         amount, one green, one blue. Each layer is called a **channel** (next lesson).
+      3. **Indexing is row first.** `img[y, x]` reads the pixel in row `y` and column `x`. Row 0 is
+         the **top** of the image, so `y` grows downward, unlike a graph in math class.
+      4. **Many images: a 4-axis tensor.** Models process a batch of images at once. A batch of 32
+         color images of 224 × 224 has shape (32, 224, 224, 3).
+
+      Libraries such as NumPy (Python's standard array library) and OpenCV (a popular computer
+      vision library, Module 14) hold images exactly this way.
+
+      Why it matters: every image operation, from brightening to blurring to a neural network
+      layer, is arithmetic on these arrays. Brightening an image is just adding a number to every
+      entry. Once you see an image as a tensor, image processing becomes math you already know.
+    example: |
+      A 640 × 480 color webcam frame loads as an array of shape **(480, 640, 3)**: 480 rows, 640
+      columns, 3 numbers per pixel. That is 480 × 640 × 3 = 921,600 numbers.
+
+      - `img[0, 0]` is the top-left pixel, for example `[12, 40, 90]`.
+      - `img[479, 639]` is the bottom-right pixel.
+      - `img[:, :, 0]` pulls out the whole first channel: a 480 × 640 matrix.
+    confusions: |
+      **Width × height vs array shape.** People say "640 × 480" (width first), but the array shape is
+      (480, 640, 3) (height first), because arrays index rows before columns. Mixing these up
+      silently stretches or rotates images. **(x, y) vs [row, col].** x is the column and y is the
+      row, so the point (x = 10, y = 3) is `img[3, 10]`. Some libraries, such as PyTorch, put the
+      color axis first, (3, 480, 640): the same numbers in a different axis order.
+    visual:
+      kind: diagram
+      spec: "A 3D block with axes labeled height (rows, pointing down), width (columns, pointing right) and channels (depth, three layers tinted red, green, blue). The origin (0, 0) is marked at the top-left; one pixel is highlighted with its three values shown through the depth."
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: resolution
+    term: "Resolution"
+    aliases: ["image resolution", "pixel dimensions"]
+    lessonId: cv-images-1
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [pixel, image-as-array]
+    related: [super-resolution, image-classification, frame-rate]
+    compareWith: [aspect-ratio, bit-depth, image-compression]
+    bridges:
+      - conceptId: image-as-array
+        relation: extends
+        sentence: "Resolution is the height and width of the image array, written the other way round: width × height."
+    definition: "How many pixels an image has, written as width × height, such as 1920 × 1080. More pixels can record finer detail, but only if that detail was captured in the first place."
+    analogy: "The number of tiles in a mosaic. A mosaic 100 tiles by 100 tiles can show a face; one 10 by 10 shows only a blob. But cutting each tile of the blob into four smaller tiles of the same color gives you more tiles and still no face."
+    analogyLimit: "In a mosaic, more tiles usually means a bigger artwork. A digital image has no fixed physical size: the same 1920 × 1080 image can fill a phone or a cinema screen."
+    simpleExplanation: null
+    deepExplanation: |
+      Resolution counts pixels along each side. "1920 × 1080" means 1920 pixels wide and 1080
+      tall (width comes first, by convention). Multiply them for the total: 2,073,600 pixels, about
+      2.1 **megapixels** (a megapixel is one million pixels).
+
+      More pixels let an image record finer detail, like the text on a distant sign. But resolution
+      is only a container. If you enlarge a small image (**upscaling**), the computer invents the new
+      pixels by blending their neighbors: more pixels, same blur. A blurry, out-of-focus photo
+      also lacks detail, however many pixels it has.
+
+      Two other uses of the word:
+
+      - **Pixel density** for printing and screens, in pixels per inch (PPI) or dots per inch (DPI):
+        how tightly pixels are packed in physical space. A 3000-pixel-wide image prints 10 inches
+        wide at 300 PPI, or 30 inches wide at 100 PPI. The pixel data is the same.
+      - In deep learning, the height × width grid size of a layer's output is also called its
+        spatial resolution (Module 16).
+
+      Why it matters for ML: most models take a fixed input size, so images are resized first.
+      That is a tradeoff. Doubling both width and height gives 4 times the pixels, and roughly 4
+      times the memory and computation for many models. Shrinking too far erases small objects.
+    example: |
+      A phone photo of 4032 × 3024 has 4032 × 3024 = 12,192,768 pixels (about 12 megapixels).
+      4K video frames are 3840 × 2160 = 8,294,400 pixels: exactly 4 times a 1920 × 1080 frame,
+      because both sides doubled.
+
+      A model that takes 224 × 224 inputs sees 50,176 pixels, about 0.4% of the phone photo. A
+      bird that was 40 pixels wide in the original shrinks to about 2 pixels wide (40 × 224 / 4032 ≈ 2.2).
+    confusions: |
+      **Resolution vs bit depth:** resolution is how many pixels; bit depth (lesson 3) is how many
+      levels each pixel's values can take. **Resolution vs aspect ratio:** 1280 × 720 and
+      3840 × 2160 have very different resolutions but the same shape. **Resolution vs file size:**
+      compression (lesson 3) shrinks a file without removing any pixels. **Pixel count vs detail:**
+      an upscaled image has many pixels but no extra detail.
+    # From source-notes/computer_vision_glossary.md, section 1. Incomplete rather than wrong
+    # (pixel count caps detail but does not guarantee it; print PPI meaning), so it is expanded
+    # in the explanation without a correction callout, per the PRD.
+    notesOriginal: |
+      *   **Resolution:** The total number of pixels in an image (e.g., $1920 \times 1080$), determining the spatial detail.
+    notesCorrection: null
+
+  - id: aspect-ratio
+    term: "Aspect ratio"
+    aliases: ["width-to-height ratio"]
+    lessonId: cv-images-1
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [resolution]
+    related: [anchor-boxes, image-classification]
+    compareWith: [resolution]
+    bridges:
+      - conceptId: resolution
+        relation: contrasts
+        sentence: "Resolution says how many pixels an image has; aspect ratio keeps only its shape, so 1280 × 720 and 3840 × 2160 share the same 16:9 aspect ratio."
+    definition: "The shape of an image: its width compared with its height, written as a ratio such as 16:9 or 4:3. It says nothing about how many pixels the image has."
+    analogy: "The shape of a picture frame. A small 4 × 6 inch frame and a large 8 × 12 inch frame differ in size but share one shape (2:3). Force a photo into a frame of the wrong shape and you must crop it or squash it."
+    analogyLimit: "Frames have a physical size; aspect ratio is a bare proportion with no size at all. Images also have a third option a frame lacks: padding the leftover space with blank pixels."
+    simpleExplanation: null
+    deepExplanation: |
+      Divide width and height by their largest common factor. 1920 × 1080: both divide by 120,
+      giving **16:9** (widescreen video). 640 × 480: both divide by 160, giving **4:3** (older screens
+      and many webcams). 1080 × 1080 is **1:1** (square).
+
+      Aspect ratio matters whenever you resize to a new width and height with a different shape.
+      You must pick one of three options:
+
+      1. **Stretch (squash).** Fill the new shape exactly. Everything is distorted: circles become ovals.
+      2. **Crop.** Keep the shape by cutting off the edges. Nothing is distorted, but you may cut out
+         the object you care about.
+      3. **Pad (letterbox).** Shrink the image to fit inside, then fill the leftover strips with a
+         constant color, often black. Nothing is lost or distorted, but some pixels are wasted.
+
+      Why it matters for ML: many models take square inputs, such as 224 × 224, while photos are
+      usually 4:3 or 16:9. Squashing changes object shapes, which can confuse a model that learned
+      real proportions. Cropping can drop objects at the edges. Object detectors often letterbox
+      for this reason.
+    example: |
+      Squash a 1920 × 1080 (16:9) frame to 224 × 224. The width shrinks by 1920 / 224 ≈ 8.57 times
+      but the height only by 1080 / 224 ≈ 4.82 times. Horizontal distances shrink about 1.78 times
+      more than vertical ones (8.57 / 4.82 ≈ 1.78, which is 16/9), so a round wheel becomes a tall,
+      narrow oval.
+
+      Letterboxing instead shrinks both sides by 8.57 times, to 224 × 126, and fills the remaining
+      98 rows with padding.
+    confusions: |
+      Aspect ratio is not resolution: 1280 × 720 and 3840 × 2160 are both 16:9 but differ hugely in
+      pixel count. Ratios are written width:height, so 9:16 (portrait phone video) is a different
+      shape from 16:9.
+    visual:
+      kind: diagram
+      spec: "Three rectangles drawn to scale (16:9, 4:3, 1:1). Below, one 16:9 photo of a round clock converted to a square three ways: stretched (oval clock), cropped (clock edges cut) and letterboxed (black bars top and bottom)."
+    # From source-notes/computer_vision_glossary.md, section 1. Accurate.
+    notesOriginal: |
+      *   **Aspect Ratio:** The proportional relationship between an image’s width and height (e.g., 16:9, 4:3).
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 2: Color channels and color spaces
+  # -------------------------------------------------------------------------
+  - id: channels
+    term: "Channels"
+    aliases: ["color channels", "image channels", "channel"]
+    lessonId: cv-images-2
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [image-as-array, tensor]
+    related: [rgb, grayscale, feature-map, convolutional-layer]
+    compareWith: []
+    bridges:
+      - conceptId: image-as-array
+        relation: extends
+        sentence: "Channels are the third axis of the image array: each channel is one full height × width matrix."
+    definition: "The separate layers of numbers that make up an image, one full-size grid per kind of measurement. A color photo usually has three channels (red, green and blue); a gray image has one."
+    analogy: "A stack of transparent sheets, each the same size as the photo. One sheet records only how much red is at every spot, one only green, one only blue. Lay them together and you see the full-color picture; pull one out and you hold a complete map of a single ingredient."
+    analogyLimit: "Real transparencies filter light physically. Channels are just matrices of numbers, and they can hold anything measured per pixel, such as transparency, distance or infrared light, not only colors."
+    simpleExplanation: null
+    deepExplanation: |
+      A color image of shape (height, width, 3) is really three matrices of the same size, stacked
+      along the third axis. Each matrix is a **channel**. One channel stores how red every pixel is,
+      one how green, one how blue. A single pixel's color is the three numbers found at the same
+      position in all three channels.
+
+      Common channel counts:
+
+      - **1 channel:** grayscale, brightness only.
+      - **3 channels:** color, such as red, green and blue.
+      - **4 channels:** color plus **alpha**, a transparency channel (0 = fully see-through,
+        255 = solid). PNG files can store one.
+      - **More:** satellite images may have a dozen channels, including infrared light; depth
+        cameras add a distance channel.
+
+      Two layouts exist. **Channels-last**, shape (H, W, C), is used by NumPy and OpenCV.
+      **Channels-first**, shape (C, H, W), is used by PyTorch. Same numbers, different axis order.
+
+      Why it matters for ML: a model's first layer is built for a fixed number of input channels.
+      Give a 4-channel image to a model built for 3 and it fails. Deeper inside a vision network,
+      layers produce many more channels, such as 64 or 512. Those channels hold the responses of
+      learned pattern detectors instead of colors, and they are called feature maps (Module 16).
+    example: |
+      A 100 × 100 color image has 3 channels of 100 × 100 = 10,000 values each: 30,000 numbers in
+      total. A pure yellow pixel reads 255 in the red channel, 255 in green and 0 in blue. So if you
+      view only the blue channel of a photo of a yellow banana, the banana is nearly black: yellow
+      contains almost no blue light.
+    confusions: |
+      A channel is not one pixel or one color value: each channel covers every pixel of the image.
+      In convolutional networks the word keeps the same meaning (the third axis of the array), but
+      the channels hold learned features instead of colors.
+    visual:
+      kind: diagram
+      spec: "A color photo split into three gray-looking layers labeled R, G and B, fanned out like a deck of cards, with one pixel position traced through all three layers to show its (R, G, B) triple."
+    # From source-notes/tech_and_ml_notes.md. Accurate for color images.
+    notesOriginal: |
+      Channels: A colored image is 3 layers of Red, green, and blue grid with a depth/channel dimension of 3
+    notesCorrection: null
+
+  - id: rgb
+    term: "RGB"
+    aliases: ["red green blue", "RGB color model", "RGB color space"]
+    lessonId: cv-images-2
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [channels, vector]
+    related: [grayscale, image-as-array]
+    compareWith: [bgr, hsv-hsl, cmyk]
+    bridges:
+      - conceptId: channels
+        relation: special-case-of
+        sentence: "RGB is the most common way to fill an image's three channels: one each for red, green and blue light."
+      - conceptId: vector
+        relation: extends
+        sentence: "An RGB pixel is a 3D vector, so every color is a point in a cube with a red, a green and a blue axis."
+    definition: "A color model that describes every color as a mix of red, green and blue light, each given as an amount. It is additive: more light makes a brighter color, and all three at full strength make white."
+    analogy: "Three stage spotlights, red, green and blue, aimed at one spot on a white wall, each with its own dimmer. Red plus green makes yellow; all three at full make white; all off leaves black. Every pixel on your screen is a tiny trio of such lights."
+    analogyLimit: "Spotlights are physical lamps; RGB values are just numbers, and the exact shade a number produces varies from screen to screen. RGB screens also cannot show every color the human eye can see, though they cover enough for everyday images."
+    simpleExplanation: null
+    deepExplanation: |
+      Your screen makes color with tiny red, green and blue lights in every pixel. Human eyes have
+      three kinds of color-sensing cells, most sensitive to roughly blue, green and red light, so
+      mixing those three lights can produce most colors we see. RGB stores the recipe: how much of
+      each light.
+
+      In the most common format, each amount runs from 0 (off) to 255 (full); lesson 3 explains
+      why 255.
+
+      - (255, 0, 0) is red, (0, 255, 0) green, (0, 0, 255) blue.
+      - (255, 255, 0) is yellow: red and green light together.
+      - (0, 0, 0) is black, (255, 255, 255) is white, and equal amounts such as (128, 128, 128) give gray.
+
+      This is **additive** mixing: you start from darkness and add light, so more of anything makes
+      the result brighter.
+
+      Each color is a point in a cube with one axis per channel. Black sits at one corner, white at
+      the opposite corner, and the grays run along the diagonal between them.
+
+      RGB is the default for image files, screens and deep learning libraries, so most models are
+      trained on RGB arrays. Its weakness: **brightness and color are tangled together**. A red shirt
+      in shadow, (100, 20, 20), and in sunlight, (230, 60, 60), differ on all three numbers, even
+      though a person would say the color is the same. Other color spaces, such as HSV later in this
+      lesson, pull those ideas apart.
+    example: |
+      Orange is (255, 165, 0): full red, about two-thirds green, no blue. Halve every number to get
+      (128, 83, 0), a darker brownish orange. Two of the three numbers changed a lot, yet to a person
+      the hue (orange) stayed the same and only the brightness dropped.
+    confusions: |
+      **Additive vs subtractive.** Red and green *light* make yellow, but red and green *paint* make a
+      muddy brown, because paint and ink subtract light (see CMYK). **Model vs storage order.** RGB is
+      the color model; the order the channels are stored in memory can differ, as in OpenCV's BGR.
+    visual:
+      kind: interactive
+      spec: "Three sliders (R, G, B, each 0 to 255) with a live color swatch, plus a rotatable RGB cube showing the current color as a point; black and white sit at opposite corners and grays lie on the diagonal."
+    # From source-notes/computer_vision_glossary.md, section 1 (Color Spaces). Accurate.
+    notesOriginal: |
+      *   **RGB:** Red, Green, Blue; standard additive color space for displays.
+    notesCorrection: null
+
+  - id: bgr
+    term: "BGR"
+    aliases: ["blue green red", "BGR channel order"]
+    lessonId: cv-images-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [rgb]
+    related: [opencv]
+    compareWith: [rgb]
+    bridges:
+      - conceptId: rgb
+        relation: contrasts
+        sentence: "BGR is RGB with the channels stored in reverse order: the same three numbers, blue first."
+    definition: "The same red-green-blue color model, but with the three channels stored in the order blue, green, red. It is the default channel order in OpenCV, a widely used computer vision library."
+    analogy: "A recipe card that lists its ingredient amounts in reverse order. The dish is unchanged, but a cook who assumes the usual order puts in a cup of salt instead of a cup of flour."
+    analogyLimit: "A cook might taste the mistake. Code never notices: swapped channels make a perfectly valid image with wrong colors, and no error is raised."
+    simpleExplanation: null
+    deepExplanation: |
+      BGR is not a different color space. It describes colors exactly as RGB does; only the
+      **storage order** of the channels differs:
+
+      - Pure red in RGB order: `[255, 0, 0]`
+      - Pure red in BGR order: `[0, 0, 255]`
+
+      OpenCV, the most widely used classical computer vision library (Module 14), loads images in
+      BGR order. It is a historical choice: BGR byte order was common in camera hardware and in
+      Windows image formats when OpenCV began, and the library kept it for compatibility. Most
+      other tools expect RGB, including matplotlib (Python's plotting library), Pillow (a Python
+      image library) and most deep learning models.
+
+      The classic bug: you load a photo with OpenCV and show it with matplotlib. Red and blue trade
+      places. Blue skies turn tan or orange, and faces look bluish. Nothing crashes.
+
+      The fix is one line, right after loading: `cv2.cvtColor(img, cv2.COLOR_BGR2RGB)`, or reverse
+      the channel axis with `img[:, :, ::-1]`. Do it before feeding a model trained on RGB images.
+      A model fed swapped channels still runs, but it sees unfamiliar colors, which can quietly
+      lower its accuracy.
+    example: |
+      A light-blue sky pixel, RGB (135, 206, 235), is stored by OpenCV as `[235, 206, 135]`. Plot that
+      array with matplotlib, which reads it as RGB, and the pixel shows as (235, 206, 135): a sandy
+      tan-orange. Every number is correct; only their meaning was swapped.
+    confusions: |
+      BGR vs RGB is only an ordering difference, not a different set of colors. A swap exchanges red
+      and blue; green, in the middle position, is untouched, which is why grass still looks green in
+      a swapped image while skies and skin look wrong.
+    # From source-notes/computer_vision_glossary.md, section 1 (Color Spaces). Accurate.
+    notesOriginal: |
+      *   **BGR:** Blue, Green, Red; default color arrangement used in OpenCV.
+    notesCorrection: null
+
+  - id: grayscale
+    term: "Grayscale"
+    aliases: ["greyscale", "gray image", "grayscale image"]
+    lessonId: cv-images-2
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [channels, rgb, dot-product]
+    related: [histogram, binary-thresholding, image-gradient]
+    compareWith: []
+    bridges:
+      - conceptId: rgb
+        relation: contrasts
+        sentence: "RGB keeps three numbers per pixel; grayscale keeps one brightness number, trading color for a third of the data."
+      - conceptId: dot-product
+        relation: special-case-of
+        sentence: "Converting an RGB pixel to gray is a dot product: the pixel vector (R, G, B) times the weight vector (0.299, 0.587, 0.114)."
+    definition: "An image with one channel, where each pixel is a single brightness value from black to white. Color images are converted to grayscale with a weighted average of red, green and blue."
+    analogy: "A black-and-white photocopy of a color page. The copier keeps how light or dark each spot is and throws away the hue, so a bright yellow and a pale gray can come out as the same shade."
+    analogyLimit: "A copier's shades depend on its toner and paper. A grayscale image has a fixed number of levels (usually 256), and the conversion follows an exact formula."
+    simpleExplanation: null
+    deepExplanation: |
+      A grayscale image stores one number per pixel: brightness, usually from 0 (black) to 255
+      (white). Its shape is (height, width), sometimes written (height, width, 1).
+
+      To convert a color pixel you can't just average the three channels, because eyes are not
+      equally sensitive to them: green light looks much brighter to us than blue light of the same
+      strength. The standard formula, used by OpenCV, weights them:
+
+      $$Y = 0.299\,R + 0.587\,G + 0.114\,B$$
+
+      Here $R$, $G$ and $B$ are the pixel's red, green and blue values and $Y$ is its gray value.
+      The three weights add up to 1, so white (255, 255, 255) stays 255. In Module 1 terms, $Y$ is
+      the dot product of the pixel vector with the weight vector (0.299, 0.587, 0.114).
+
+      Why use grayscale:
+
+      - **Less data:** one channel instead of three.
+      - **Many classical methods only need brightness.** Finding edges, corners and thresholds
+        (Modules 14 and 15) depends on changes in brightness, not on color.
+      - **Some images carry no useful color**, such as scanned text or X-rays.
+
+      The cost: color information is lost for good. Different colors can map to the same gray, and
+      you can't recover the colors afterwards. (Strictly, this weighted value is called *luma*;
+      *luminance* is the closely related measure of physical light.)
+    example: |
+      A pixel (200, 100, 50), an orange-brown, becomes
+      0.299 × 200 + 0.587 × 100 + 0.114 × 50 = 59.8 + 58.7 + 5.7 = 124.2, stored as 124.
+
+      Pure green (0, 255, 0) becomes 0.587 × 255 ≈ 150, but pure blue (0, 0, 255) becomes only
+      0.114 × 255 ≈ 29: equally strong lights, very different brightness to the eye. A plain average
+      would have given both the same value, 85.
+    confusions: |
+      **Grayscale is not black-and-white (binary).** A binary image has only two values, such as 0 and
+      255, while grayscale has many shades in between. **Weighted, not averaged:** a plain average
+      would make blue look as bright as green. A 3-channel image whose three channels are equal looks
+      gray but still stores three times the data.
+    visual:
+      kind: diagram
+      spec: "A color photo of a red apple and a green lime beside its grayscale version, showing the two fruits ending up at similar grays, with an arrow labeled Y = 0.299R + 0.587G + 0.114B."
+    # From source-notes/computer_vision_glossary.md, section 1 (Color Spaces). Accurate.
+    notesOriginal: |
+      *   **Grayscale:** Single-channel representation of intensity (luminance).
+    notesCorrection: null
+
+  - id: hsv-hsl
+    term: "HSV / HSL"
+    aliases: ["HSV", "HSL", "HSB", "hue saturation value", "hue saturation lightness"]
+    lessonId: cv-images-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [rgb]
+    related: [binary-thresholding, histogram-equalization, data-augmentation]
+    compareWith: [rgb]
+    bridges:
+      - conceptId: rgb
+        relation: contrasts
+        sentence: "HSV describes the same colors as RGB, but as which color (hue), how vivid (saturation) and how bright (value), instead of three amounts of light."
+    definition: "Color spaces that describe each color by its hue (which color, as an angle around a color wheel), its saturation (how vivid versus grayish) and its value or lightness (how bright). They separate 'which color' from 'how bright', which RGB mixes together."
+    analogy: "Describing paint the way a person does: 'a red (hue), very vivid (saturation), fairly dark (value)'. Instead of a recipe of three lights, you name the color, then say how strong and how bright it is."
+    analogyLimit: "Color names are fuzzy; hue is a precise angle. And HSV's 'brightness' is a simple formula, not how bright a color looks: pure yellow and pure blue both have full value, yet yellow looks far brighter to people."
+    simpleExplanation: null
+    deepExplanation: |
+      HSV and HSL are rearrangements of RGB, computed from it with simple formulas. Both picture
+      colors in a cylinder:
+
+      - **Hue (H):** the angle around the cylinder, 0° to 360°. Red is 0°, green 120°, blue 240°,
+        and the circle wraps back to red at 360°.
+      - **Saturation (S):** distance from the central axis, 0 to 1. 0 is gray (no color), 1 is fully vivid.
+      - **Value (V) or Lightness (L):** height. With R, G and B scaled to 0-1, V is the largest of the
+        three, so any pure color at full strength has V = 1. L is the average of the largest and
+        smallest; pure colors sit at L = 0.5 and only white reaches L = 1.
+
+      Why it is useful: changes in lighting mostly change brightness. A red ball in shade and in sun
+      keeps about the same hue and saturation, while all three RGB numbers change. So "find the red
+      pixels" becomes a simple rule on H and S, with a loose range for V. This is the classic way to
+      do color-based segmentation (picking out regions by color) without machine learning.
+
+      Practical traps:
+
+      - Red sits on both sides of 0°, so a "red" range needs two pieces, such as 0-10° and 350-360°.
+      - In 8-bit OpenCV images, hue is stored as 0-179 (degrees divided by 2) so it fits under 255,
+        while S and V use 0-255.
+      - Near-gray pixels (saturation near 0) have a meaningless, jumpy hue.
+    example: |
+      Take the orange-brown pixel RGB (200, 100, 50). Its largest value is 200 and smallest 50.
+      V = 200 / 255 ≈ 0.78, S = (200 − 50) / 200 = 0.75, and H = 20°.
+
+      The same surface in shadow is (100, 50, 25). V halves to about 0.39, but S is still 0.75 and H
+      still 20°. In RGB all three numbers changed; in HSV only one did. (In HSL, the sunlit pixel has
+      L ≈ 0.49 and S = 0.6.)
+    confusions: |
+      **HSV vs HSL:** same hue, different third axis. In HSV a pure color has full value; in HSL a pure
+      color sits at half lightness, and full lightness is always white. Neither holds different
+      colors from RGB, only a different description of the same ones. HSB (hue, saturation,
+      brightness) is another name for HSV.
+    visual:
+      kind: diagram
+      spec: "Side-by-side cylinders for HSV and HSL. Hue is the angle around the rim (red 0°, green 120°, blue 240°), saturation the distance from the central gray axis, value or lightness the height. In HSL, white sits at the top center and pure colors ring the middle; in HSV, pure colors ring the top."
+    # From source-notes/computer_vision_glossary.md, section 1 (Color Spaces). Accurate.
+    notesOriginal: |
+      *   **HSV / HSL:** Hue (color), Saturation (vibrancy), Value/Lightness (brightness); widely used in traditional color-based segmentation.
+    notesCorrection: null
+
+  - id: cmyk
+    term: "CMYK"
+    aliases: ["cyan magenta yellow key", "cyan magenta yellow black"]
+    lessonId: cv-images-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [rgb]
+    related: [channels]
+    compareWith: [rgb]
+    bridges:
+      - conceptId: rgb
+        relation: contrasts
+        sentence: "RGB adds light to darkness, as screens do; CMYK subtracts light from white paper with ink, as printers do."
+    definition: "A subtractive color model used in printing, which mixes cyan, magenta, yellow and black (the 'key') inks. Each ink absorbs some of the light reflected by white paper, so more ink makes a darker color."
+    analogy: "Stacking tinted sheets of cellophane on a white page. A cyan sheet blocks red light, a magenta sheet blocks green, a yellow sheet blocks blue. Stack all three and almost no light gets back to your eye: near black."
+    analogyLimit: "Real inks are imperfect: cyan, magenta and yellow together make a muddy dark brown, not true black. That is exactly why printers add a separate black ink (K)."
+    simpleExplanation: null
+    deepExplanation: |
+      Paper doesn't glow; it reflects room light. Ink works by absorbing (subtracting) part of that light:
+
+      - **Cyan** ink absorbs red light.
+      - **Magenta** ink absorbs green light.
+      - **Yellow** ink absorbs blue light.
+
+      Mix cyan and yellow ink and both red and blue are absorbed, leaving green. More ink means less
+      light reflected, so colors get darker. This is **subtractive** mixing, the reverse of RGB's
+      additive light.
+
+      In theory, full cyan, magenta and yellow make black. In practice they make a muddy brown, use a
+      lot of ink and soak the paper, so printers add black ink, **K** (for "key", the printing plate
+      that carries the fine detail). Black text is printed with K alone.
+
+      A simple conversion, with R, G and B scaled to 0-1: $K = 1 - \max(R, G, B)$, then
+      $C = (1 - R - K) / (1 - K)$, and the same for M (using G) and Y (using B). Pure black is the
+      special case C = M = Y = 0, K = 1. Real printing uses color profiles tuned to specific inks
+      and papers.
+
+      Why it matters for computer vision: rarely directly, since cameras, screens and models all use
+      RGB. You meet CMYK when a print-ready file (some JPEG and TIFF files) arrives with four
+      channels and a pipeline expecting three breaks or shows strange colors. Convert to RGB first.
+    example: |
+      Pure red, RGB (255, 0, 0), scales to (1, 0, 0). Then K = 1 − 1 = 0, C = (1 − 1 − 0) / 1 = 0,
+      M = (1 − 0 − 0) / 1 = 1 and Y = 1. So red is printed as full magenta plus full yellow: magenta
+      removes the green light, yellow removes the blue, and only red is reflected.
+    confusions: |
+      **Additive vs subtractive:** in RGB, all three at full gives white; in CMYK, all inks at full gives
+      (near) black. K means black ink (named for the key printing plate), not blue.
+    visual:
+      kind: diagram
+      spec: "Two overlapping-circle diagrams side by side: additive RGB light circles on black (overlaps make yellow, cyan, magenta and a white center) and subtractive CMY ink circles on white (overlaps make red, green, blue and a near-black center)."
+    # From source-notes/computer_vision_glossary.md, section 1 (Color Spaces). Accurate.
+    notesOriginal: |
+      *   **CMYK:** Cyan, Magenta, Yellow, Key (Black); subtractive color model used in printing.
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 3: Storing pixel values
+  # -------------------------------------------------------------------------
+  - id: bit-depth
+    term: "Bit depth"
+    aliases: ["color depth", "bits per channel"]
+    lessonId: cv-images-3
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [pixel, channels, numeric-precision]
+    related: [bit-and-byte, binary, histogram, image-compression]
+    compareWith: [resolution]
+    bridges:
+      - conceptId: numeric-precision
+        relation: special-case-of
+        sentence: "Bit depth is numeric precision applied to pixels: how many bits store each value, which fixes how many distinct levels it can take."
+      - conceptId: channels
+        relation: extends
+        sentence: "Bit depth is counted per channel, so an 8-bit RGB image uses 3 × 8 = 24 bits for every pixel."
+    definition: "The number of bits used to store each channel value of a pixel, which sets how many distinct levels that value can take. 8 bits give 2⁸ = 256 levels, from 0 to 255."
+    analogy: "The number of notches on a dimmer switch. A dimmer with only 4 notches jumps from dark to bright in big visible steps; one with 256 notches slides smoothly. Bit depth is how many notches each channel's dimmer has."
+    analogyLimit: "Like a dimmer, more notches give finer steps between off and full, not a brighter maximum. Unlike a dimmer, every extra bit makes the stored image bigger."
+    simpleExplanation: null
+    deepExplanation: |
+      A **bit** is a single binary digit, 0 or 1. With $n$ bits you can write $2^n$ different
+      patterns, so a channel stored in $n$ bits can take $2^n$ levels:
+
+      - **1 bit:** 2 levels (black or white)
+      - **8 bits:** 256 levels, 0 to 255
+      - **10 bits:** 1,024 levels
+      - **12 bits:** 4,096 levels
+      - **16 bits:** 65,536 levels, 0 to 65,535
+
+      This is why everyday pixel values run from 0 to 255: they are 8-bit, one **byte** (8 bits) per
+      channel. An 8-bit RGB pixel uses 24 bits and can show 256 × 256 × 256 = 16,777,216 colors,
+      often called "24-bit color".
+
+      Too few levels causes **banding**: a smooth sky shows visible stripes, because neighboring shades
+      round to the same level. Higher bit depths are used where subtle differences matter: camera RAW
+      files (often 12 or 14 bits), HDR video (usually 10 bits) and medical scans such as CT (often 12 to 16 bits).
+
+      Two traps in code:
+
+      - 8-bit values are usually stored as type `uint8` (unsigned 8-bit integer), which can't go past
+        255. In NumPy, a `uint8` 200 + 100 wraps around to 44 (that is, 300 − 256). Convert to a
+        floating-point type before doing math.
+      - A 16-bit image goes up to 65,535, so code that assumes 255 is the maximum breaks.
+    example: |
+      A 1920 × 1080 RGB image at 8 bits per channel takes
+      2,073,600 pixels × 3 channels × 1 byte = 6,220,800 bytes, about 6.2 MB, uncompressed.
+      At 16 bits per channel each value takes 2 bytes: 12,441,600 bytes, about 12.4 MB. Double the
+      size, same resolution.
+
+      A 3-bit channel would have only 2³ = 8 levels, 0 to 7: a smooth gradient would show 8 bands.
+    confusions: |
+      **Bit depth vs resolution:** resolution is how many pixels; bit depth is how many levels each
+      value can take. **Per channel vs per pixel:** "8-bit color" usually means 8 bits per channel,
+      while "24-bit color" means 8 × 3 bits per pixel. **Finer, not wider:** more bits give finer steps
+      between black and white, not a brighter white.
+    visual:
+      kind: diagram
+      spec: "The same smooth black-to-white gradient drawn at 1, 2, 3 and 8 bits per channel (2, 4, 8 and 256 levels), with clear bands at the low bit depths and a smooth ramp at 8 bits."
+    # From source-notes/computer_vision_glossary.md, section 1. Accurate.
+    notesOriginal: |
+      *   **Bit Depth:** The number of bits used to represent each pixel channel (e.g., 8-bit depth ranges from 0 to 255).
+    notesCorrection: null
+
+  - id: image-compression
+    term: "Image compression"
+    aliases: ["image file compression"]
+    lessonId: cv-images-3
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [image-as-array, resolution, bit-depth]
+    related: [lossy-vs-lossless, codec, video-encoding-decoding, video-engines, gpu]
+    compareWith: [resolution]
+    bridges:
+      - conceptId: bit-depth
+        relation: extends
+        sentence: "A raw image takes width × height × channels × bytes per value; compression stores the same image in fewer bytes."
+      - conceptId: resolution
+        relation: contrasts
+        sentence: "Lowering resolution throws pixels away; compression keeps every pixel and finds a shorter way to write their values."
+    definition: "Storing an image in fewer bytes than its raw pixel array needs, by encoding it more cleverly. The file must be decoded back into a pixel array before it can be shown or given to a model."
+    analogy: "Packing a suitcase: you fold and roll clothes so they take less space, then unpack them at the other end. Careful packing gets every item out exactly as it went in; aggressive packing leaves behind things you are unlikely to miss."
+    analogyLimit: "Packed clothes still exist inside the suitcase. A compressed image is unusable until it is decoded, and decoding costs computer time every single time the image is loaded."
+    simpleExplanation: null
+    deepExplanation: |
+      A raw image is big: width × height × channels × bytes per value. A 12-megapixel phone photo in
+      8-bit RGB is about 36.6 MB raw. Compression shrinks it for storage and sending, with two kinds
+      of tricks:
+
+      1. **Removing repetition.** Neighboring pixels are often identical or similar. Instead of
+         writing "255" a hundred times, write "100 × 255" (run-length encoding, one simple scheme).
+         Nothing is lost.
+      2. **Removing detail people barely notice.** Eyes are poor at seeing fine color detail and tiny
+         texture, so some formats throw it away. The file gets much smaller, but the exact original
+         values are gone.
+
+      The first kind is **lossless**, the second **lossy** (next concept).
+
+      Every compressed image passes through two steps: **encoding** (pixel array to file, when saving)
+      and **decoding** (file back to pixel array, when loading). Either can run on the CPU or the GPU,
+      and some GPUs include dedicated hardware just for decoding JPEG images.
+
+      Why it matters for ML: training images are usually stored compressed, and every image is decoded
+      each time it's loaded. With fast GPUs, decoding on the CPU can become the slow step that keeps
+      the GPU waiting. And once decoded, an image takes its full raw size in memory, however small its
+      file was.
+    example: |
+      A row of 100 white pixels followed by 20 black pixels (120 values) can be written as
+      (100 × 255), (20 × 0): four numbers. Decoding expands them back to exactly the same 120 values.
+
+      A row of random noise has no runs, so this trick saves nothing there: how much an image
+      compresses depends on its content.
+    confusions: |
+      **Compression is not resizing:** a compressed 1920 × 1080 image still decodes to 1920 × 1080
+      pixels. **File size is not memory size:** a 300 KB JPEG of that image still becomes a
+      6,220,800-byte (about 6.2 MB) array once loaded.
+    # From source-notes/tech_and_ml_notes.md. Accurate, though it describes only where compression runs.
+    notesOriginal: |
+      Image compression can be done by CPU or GPU
+    notesCorrection: null
+
+  - id: lossy-vs-lossless
+    term: "Lossy vs lossless formats"
+    aliases: ["lossy compression", "lossless compression", "JPEG vs PNG"]
+    lessonId: cv-images-3
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [image-compression]
+    related: [mask, semantic-segmentation, codec]
+    compareWith: []
+    bridges:
+      - conceptId: image-compression
+        relation: extends
+        sentence: "Lossless and lossy are the two kinds of image compression: lossless only removes repetition, while lossy also throws away detail."
+    definition: "Lossless formats, such as PNG, compress an image so that it decodes back to exactly the same pixel values. Lossy formats, such as JPEG, make much smaller files by permanently discarding detail people are unlikely to notice."
+    analogy: "Lossless is a zipped document: unzip it and every letter is back. Lossy is a summary of the document: far shorter and fine for most readers, but the exact wording is gone and can't be rebuilt from the summary."
+    analogyLimit: "A summary drops whole ideas. Good lossy compression drops only fine detail, so at high quality settings the image looks identical to the eye even though many numbers have changed."
+    simpleExplanation: null
+    deepExplanation: |
+      **Lossless (PNG; also lossless WebP and TIFF).** Removes only repetition and predictable patterns.
+      Decoding gives back every pixel value exactly. Works best on flat areas and sharp edges, such as
+      screenshots, diagrams and logos; photos stay fairly large. PNG can also store an alpha
+      (transparency) channel and 16-bit values.
+
+      **Lossy (JPEG; also lossy WebP).** JPEG separates brightness from color and usually stores the color at
+      lower resolution, which eyes barely notice. It then cuts the image into 8 × 8 pixel blocks and
+      coarsely rounds away the finest detail in each block. A quality setting controls how much is
+      discarded. Photos shrink far more than with PNG.
+
+      Lossy compression leaves **artifacts**: blocky squares, smearing, and ripples (ringing) next to
+      sharp edges. Re-saving a JPEG, especially after editing it, usually loses a little more each time.
+
+      Which to use in ML:
+
+      - **Training photos:** JPEG is standard. At high quality the loss rarely matters, and the storage
+        saving is large.
+      - **Labels stored as images, such as segmentation masks** (each pixel value is a class number;
+        Module 18): always lossless. JPEG would blur the borders into in-between values that are not
+        valid classes.
+      - **Precise measurements** such as medical scans and depth maps: lossless, often 16-bit PNG or TIFF.
+    example: |
+      Illustrative numbers, not measured: a 1920 × 1080 photo is 6,220,800 bytes raw; as PNG it might
+      be around 3 MB, and as a high-quality JPEG perhaps around 0.5 MB. Real sizes depend heavily on
+      the content.
+
+      A segmentation mask with 0 = background, 1 = road and 2 = car, saved as JPEG, can come back with
+      1s along a car's border with the background. The model would learn that cars are outlined by road.
+    confusions: |
+      **Lossless is not uncompressed:** PNG is compressed, just reversibly. **Looks perfect is not
+      lossless:** a high-quality JPEG can look flawless while its values differ from the original.
+      **Converting JPEG to PNG does not restore detail:** it only stores the already-damaged pixels
+      exactly and stops further loss.
+    visual:
+      kind: diagram
+      spec: "A zoomed crop of a sharp black-on-white edge: saved as PNG (crisp, identical values) and as a low-quality JPEG (visible 8 × 8 blocks and ripples near the edge), each labeled with an illustrative file size."
+    notesOriginal: null
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 4: Pixel statistics and preparing images for models
+  # -------------------------------------------------------------------------
+  - id: histogram
+    term: "Histogram"
+    aliases: ["image histogram", "intensity histogram"]
+    lessonId: cv-images-4
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [pixel, bit-depth, probability-distribution]
+    related: [mean, otsu-thresholding, hog]
+    compareWith: [histogram-equalization]
+    bridges:
+      - conceptId: probability-distribution
+        relation: special-case-of
+        sentence: "An image histogram is a distribution of pixel values, counted: divide each count by the number of pixels and you get a probability distribution."
+      - conceptId: bit-depth
+        relation: extends
+        sentence: "A histogram has one bin for each level the bit depth allows, so an 8-bit image gets 256 bins."
+    definition: "A count of how many pixels have each brightness value, usually drawn as a bar chart from dark (left) to bright (right). It shows an image's overall brightness and contrast at a glance, but nothing about where the pixels are."
+    analogy: "Sorting the tiles of a mosaic into 256 piles by shade, from black to white, and lining the piles up. The pile heights tell you whether the picture was mostly dark or bright, but the piles no longer show the picture."
+    analogyLimit: "A histogram is just a list of counts, not physical piles. And a color image gets one histogram per channel (three rows of piles), not one."
+    simpleExplanation: null
+    deepExplanation: |
+      To build the histogram of an 8-bit gray image:
+
+      1. Make 256 counters, one for each value 0 to 255. Each counter is a **bin**.
+      2. Visit every pixel and add 1 to the counter for its value.
+      3. Draw the counts as bars. The bars add up to the total number of pixels.
+
+      Reading one:
+
+      - **Dark image:** bars bunched on the left. **Bright image:** bunched on the right.
+      - **Low contrast** (hazy, washed out): a narrow hump using only part of the range.
+        **High contrast:** spread across the whole range.
+      - **Clipping:** a tall spike at 0 or 255 means detail was lost to pure black or pure white.
+
+      Divide each count by the number of pixels and the histogram becomes a probability distribution:
+      the chance that a randomly picked pixel has each value.
+
+      The key limitation: **a histogram throws away position.** Shuffle all the pixels of a photo into
+      noise and its histogram does not change. It summarizes tone, not content.
+
+      Uses: checking exposure, choosing a threshold that separates a dark object from a bright
+      background (Otsu's method, Module 14), boosting contrast (next concept), and as a simple
+      feature. Histograms of colors, or of edge directions (HOG, Module 15), were standard image
+      features before deep learning.
+    example: |
+      Take a tiny 4 × 4 image stored with 3 bits (8 levels, 0 to 7):
+
+      ```
+      1 1 2 2
+      1 2 3 2
+      1 2 3 4
+      2 3 3 4
+      ```
+
+      Counting gives bins 0 to 7 = [0, 4, 6, 4, 2, 0, 0, 0], which adds up to 16 pixels. Every value
+      sits between 1 and 4: a dim, low-contrast image that uses only half of the available range. As
+      probabilities, values 1 to 4 have 4/16 = 0.25, 6/16 = 0.375, 0.25 and 2/16 = 0.125. The mean
+      brightness is (4×1 + 6×2 + 4×3 + 2×4) / 16 = 36 / 16 = 2.25.
+    confusions: |
+      **Not the image:** two completely different images can have identical histograms. **Bins:** in
+      statistics a bin usually covers a range of values; for 8-bit images each bin is usually one
+      exact value, though fewer, wider bins are also used. **Not HOG:** HOG counts edge directions,
+      not brightness values.
+    visual:
+      kind: interactive
+      spec: "A small grayscale photo with brightness and contrast sliders; its 256-bin histogram updates live, the hump shifting left or right and narrowing or widening, with clipping spikes appearing at 0 and 255."
+    # From source-notes/computer_vision_glossary.md, section 1. Accurate.
+    notesOriginal: |
+      *   **Histogram:** A graphical representation showing the distribution of pixel intensities across an image.
+    notesCorrection: null
+
+  - id: histogram-equalization
+    term: "Histogram equalization"
+    aliases: ["histogram equalisation"]
+    lessonId: cv-images-4
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [histogram, grayscale, hsv-hsl]
+    related: [adaptive-thresholding, image-noise, data-augmentation]
+    compareWith: [histogram, pixel-normalization]
+    bridges:
+      - conceptId: histogram
+        relation: extends
+        sentence: "Histogram equalization reads an image's histogram and uses it to build a new value for every old one, spreading crowded values across the full range."
+      - conceptId: hsv-hsl
+        relation: extends
+        sentence: "For color images, equalization is applied only to the brightness channel (such as V in HSV), which is exactly the split HSV makes possible."
+    definition: "A contrast-boosting technique that remaps pixel values so they spread out across the whole range, aiming for a roughly flat histogram. Crowded ranges of values get pulled apart, so hidden detail becomes visible."
+    analogy: "Reassigning theater seats by rank. Everyone crowded into the middle rows, so you hand out new row numbers in the order people were sitting, spaced to fill the whole hall. Nobody swaps order: whoever sat further back still sits further back, but the crowd is now spread out."
+    analogyLimit: "Theater seats hold one person each, but many pixels share a value and must move together, so the result is only roughly even, often with gaps. Spreading people out is harmless; spreading pixel values out can make faint noise in flat areas very visible."
+    simpleExplanation: |
+      A dull, hazy photo uses only a narrow slice of the possible brightness values, so its histogram
+      is a narrow hump. Histogram equalization gives every value a new value based on its rank among
+      all the pixels. The darkest crowd moves toward black, the brightest toward white, and the values
+      in between spread out to fill the gap. The order of brightness never changes, only the spacing,
+      so the image keeps its look but gains much stronger contrast.
+    deepExplanation: |
+      The trick is to map each value by its **cumulative** count: the fraction of pixels at or below it.
+
+      For an image with $L$ possible levels (256 for 8-bit) and $N$ pixels:
+
+      1. Build the histogram: $h(k)$ is the number of pixels with value $k$.
+      2. Build the **cumulative distribution function** (CDF):
+
+         $$\text{cdf}(v) = \frac{1}{N}\sum_{k=0}^{v} h(k)$$
+
+         The symbol $\sum_{k=0}^{v}$ means "add up the counts for every value $k$ from 0 to $v$",
+         and dividing by $N$ turns that count into a fraction. So $\text{cdf}(v)$ is the fraction of
+         pixels whose value is $v$ or less. It climbs from near 0 to exactly 1.
+      3. Map every old value $v$ to a new one:
+
+         $$v_{\text{new}} = \operatorname{round}\big((L-1)\cdot\text{cdf}(v)\big)$$
+
+         Multiplying by $L-1$ (255 for 8-bit) stretches the 0-to-1 fraction over the full value range.
+
+      **Why it works.** If 30% of pixels are at or below $v$, then $v$ moves 30% of the way up the
+      range. Where values are crowded, the CDF climbs steeply, so neighboring values get pulled far
+      apart. Rare values get squeezed together. The CDF never goes down, so brightness order is kept.
+
+      **Edge cases and practice:**
+
+      - **Only roughly flat.** All pixels sharing a value move together, so the new histogram has gaps
+        and spikes. Many implementations also subtract the smallest CDF value, so the darkest value
+        present maps to exactly 0.
+      - **Noise gets amplified.** A large, nearly uniform area, such as a clear sky, gets stretched,
+        making faint noise visible.
+      - **Global vs local.** One mapping for the whole image can over-brighten some areas. CLAHE
+        (Contrast Limited Adaptive Histogram Equalization) equalizes small tiles separately and caps
+        how far any value can be stretched.
+      - **Color images.** Equalizing R, G and B separately shifts the colors. Convert to HSV (or a
+        similar space), equalize only the brightness channel, and convert back.
+    example: |
+      Use the 3-bit 4 × 4 image from the histogram concept: $N = 16$ pixels, $L = 8$ levels, with
+      counts value 1: 4, value 2: 6, value 3: 4, value 4: 2.
+
+      | Old value | Pixels at or below | cdf | 7 × cdf | New value |
+      | --- | --- | --- | --- | --- |
+      | 1 | 4 | 0.25 | 1.75 | 2 |
+      | 2 | 10 | 0.625 | 4.375 | 4 |
+      | 3 | 14 | 0.875 | 6.125 | 6 |
+      | 4 | 16 | 1 | 7 | 7 |
+
+      The values used to span 1 to 4 (a range of 3); now they span 2 to 7 (a range of 5), and
+      neighboring values sit about 2 levels apart instead of 1. The new histogram is
+      [0, 0, 4, 0, 6, 0, 4, 2]: spread out, with gaps, not perfectly flat.
+    confusions: |
+      **Not simple contrast stretching,** which maps the darkest value to 0 and the brightest to the
+      top and keeps the spacing proportional; equalization spaces values by how many pixels have them.
+      **Not pixel normalization:** normalization is the same fixed, linear rescale for every image and
+      leaves its look unchanged; equalization changes the look, with a different mapping per image.
+      **No new information:** it only spreads out levels that were already there.
+    visual:
+      kind: diagram
+      spec: "Three panels: (1) a hazy low-contrast photo with its narrow histogram and its steep S-shaped CDF curve; (2) the mapping from old values (x-axis) to new values (y-axis), which follows the CDF; (3) the equalized photo with its spread-out, gappy histogram."
+    # From source-notes/computer_vision_glossary.md, section 1. "Evenly" is only approximate; explained above.
+    notesOriginal: |
+      *   **Histogram Equalization:** A contrast-enhancement technique that redistributes pixel intensities evenly across the histogram.
+    notesCorrection: null
+
+  - id: pixel-normalization
+    term: "Pixel value normalization"
+    aliases: ["pixel normalization", "image normalization", "pixel scaling"]
+    lessonId: cv-images-4
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [bit-depth, histogram, mean, standard-deviation, gradient-descent, batch-normalization]
+    related: [imagenet, transfer-learning, training-serving-skew, learning-rate]
+    compareWith: [histogram-equalization, batch-normalization]
+    bridges:
+      - conceptId: standard-deviation
+        relation: extends
+        sentence: "Standardizing pixels subtracts each channel's mean and divides by its standard deviation, so every channel is centered at 0 with a spread of about 1."
+      - conceptId: gradient-descent
+        relation: fixes-flaw-in
+        sentence: "Gradient descent struggles when inputs are large and unevenly scaled; small, centered pixel values keep the gradients well behaved, so one learning rate suits all the weights."
+      - conceptId: batch-normalization
+        relation: contrasts
+        sentence: "Batch normalization rescales values inside the network during training; pixel normalization is a fixed step applied to the input before the network sees it."
+    definition: "Rescaling raw pixel values, usually 0 to 255, into small numbers before giving them to a model, such as 0 to 1, or centered around 0. It changes only the scale of the numbers, not how the image looks."
+    analogy: "Converting temperatures from Fahrenheit to Celsius: subtract 32, then multiply by 5/9. The weather is the same; only the numbers change. Standardizing pixels is the same kind of shift-then-scale, and just as mixing Fahrenheit and Celsius readings gives nonsense, a model must always get pixels converted exactly as during training."
+    analogyLimit: "Temperature conversion has one universal formula. Pixel normalization constants are a choice that differs between models (0 to 1, −1 to 1, or specific dataset means), so you must look up which one a model was trained with."
+    simpleExplanation: null
+    deepExplanation: |
+      Raw 8-bit pixels are integers from 0 to 255, but neural networks train best on small
+      floating-point numbers near 0. Large inputs make each neuron's weighted sum, and so its
+      gradients, large and unevenly sized, so gradient descent needs a tiny learning rate or becomes
+      unstable. Normalizing first tends to make training faster and more stable.
+
+      Three common schemes:
+
+      1. **Scale to 0-1:** $x' = x / 255$.
+      2. **Scale to −1 to 1:** $x' = x / 127.5 - 1$.
+      3. **Standardize each channel:**
+         $$x' = \frac{x/255 - \mu_c}{\sigma_c}$$
+         Here $x$ is the raw value, $\mu_c$ ("mu") is the mean of channel $c$ over the training images,
+         and $\sigma_c$ ("sigma") is that channel's standard deviation, both measured after scaling to
+         0-1. Models pretrained on ImageNet (a large labeled photo dataset, Module 16) commonly use
+         means (0.485, 0.456, 0.406) and standard deviations (0.229, 0.224, 0.225) for R, G and B.
+
+      All three are linear: they slide and squeeze the histogram without changing its shape, so the
+      image's contrast is untouched.
+
+      Rules that prevent silent bugs:
+
+      - **Normalize at inference exactly as in training.** A model trained on 0-1 inputs that receives
+        0-255 sees values 255 times too large and returns garbage, with no error.
+      - **Compute the means and standard deviations on the training set only.**
+      - **Convert to a floating-point type first,** since 8-bit integers can't hold 0.78 or −2.1.
+      - **Match the channel order** (RGB vs BGR) to the constants.
+    example: |
+      A red-channel value of 200:
+
+      - Scaled to 0-1: 200 / 255 ≈ 0.784
+      - Scaled to −1 to 1: 200 / 127.5 − 1 ≈ 0.569
+      - ImageNet standardization: (0.784 − 0.485) / 0.229 ≈ 1.31
+
+      After ImageNet standardization the red channel runs from (0 − 0.485) / 0.229 ≈ −2.12 (raw 0)
+      to (1 − 0.485) / 0.229 ≈ 2.25 (raw 255).
+    confusions: |
+      **Not batch normalization:** batch norm happens inside the network, uses each batch's statistics
+      and has learned parameters; pixel normalization is fixed preprocessing on the input. **Not
+      histogram equalization:** equalization changes how the image looks, differently for each image;
+      normalization applies the same linear rescale to every image. "Normalize" is used loosely for
+      both 0-1 scaling and standardization, so check which one a model expects.
+    visual:
+      kind: formula
+      spec: |
+        x' = \frac{x/255 - \mu_c}{\sigma_c}
+    notesOriginal: null
+    notesCorrection: null
+
+flashcards:
+  # --- Lesson 1 ---------------------------------------------------------------
+  - id: pixel-t2m
+    kind: term_to_meaning
+    conceptId: pixel
+    front: "Pixel"
+    back: |
+      The smallest unit of a digital image: one tiny square of the grid, holding a single color,
+      stored as one number (gray) or a few numbers (color).
+
+      *Analogy:* one tile of a mosaic; the picture only appears from thousands of tiles together.
+  - id: pixel-m2t
+    kind: meaning_to_term
+    conceptId: pixel
+    front: "_____: the smallest unit of a digital image, one tiny square of the grid holding a single color, stored as one number (gray) or a few numbers (color)."
+    back: "Pixel"
+
+  - id: image-as-array-t2m
+    kind: term_to_meaning
+    conceptId: image-as-array
+    front: "Image as an array"
+    back: |
+      An image stored as a grid of numbers: a height × width matrix (gray) or a
+      height × width × 3 tensor (color).
+
+      *Analogy:* a spreadsheet of brightness values, or three stacked spreadsheets for red, green and blue.
+  - id: image-as-array-m2t
+    kind: meaning_to_term
+    conceptId: image-as-array
+    front: "_____: the view of a digital image as a height × width matrix (gray) or a height × width × 3 tensor (color) of numbers."
+    back: "Image as an array"
+  - id: image-as-array-cloze
+    kind: cloze
+    conceptId: image-as-array
+    front: "A color photo described as 640 × 480 (width × height) loads in NumPy as an array of shape _____."
+    back: "(480, 640, 3): height first, then width, then the 3 color values."
+
+  - id: resolution-t2m
+    kind: term_to_meaning
+    conceptId: resolution
+    front: "Resolution"
+    back: |
+      How many pixels an image has, written width × height (e.g. 1920 × 1080). More pixels can hold
+      finer detail, but only if it was captured.
+
+      *Analogy:* the number of tiles in a mosaic; cutting tiles smaller adds tiles but not detail.
+  - id: resolution-m2t
+    kind: meaning_to_term
+    conceptId: resolution
+    front: "_____: how many pixels an image has, written as width × height, such as 1920 × 1080."
+    back: "Resolution"
+  - id: resolution-cloze
+    kind: cloze
+    conceptId: resolution
+    front: "Doubling both the width and the height of an image multiplies its number of pixels by _____."
+    back: "4 (for example, 3840 × 2160 has 4 times the pixels of 1920 × 1080)."
+
+  - id: aspect-ratio-t2m
+    kind: term_to_meaning
+    conceptId: aspect-ratio
+    front: "Aspect ratio"
+    back: |
+      The shape of an image: width compared with height, such as 16:9 or 4:3. Says nothing about pixel count.
+
+      *Analogy:* the shape of a picture frame, whatever its size.
+  - id: aspect-ratio-m2t
+    kind: meaning_to_term
+    conceptId: aspect-ratio
+    front: "_____: an image's width compared with its height, written as a ratio such as 16:9 or 4:3."
+    back: "Aspect ratio"
+
+  # --- Lesson 2 ---------------------------------------------------------------
+  - id: channels-t2m
+    kind: term_to_meaning
+    conceptId: channels
+    front: "Channels (of an image)"
+    back: |
+      The separate full-size layers of numbers that make up an image, one per kind of measurement:
+      3 for a color photo (red, green, blue), 1 for gray.
+
+      *Analogy:* a stack of transparent sheets, each mapping one ingredient over the whole picture.
+  - id: channels-m2t
+    kind: meaning_to_term
+    conceptId: channels
+    front: "_____: the separate full-size layers of an image array, such as its red, green and blue layers; a gray image has one."
+    back: "Channels"
+  - id: channels-cloze
+    kind: cloze
+    conceptId: channels
+    front: "An RGBA image has 4 channels: red, green, blue and _____, which stores transparency."
+    back: "alpha"
+
+  - id: rgb-t2m
+    kind: term_to_meaning
+    conceptId: rgb
+    front: "RGB"
+    back: |
+      A color model that describes every color as amounts of red, green and blue light. Additive:
+      more light is brighter, and all three at full make white.
+
+      *Analogy:* three dimmable spotlights, red, green and blue, aimed at one spot.
+  - id: rgb-m2t
+    kind: meaning_to_term
+    conceptId: rgb
+    front: "_____: the additive color model used by screens, which describes each color as amounts of three primary lights."
+    back: "RGB"
+  - id: rgb-cloze
+    kind: cloze
+    conceptId: rgb
+    front: "RGB is _____ color mixing: start from black and add light, so red + green light makes yellow and all three at full make white."
+    back: "additive"
+
+  - id: bgr-t2m
+    kind: term_to_meaning
+    conceptId: bgr
+    front: "BGR"
+    back: |
+      The RGB color model with its channels stored in the order blue, green, red. OpenCV's default.
+
+      *Analogy:* a recipe card listing its amounts in reverse order: same dish, easy to misread.
+  - id: bgr-m2t
+    kind: meaning_to_term
+    conceptId: bgr
+    front: "_____: the reversed channel order that OpenCV uses by default when loading images."
+    back: "BGR"
+
+  - id: grayscale-t2m
+    kind: term_to_meaning
+    conceptId: grayscale
+    front: "Grayscale"
+    back: |
+      A one-channel image where each pixel is a single brightness value from black to white, made from
+      color with a weighted average of R, G and B.
+
+      *Analogy:* a black-and-white photocopy of a color page.
+  - id: grayscale-m2t
+    kind: meaning_to_term
+    conceptId: grayscale
+    front: "_____: an image with one channel, where each pixel is a single brightness value from black to white."
+    back: "Grayscale"
+  - id: grayscale-cloze
+    kind: cloze
+    conceptId: grayscale
+    front: "In the gray formula Y = 0.299R + 0.587G + 0.114B, _____ gets the largest weight because human eyes are most sensitive to it."
+    back: "Green (weight 0.587)"
+
+  - id: hsv-hsl-t2m
+    kind: term_to_meaning
+    conceptId: hsv-hsl
+    front: "HSV / HSL"
+    back: |
+      Color spaces that describe a color by hue (which color, an angle), saturation (how vivid) and
+      value or lightness (how bright), separating color from brightness.
+
+      *Analogy:* describing paint as "a red, very vivid, fairly dark".
+  - id: hsv-hsl-m2t
+    kind: meaning_to_term
+    conceptId: hsv-hsl
+    front: "_____: color spaces that describe each color by an angle on a color wheel, a vividness and a brightness, separating which color from how bright."
+    back: "HSV / HSL"
+
+  - id: cmyk-t2m
+    kind: term_to_meaning
+    conceptId: cmyk
+    front: "CMYK"
+    back: |
+      The subtractive color model used in printing: cyan, magenta, yellow and black (key) inks, each
+      absorbing light from white paper, so more ink is darker.
+
+      *Analogy:* stacking tinted cellophane sheets on a white page.
+  - id: cmyk-m2t
+    kind: meaning_to_term
+    conceptId: cmyk
+    front: "_____: the subtractive printing color model built from three colored inks plus a black 'key' ink."
+    back: "CMYK"
+
+  # --- Lesson 3 ---------------------------------------------------------------
+  - id: bit-depth-t2m
+    kind: term_to_meaning
+    conceptId: bit-depth
+    front: "Bit depth"
+    back: |
+      The number of bits used to store each channel value of a pixel, which sets how many levels it
+      can take: 8 bits give 256 levels (0 to 255).
+
+      *Analogy:* how many notches a dimmer switch has.
+  - id: bit-depth-m2t
+    kind: meaning_to_term
+    conceptId: bit-depth
+    front: "_____: the number of bits used to store each channel value of a pixel, which sets how many distinct levels it can take."
+    back: "Bit depth"
+  - id: bit-depth-cloze
+    kind: cloze
+    conceptId: bit-depth
+    front: "An 8-bit channel can take 2⁸ = _____ levels, from 0 to 255."
+    back: "256"
+
+  - id: image-compression-t2m
+    kind: term_to_meaning
+    conceptId: image-compression
+    front: "Image compression"
+    back: |
+      Storing an image in fewer bytes than its raw pixel array by encoding it cleverly; it must be
+      decoded back to pixels before use.
+
+      *Analogy:* packing a suitcase, then unpacking at the other end.
+  - id: image-compression-m2t
+    kind: meaning_to_term
+    conceptId: image-compression
+    front: "_____: storing an image in fewer bytes than its raw pixel array needs; the file is decoded back to pixels before use."
+    back: "Image compression"
+
+  - id: lossy-vs-lossless-t2m
+    kind: term_to_meaning
+    conceptId: lossy-vs-lossless
+    front: "Lossy vs lossless formats"
+    back: |
+      Lossless (PNG) decodes to exactly the original pixel values. Lossy (JPEG) makes much smaller
+      files by permanently discarding detail people barely notice.
+
+      *Analogy:* a zipped document vs a summary of it.
+  - id: lossy-vs-lossless-m2t
+    kind: meaning_to_term
+    conceptId: lossy-vs-lossless
+    front: "_____: the split between formats like PNG, which decode to the exact original pixels, and formats like JPEG, which discard detail for smaller files."
+    back: "Lossy vs lossless formats"
+  - id: lossy-vs-lossless-cloze
+    kind: cloze
+    conceptId: lossy-vs-lossless
+    front: "Segmentation masks should be saved as _____ files, because JPEG would create invalid class values along borders."
+    back: "lossless (for example PNG)"
+
+  # --- Lesson 4 ---------------------------------------------------------------
+  - id: histogram-t2m
+    kind: term_to_meaning
+    conceptId: histogram
+    front: "Histogram (of an image)"
+    back: |
+      A count of how many pixels have each brightness value, drawn as bars from dark to bright. Shows
+      brightness and contrast, but not where pixels are.
+
+      *Analogy:* mosaic tiles sorted into piles by shade.
+  - id: histogram-m2t
+    kind: meaning_to_term
+    conceptId: histogram
+    front: "_____: a count of how many pixels have each brightness value, usually drawn as bars from dark (left) to bright (right)."
+    back: "Histogram"
+
+  - id: histogram-equalization-t2m
+    kind: term_to_meaning
+    conceptId: histogram-equalization
+    front: "Histogram equalization"
+    back: |
+      A contrast-boosting remap that spreads pixel values across the whole range, keeping their order,
+      aiming for a roughly flat histogram.
+
+      *Analogy:* reassigning theater seats by rank so a crowd in the middle rows fills the whole hall.
+  - id: histogram-equalization-m2t
+    kind: meaning_to_term
+    conceptId: histogram-equalization
+    front: "_____: a contrast-boosting technique that remaps pixel values by their cumulative count so they spread across the whole range."
+    back: "Histogram equalization"
+  - id: histogram-equalization-cloze
+    kind: cloze
+    conceptId: histogram-equalization
+    front: "Histogram equalization maps each value v to round((L − 1) × _____(v)), the fraction of pixels at or below v."
+    back: "cdf (the cumulative distribution function)"
+
+  - id: pixel-normalization-t2m
+    kind: term_to_meaning
+    conceptId: pixel-normalization
+    front: "Pixel value normalization"
+    back: |
+      Rescaling raw 0-255 pixel values into small numbers (such as 0 to 1, or centered at 0) before
+      giving them to a model. The image looks the same.
+
+      *Analogy:* converting Fahrenheit to Celsius: same weather, new numbers.
+  - id: pixel-normalization-m2t
+    kind: meaning_to_term
+    conceptId: pixel-normalization
+    front: "_____: rescaling raw 0-255 pixel values into small numbers, such as 0 to 1 or mean 0, before feeding them to a model."
+    back: "Pixel value normalization"
+  - id: pixel-normalization-cloze
+    kind: cloze
+    conceptId: pixel-normalization
+    front: "The simplest pixel normalization divides every 8-bit value by _____, giving numbers from 0 to 1."
+    back: "255"
+
+  # --- Compare cards ----------------------------------------------------------
+  - id: compare-aspect-ratio-resolution
+    kind: compare
+    pairIds: [aspect-ratio, resolution]
+    front: "Aspect ratio vs resolution: what is the difference?"
+    back: |
+      **Resolution** is how many pixels (1280 × 720 vs 3840 × 2160). **Aspect ratio** is only the shape,
+      width : height. Those two images differ hugely in resolution but share a 16:9 aspect ratio.
+  - id: compare-bit-depth-resolution
+    kind: compare
+    pairIds: [bit-depth, resolution]
+    front: "Resolution vs bit depth: what is the difference?"
+    back: |
+      **Resolution** is how many pixels the image has (spatial detail). **Bit depth** is how many levels
+      each pixel's channel values can take (tonal detail: 8 bits = 256 levels). Too low a resolution
+      blurs fine shapes; too low a bit depth causes banding in smooth gradients.
+  - id: compare-image-compression-resolution
+    kind: compare
+    pairIds: [image-compression, resolution]
+    front: "Compressing an image vs lowering its resolution: what is the difference?"
+    back: |
+      **Lowering resolution** throws pixels away: the image now has fewer of them. **Compression** keeps
+      every pixel and only stores the values more compactly; the file decodes back to the same
+      width × height (exactly for lossless, approximately for lossy).
+  - id: compare-bgr-rgb
+    kind: compare
+    pairIds: [bgr, rgb]
+    front: "RGB vs BGR: what is the difference?"
+    back: |
+      Same color model, different **storage order**: RGB stores red first, BGR (OpenCV's default) stores
+      blue first. Pure red is [255, 0, 0] in RGB and [0, 0, 255] in BGR. Mixing them up swaps red and
+      blue without any error.
+  - id: compare-hsv-hsl-rgb
+    kind: compare
+    pairIds: [hsv-hsl, rgb]
+    front: "RGB vs HSV: what is the difference?"
+    back: |
+      **RGB** stores amounts of red, green and blue light, so a lighting change alters all three numbers.
+      **HSV** stores hue, saturation and value, so lighting mostly changes only V. Same colors, different
+      description: HSV makes rules like "find the orange pixels" much simpler.
+  - id: compare-cmyk-rgb
+    kind: compare
+    pairIds: [cmyk, rgb]
+    front: "RGB vs CMYK: what is the difference?"
+    back: |
+      **RGB** is additive (light on a dark screen): more is brighter, all full = white. **CMYK** is
+      subtractive (ink on white paper): more ink is darker, all full = near black. RGB is for screens
+      and cameras; CMYK is for printing.
+  - id: compare-histogram-histogram-equalization
+    kind: compare
+    pairIds: [histogram, histogram-equalization]
+    front: "Histogram vs histogram equalization: what is the difference?"
+    back: |
+      A **histogram** is a description: counts of pixels at each value; it changes nothing.
+      **Histogram equalization** is an operation: it uses the histogram (its cumulative counts) to remap
+      pixel values and spread them out, changing the image to boost contrast.
+  - id: compare-histogram-equalization-pixel-normalization
+    kind: compare
+    pairIds: [histogram-equalization, pixel-normalization]
+    front: "Histogram equalization vs pixel value normalization: what is the difference?"
+    back: |
+      **Equalization** is a nonlinear remap built from each image's own histogram; it changes how the
+      image looks (more contrast). **Normalization** is the same fixed linear rescale (e.g. divide by 255)
+      for every image; it only changes the scale of the numbers so a model trains well.
+  - id: compare-batch-normalization-pixel-normalization
+    kind: compare
+    pairIds: [batch-normalization, pixel-normalization]
+    front: "Pixel value normalization vs batch normalization: what is the difference?"
+    back: |
+      **Pixel normalization** is fixed preprocessing on the input, using constants chosen before
+      training (÷255, or dataset means and standard deviations). **Batch normalization** is a layer
+      inside the network that normalizes each batch's values and has learned parameters.
+
+questions:
+  # ===========================================================================
+  # Lesson 1: Pixels and the image grid
+  # ===========================================================================
+  - id: pixel-mcq-1
+    type: mcq
+    conceptIds: [pixel]
+    quickCheck: true
+    prompt: "You zoom far into a digital photo until you see small solid-colored squares. What is each square, and what does the computer store for it?"
+    options:
+      - text: "A pixel; it stores its color plus its own x and y position"
+        explanation: "It is a pixel, but the position is not stored inside it. Position comes from where the pixel sits in the grid (its row and column)."
+      - text: "A pixel; it stores one or a few numbers describing its color"
+        explanation: "Correct. Each square is one pixel: one brightness number in a gray image, or usually three numbers (red, green, blue) in a color image."
+      - text: "A physical dot of the screen; the image file stores nothing for it"
+        explanation: "That describes a screen pixel. When you zoom in, each square you see is an image pixel, which is stored as numbers in the file and in memory."
+      - text: "A small region that stores a summary of the many pixels inside it"
+        explanation: "The solid squares you reach when zooming all the way in are the smallest units themselves. There is nothing smaller inside them."
+    correctIndex: 1
+  - id: pixel-mcq-2
+    type: mcq
+    conceptIds: [pixel]
+    prompt: "A color pixel is stored as (200, 30, 30). Which math object from Module 1 is it?"
+    options:
+      - text: "A scalar"
+        explanation: "A scalar is a single number. That describes a gray pixel; a color pixel has three numbers."
+      - text: "A 3 × 3 matrix"
+        explanation: "A matrix has rows and columns. These three numbers form a single list, not a grid."
+      - text: "A vector with 3 entries"
+        explanation: "Correct. Three ordered numbers (red, green, blue amounts) make a 3-entry vector, so every color is a point in a 3D space."
+      - text: "A tensor of shape (200, 30, 30)"
+        explanation: "This confuses values with shape. 200, 30 and 30 are the contents; the object holding them has shape (3,)."
+    correctIndex: 2
+  - id: pixel-recall
+    type: recall_term
+    conceptIds: [pixel]
+    prompt: "What is the name for one tiny square in the grid of a digital image, holding a single color?"
+    acceptedAnswers: ["pixels"]
+  - id: pixel-scenario
+    type: scenario
+    conceptIds: [pixel]
+    prompt: "You change one single pixel in a 1000 × 1000 photo of a dog from brown to bright red. A friend still sees a dog instantly. Why?"
+    options:
+      - text: "The photo file stores 'dog' separately from its pixels, so pixel edits don't affect it"
+        explanation: "An image file stores only pixel values (plus some details such as size). There is no hidden 'dog' label to fall back on."
+      - text: "Screens can't display a single changed pixel"
+        explanation: "Screens can show any single pixel; the change is just too small, at one in a million pixels, to matter to the overall picture."
+      - text: "The red pixel's position was not stored, so it is skipped"
+        explanation: "Every pixel in the grid is displayed. Position comes from the grid, and the red pixel sits in its place like all the others."
+      - text: "The dog is formed by patterns across many pixels, and one pixel out of a million barely changes those patterns"
+        explanation: "Correct. Shapes, edges and textures come from many neighboring pixels together; a single pixel carries almost no meaning on its own."
+    correctIndex: 3
+  - id: pixel-explain
+    type: explain
+    conceptIds: [pixel]
+    prompt: "Explain what a pixel is and how a computer stores one, for both gray and color images. Why does a single pixel tell you little on its own?"
+    modelAnswer: "A pixel is one tiny square in the grid that makes up a digital image, and it holds a single color. In a gray image it is stored as one number for brightness (often 0 for black to 255 for white); in a color image it is usually three numbers for the amounts of red, green and blue light. Its position is not stored in it; it comes from its row and column in the grid. One pixel tells you little because edges, textures and objects only appear as patterns across many neighboring pixels."
+    rubric:
+      - "Says a pixel is one square of the image grid holding a single color"
+      - "Says a gray pixel is one brightness number, while a color pixel is usually three numbers (red, green, blue)"
+      - "Notes that the position comes from the pixel's row and column in the grid, not from data stored in the pixel"
+      - "Explains that meaning comes from patterns across many neighboring pixels, not from one pixel alone"
+
+  - id: image-as-array-mcq-1
+    type: mcq
+    conceptIds: [image-as-array]
+    quickCheck: true
+    prompt: "A gray image is 300 pixels tall and 400 pixels wide. How is it stored in code?"
+    options:
+      - text: "As a matrix with 300 rows and 400 columns"
+        explanation: "Correct. One number per pixel, one row of the matrix per row of pixels: shape (300, 400)."
+      - text: "As a matrix with 400 rows and 300 columns"
+        explanation: "That swaps the axes. Rows run down the image, so the number of rows is the height, 300."
+      - text: "As a 3-axis tensor of shape (300, 400, 3)"
+        explanation: "The third axis of size 3 holds red, green and blue values for color images. A gray image needs only one number per pixel."
+      - text: "As one long list of 120,000 numbers with no shape"
+        explanation: "The numbers can sit in memory one after another, but code keeps the shape (300, 400) so it knows which pixel is next to which."
+    correctIndex: 0
+  - id: image-as-array-mcq-2
+    type: mcq
+    conceptIds: [image-as-array]
+    prompt: "In NumPy, which pixel does `img[10, 50]` return?"
+    options:
+      - text: "The pixel 10 columns from the left and 50 rows from the top"
+        explanation: "This reads the indices as (x, y). Arrays index the row first, so 10 is the row and 50 is the column."
+      - text: "The pixel 10 rows from the bottom and 50 columns from the left"
+        explanation: "Row 0 is the top of an image array, not the bottom; rows count downward."
+      - text: "The pixel in row 10 (counting down from the top) and column 50"
+        explanation: "Correct. Image arrays index [row, column], which is [y, x], with row 0 at the top."
+      - text: "The 10th value of pixel number 50"
+        explanation: "With two indices on an image array, both select a position in the grid; a third index would pick a value within the pixel."
+    correctIndex: 2
+  - id: image-as-array-recall
+    type: recall_term
+    conceptIds: [image-as-array]
+    prompt: "What do we call the view of an image as a height × width grid of numbers (a matrix), or a height × width × 3 block (a 3-axis tensor) for color?"
+    acceptedAnswers: ["image as array", "array"]
+  - id: image-as-array-scenario
+    type: scenario
+    conceptIds: [image-as-array, resolution]
+    prompt: "A 1920 × 1080 photo loads with `img.shape[:2] == (1080, 1920)`. You pass that pair to a resize function that expects (width, height), and the result comes out tall and narrow. What went wrong?"
+    options:
+      - text: "The photo's color values were mixed into the width"
+        explanation: "`img.shape[:2]` takes only the first two axes, so the color axis isn't involved."
+      - text: "Array shapes list height first, so you asked for a width of 1080 and a height of 1920"
+        explanation: "Correct. Resolution is written width × height, but array shape is (height, width, ...). Pass (shape[1], shape[0]) instead."
+      - text: "Resizing always distorts images whose width differs from their height"
+        explanation: "Resizing to the same proportions doesn't distort anything; the problem is that the two numbers were swapped."
+      - text: "The photo has too many pixels for the resize function"
+        explanation: "Pixel count doesn't change the shape of the output; only the requested width and height do."
+    correctIndex: 1
+  - id: image-as-array-explain
+    type: explain
+    conceptIds: [image-as-array]
+    prompt: "Explain how gray and color images are stored as arrays, including their shapes and how you index a single pixel."
+    modelAnswer: "A gray image is a matrix: one number per pixel, with one matrix row per row of pixels, so its shape is (height, width). A color image adds a third axis holding each pixel's three color values, giving a 3-axis tensor of shape (height, width, 3), like three stacked matrices. You index a pixel row first, img[y, x], where row 0 is the top of the image and y grows downward. That is why a 640 × 480 image (width × height) has the array shape (480, 640, 3)."
+    rubric:
+      - "Says a gray image is a matrix of shape (height, width), one number per pixel"
+      - "Says a color image adds a third axis of size 3, making a 3-axis tensor of shape (height, width, 3)"
+      - "Explains indexing as img[row, column] = img[y, x], with row 0 at the top"
+      - "Notes that the shape lists height before width, although resolution is written width × height"
+
+  - id: resolution-mcq-1
+    type: mcq
+    conceptIds: [resolution]
+    quickCheck: true
+    prompt: "Image A is 1920 × 1080 and image B is 3840 × 2160. How many times more pixels does B have?"
+    options:
+      - text: "2 times"
+        explanation: "Each side doubled, but the pixel count is width times height, so both doublings multiply together."
+      - text: "8 times"
+        explanation: "8 would come from doubling three sides, as in a 3D volume. An image has two sides: 2 × 2 = 4."
+      - text: "The same number; only the pixel size differs"
+        explanation: "Resolution counts pixels, and B has more of them: 8,294,400 versus 2,073,600."
+      - text: "4 times"
+        explanation: "Correct. 3840 × 2160 = 8,294,400 and 1920 × 1080 = 2,073,600; doubling both sides gives 2 × 2 = 4 times the pixels."
+    correctIndex: 3
+  - id: resolution-mcq-2
+    type: mcq
+    conceptIds: [resolution]
+    prompt: "You upscale a 200 × 200 thumbnail to 2000 × 2000. What happens to its real detail?"
+    options:
+      - text: "It has 100 times more pixels but no new detail; the new pixels are blended from the old ones"
+        explanation: "Correct. Upscaling fills in pixels by blending neighbors. You can't add detail the original never captured."
+      - text: "It gains 10 times more detail, one step per side"
+        explanation: "The pixel count rises (by 100 times, since both sides grew 10 times), but the extra pixels are guesses, not new detail."
+      - text: "Its resolution stays at 200 × 200"
+        explanation: "The resolution really is 2000 × 2000 now. Resolution counts pixels, not detail; that gap is the whole point."
+      - text: "The original detail is restored, as if photographed at 2000 × 2000"
+        explanation: "Plain upscaling can't recover detail that was never recorded. (Learned super-resolution models guess plausible detail, Module 24, but it is still a guess.)"
+    correctIndex: 0
+  - id: resolution-recall
+    type: recall_term
+    conceptIds: [resolution]
+    prompt: "What do we call an image's pixel dimensions, written width × height, such as 1920 × 1080?"
+    acceptedAnswers: ["image size"]
+  - id: resolution-scenario
+    type: scenario
+    conceptIds: [resolution]
+    prompt: "Your model must spot small birds far away in 4032 × 3024 photos. It takes 224 × 224 inputs and misses most of the birds. What is the most likely cause?"
+    options:
+      - text: "The photos' pixels-per-inch setting is too low"
+        explanation: "PPI only says how large to print the image. It doesn't change the pixel values the model receives."
+      - text: "Shrinking each photo to 224 × 224 reduces each bird to just a few pixels"
+        explanation: "Correct. The model sees about 0.4% of the original pixels; a 40-pixel-wide bird becomes about 2 pixels wide, too small to recognize."
+      - text: "The photos have too many pixels for the model to process"
+        explanation: "The model never receives the full photos; they are resized first. The problem is what the resizing throws away."
+      - text: "The photos are in color, which hides small objects"
+        explanation: "Color doesn't hide birds; if anything it helps. The loss comes from the drop in pixel count."
+    correctIndex: 1
+  - id: resolution-explain
+    type: explain
+    conceptIds: [resolution]
+    prompt: "Explain what image resolution means, why higher resolution doesn't always mean more detail, and what tradeoff it creates for ML models."
+    modelAnswer: "Resolution is the number of pixels, given as width × height, such as 1920 × 1080 (2,073,600 pixels in total). It sets the maximum detail an image can hold, but not the actual detail: an upscaled or blurry image has many pixels but nothing new in them. For ML, models usually take a fixed input size, so images are resized. Higher resolution keeps small objects visible but costs a lot: doubling width and height means 4 times the pixels and roughly 4 times the memory and computation, while shrinking too far erases small objects."
+    rubric:
+      - "Defines resolution as the pixel count, written width × height (total = width times height)"
+      - "Explains that resolution caps detail but upscaled or blurry images have many pixels without real detail"
+      - "Notes that doubling both sides gives 4 times the pixels, with much higher memory and compute cost"
+      - "Notes that shrinking images for a model can erase small objects"
+
+  - id: aspect-ratio-mcq-1
+    type: mcq
+    conceptIds: [aspect-ratio]
+    quickCheck: true
+    prompt: "Which image has the same aspect ratio as a 1920 × 1080 image?"
+    options:
+      - text: "1080 × 1920"
+        explanation: "Same numbers, swapped: that is 9:16, a tall portrait shape, not the wide 16:9."
+      - text: "1440 × 1080"
+        explanation: "1440 / 1080 simplifies to 4:3, which is narrower than 16:9."
+      - text: "1280 × 720"
+        explanation: "Correct. 1280 / 720 simplifies to 16:9, the same as 1920 / 1080; only the pixel count is lower."
+      - text: "1920 × 1920"
+        explanation: "That is square (1:1). Keeping the same width doesn't keep the shape."
+    correctIndex: 2
+  - id: aspect-ratio-recall
+    type: recall_term
+    conceptIds: [aspect-ratio]
+    prompt: "What is the name for an image's width compared with its height, written as a ratio such as 16:9 or 4:3?"
+    acceptedAnswers: []
+
+  # ===========================================================================
+  # Lesson 2: Color channels and color spaces
+  # ===========================================================================
+  - id: channels-mcq-1
+    type: mcq
+    conceptIds: [channels]
+    quickCheck: true
+    prompt: "A color photo has shape (480, 640, 3). What does one of its channels hold?"
+    options:
+      - text: "The three color numbers of a single pixel"
+        explanation: "That is one pixel, a slice through all three channels at one position. A channel runs across every pixel."
+      - text: "One row of 640 pixels"
+        explanation: "A row is a slice along the height axis. A channel is a full-size layer along the third axis."
+      - text: "Information about the image, such as its size and file type"
+        explanation: "File details are kept apart from the pixel array. Channels hold pixel values."
+      - text: "A full 480 × 640 grid of one kind of value, such as every pixel's red amount"
+        explanation: "Correct. Each channel is a complete height × width matrix for one measurement; stacking the three gives the color image."
+    correctIndex: 3
+  - id: channels-mcq-2
+    type: mcq
+    conceptIds: [channels]
+    prompt: "PyTorch shows an image tensor's shape as (3, 224, 224). NumPy shows the same image as (224, 224, 3). What is different?"
+    options:
+      - text: "PyTorch's version has only 3 rows of pixels"
+        explanation: "The 3 is the channel axis placed first, not a height of 3 pixels."
+      - text: "Only the axis order: channels-first versus channels-last"
+        explanation: "Correct. Same numbers, arranged as (C, H, W) in PyTorch and (H, W, C) in NumPy and OpenCV."
+      - text: "PyTorch's version is a gray image"
+        explanation: "Both have 3 channels; only where the channel axis sits differs."
+      - text: "They have different resolutions"
+        explanation: "Both are 224 × 224 pixels."
+    correctIndex: 1
+  - id: channels-recall
+    type: recall_term
+    conceptIds: [channels]
+    prompt: "What is the name for the separate full-size layers of an image array, such as its red, green and blue layers?"
+    acceptedAnswers: ["color channel"]
+  - id: channels-scenario
+    type: scenario
+    conceptIds: [channels]
+    prompt: "You feed a PNG logo to a model built for color photos, and it fails with 'expected 3 channels, got 4'. What is the most likely cause and fix?"
+    options:
+      - text: "The PNG has an alpha (transparency) channel; drop it or convert the image to 3 channels"
+        explanation: "Correct. PNG files can store a fourth channel for transparency. The model's first layer only accepts red, green and blue."
+      - text: "The logo is gray; repeat its channel to make 3"
+        explanation: "A gray image has 1 channel, not 4. The error says 4."
+      - text: "The logo's resolution is too high; shrink it"
+        explanation: "Resolution changes height and width, not the channel count the error complains about."
+      - text: "The logo is stored channels-first; move the channel axis"
+        explanation: "A layout mix-up would show a different count, such as the image's width. Here there really are 4 channels."
+    correctIndex: 0
+  - id: channels-explain
+    type: explain
+    conceptIds: [channels]
+    prompt: "Explain what image channels are, give examples of 1-, 3- and 4-channel images, and say what 'channels' means deeper inside a vision network."
+    modelAnswer: "Channels are the full-size layers stacked along the third axis of an image array; each one is a height × width matrix of a single kind of value. A pixel's color is the values at the same position across all channels. A gray image has 1 channel, an RGB photo has 3 (red, green, blue), and an RGBA image has 4, adding alpha for transparency. Deeper inside a vision network, layers output many channels, such as 64 or 512, and each holds a learned feature's response rather than a color."
+    rubric:
+      - "Says each channel is a full height × width matrix of one kind of value, stacked along the third axis"
+      - "Says a pixel's color is read from the same position across all channels"
+      - "Gives 1 = grayscale, 3 = RGB, 4 = RGB plus alpha (transparency)"
+      - "Says deeper network layers produce many channels holding learned features instead of colors"
+
+  - id: rgb-mcq-1
+    type: mcq
+    conceptIds: [rgb]
+    quickCheck: true
+    prompt: "In RGB with values from 0 to 255, what color is (255, 255, 0)?"
+    options:
+      - text: "White"
+        explanation: "White needs all three lights at full: (255, 255, 255). Here blue is off."
+      - text: "Cyan"
+        explanation: "Cyan is green plus blue, (0, 255, 255). Here it is red plus green."
+      - text: "Yellow"
+        explanation: "Correct. Full red light plus full green light, with no blue, looks yellow."
+      - text: "Muddy brown"
+        explanation: "That is what red and green paint make. Light mixes additively, so red and green light give a bright yellow."
+    correctIndex: 2
+  - id: rgb-mcq-2
+    type: mcq
+    conceptIds: [rgb]
+    prompt: "A red shirt measures (230, 60, 60) in sunlight and (100, 20, 20) in shadow. What does this show about RGB?"
+    options:
+      - text: "The shirt's real color changed between the two photos"
+        explanation: "The shirt is the same; only the lighting changed. The point is how RGB records that lighting change."
+      - text: "RGB mixes brightness and color together, so a lighting change alters all three numbers"
+        explanation: "Correct. RGB has no separate brightness number, so a shadow lowers all three, which makes rules like 'red pixels have R > 200' fragile."
+      - text: "RGB cannot represent shadows"
+        explanation: "It can: (100, 20, 20) is a perfectly good dark red. The issue is that brightness isn't stored separately."
+      - text: "Shadows change only the red channel"
+        explanation: "All three numbers dropped (230 to 100, and 60 to 20 twice)."
+    correctIndex: 1
+  - id: rgb-recall
+    type: recall_term
+    conceptIds: [rgb]
+    prompt: "Which additive color model, the default for screens, image files and most vision models, stores each pixel as three amounts of light?"
+    acceptedAnswers: []
+  - id: rgb-scenario
+    type: scenario
+    conceptIds: [rgb]
+    prompt: "You fine-tune a model, pretrained on ordinary color photos, to tell ripe red tomatoes from unripe green ones. How should you feed it the images?"
+    options:
+      - text: "Convert to grayscale to save memory"
+        explanation: "Red and green can become similar grays (0.299 × R vs 0.587 × G), and the pretrained model expects 3 color channels. You would throw away the most useful clue."
+      - text: "Convert to CMYK, since it has more channels"
+        explanation: "CMYK is for printing and adds a fourth channel the pretrained model was never built for."
+      - text: "Convert to HSV, since hue directly measures red versus green"
+        explanation: "Hue is handy for hand-written rules, but this model learned from RGB arrays; feeding HSV gives it unfamiliar inputs."
+      - text: "As RGB arrays, the same color model the model was pretrained on"
+        explanation: "Correct. Keeping the inputs in the format the model learned from lets its pretrained features apply, and RGB keeps the red-versus-green information."
+    correctIndex: 3
+  - id: rgb-explain
+    type: explain
+    conceptIds: [rgb]
+    prompt: "Explain how RGB represents color, why it is called additive, and one weakness of RGB for computer vision."
+    modelAnswer: "RGB stores each pixel as three amounts, of red, green and blue light, usually 0 to 255 each. It is additive: you start from black and add light, so more of any channel is brighter, red plus green light makes yellow, and all three at full make white. Each color is a point in a cube with black and white at opposite corners and grays along the diagonal. A weakness is that brightness and color are tangled: a change in lighting changes all three numbers, so simple color rules break."
+    rubric:
+      - "Says each pixel is three amounts of red, green and blue light (0 to 255 in 8-bit)"
+      - "Explains additive mixing: starting from black, adding light brightens; all full = white; red + green = yellow"
+      - "Describes colors as points in a cube, with grays on the diagonal from black to white"
+      - "Names the weakness that brightness and color are tangled, so lighting changes all three numbers"
+
+  - id: bgr-mcq-1
+    type: mcq
+    conceptIds: [bgr]
+    quickCheck: true
+    prompt: "OpenCV loads an image containing a pure red pixel. What values does that pixel hold in the array?"
+    options:
+      - text: "[255, 0, 0]"
+        explanation: "That is pure red in RGB order. OpenCV uses BGR order, so red goes in the last position."
+      - text: "[0, 0, 255]"
+        explanation: "Correct. In BGR order the values are blue, green, red, so pure red is [0, 0, 255]."
+      - text: "[0, 255, 0]"
+        explanation: "That is pure green in both orders; green sits in the middle either way."
+      - text: "[255, 255, 255]"
+        explanation: "That is white in any channel order."
+    correctIndex: 1
+  - id: bgr-scenario
+    type: scenario
+    conceptIds: [bgr, rgb]
+    prompt: "You load a beach photo with OpenCV and display it with matplotlib. The blue sky looks sandy orange and faces look bluish, but the grass is still green. What happened?"
+    options:
+      - text: "JPEG compression distorted the colors"
+        explanation: "JPEG loss causes blockiness and blur, not a clean swap of two colors across the whole image."
+      - text: "The image's bit depth is too low"
+        explanation: "Low bit depth causes visible bands in smooth areas, not a swap of blue and red."
+      - text: "OpenCV gave BGR order and matplotlib read it as RGB, swapping red and blue"
+        explanation: "Correct. Green stays in the middle, so it looks right; red and blue trade places. Convert with cv2.cvtColor(img, cv2.COLOR_BGR2RGB) before displaying."
+      - text: "matplotlib shows images in HSV"
+        explanation: "matplotlib expects RGB. The problem is that the array it received was in BGR order."
+    correctIndex: 2
+  - id: bgr-recall
+    type: recall_term
+    conceptIds: [bgr]
+    prompt: "OpenCV stores the three color channels of a loaded image in a different order from most other tools. What is that order called?"
+    acceptedAnswers: ["BGR order"]
+
+  - id: grayscale-mcq-1
+    type: mcq
+    conceptIds: [grayscale]
+    quickCheck: true
+    prompt: "A color image of shape (480, 640, 3) is converted to grayscale. What is the new shape?"
+    options:
+      - text: "(480, 640, 3), with each value divided by 3"
+        explanation: "Grayscale keeps one number per pixel, so the 3-value color axis disappears (or shrinks to size 1)."
+      - text: "(240, 320)"
+        explanation: "Converting to gray doesn't change the resolution; every pixel keeps its place."
+      - text: "A single number: the image's average brightness"
+        explanation: "Every pixel keeps its own brightness value; only the color information is dropped."
+      - text: "(480, 640)"
+        explanation: "Correct. One brightness number per pixel: the same height and width, with no color axis."
+    correctIndex: 3
+  - id: grayscale-mcq-2
+    type: mcq
+    conceptIds: [grayscale]
+    prompt: "Converting a pixel to gray with Y = 0.299R + 0.587G + 0.114B is which Module 1 operation?"
+    options:
+      - text: "A dot product of the pixel vector (R, G, B) with the weight vector (0.299, 0.587, 0.114)"
+        explanation: "Correct. Multiply matching entries and add them up: that is exactly a dot product."
+      - text: "Cosine similarity between the pixel and pure white"
+        explanation: "Cosine similarity divides by both lengths and measures direction only. The gray formula keeps brightness, which depends on length."
+      - text: "The vector length (norm) of the pixel"
+        explanation: "A norm squares the entries and takes a square root, with no weights. The gray formula is a weighted sum."
+      - text: "Matrix multiplication of the image with itself"
+        explanation: "The formula works on one pixel's three numbers at a time with fixed weights, not on the whole image with itself."
+    correctIndex: 0
+  - id: grayscale-recall
+    type: recall_term
+    conceptIds: [grayscale]
+    prompt: "What is the name for a one-channel image whose pixels are single brightness values from black to white?"
+    acceptedAnswers: ["gray scale", "grey scale"]
+  - id: grayscale-scenario
+    type: scenario
+    conceptIds: [grayscale]
+    prompt: "You compute gray as the plain average (R + G + B) / 3. A pure green sign and a pure blue sign both come out as 85, though the green one looks far brighter to people. What should you do?"
+    options:
+      - text: "Keep only the red channel as the gray value"
+        explanation: "Both signs have zero red, so they would both turn black, which is even worse."
+      - text: "Use the weighted formula 0.299R + 0.587G + 0.114B"
+        explanation: "Correct. It weights channels by how bright they look to the eye: green becomes about 150 and blue about 29."
+      - text: "Store the result with more bit depth"
+        explanation: "More levels can't fix this: both signs get exactly the same value, 85, however finely it is stored."
+      - text: "Convert to black-and-white with a threshold of 85"
+        explanation: "Both signs are exactly 85, so any threshold still treats them identically; and binary images drop all the shades."
+    correctIndex: 1
+  - id: grayscale-explain
+    type: explain
+    conceptIds: [grayscale]
+    prompt: "Explain how a color image is converted to grayscale, why the channels are weighted unequally, and what is gained and lost."
+    modelAnswer: "Grayscale keeps one brightness number per pixel. Each color pixel is turned into gray with a weighted sum, Y = 0.299R + 0.587G + 0.114B, which is a dot product of the pixel vector with fixed weights. The weights are unequal because eyes are much more sensitive to green than to blue, so a plain average would make blue look as bright as green. You gain a third of the data and an image that classic methods like edge finding and thresholding can work on directly. You lose color for good: different colors can become the same gray, and you can't get them back."
+    rubric:
+      - "Says grayscale keeps one brightness value per pixel (shape height × width)"
+      - "Gives the weighted-sum formula (0.299R + 0.587G + 0.114B) or describes it as a weighted dot product"
+      - "Explains the unequal weights by the eye's greater sensitivity to green than to blue"
+      - "Names a gain (a third of the data; enough for edges and thresholding)"
+      - "Names the loss: color information is gone for good and different colors can map to the same gray"
+
+  - id: hsv-hsl-mcq-1
+    type: mcq
+    conceptIds: [hsv-hsl]
+    quickCheck: true
+    prompt: "A yellow car drives from bright sunlight into shade. In HSV, which component changes the most?"
+    options:
+      - text: "Hue"
+        explanation: "Hue says which color it is, and the car stays yellow, so hue stays about the same."
+      - text: "All three change equally, as in RGB"
+        explanation: "That is RGB's weakness. HSV was designed so that a lighting change lands mostly on one component."
+      - text: "Value"
+        explanation: "Correct. Shade mostly lowers brightness, which is what value measures; hue and saturation stay roughly the same."
+      - text: "Saturation"
+        explanation: "Saturation (how vivid versus grayish) may shift a little, but the main change from shade is in brightness."
+    correctIndex: 2
+  - id: hsv-hsl-scenario
+    type: scenario
+    conceptIds: [hsv-hsl, rgb]
+    prompt: "Without machine learning, you want to pick out an orange traffic cone in photos taken at different times of day. Which rule is most robust?"
+    options:
+      - text: "Keep pixels whose RGB values are within 10 of the cone's color in one sunlit photo"
+        explanation: "In shade or at dusk all three RGB numbers fall far outside that narrow window, so the cone disappears."
+      - text: "Keep pixels whose hue is in an orange range and whose saturation is high, allowing a wide range of value"
+        explanation: "Correct. Hue and saturation stay fairly stable under different lighting, while value absorbs most of the brightness change."
+      - text: "Convert to grayscale and keep pixels brighter than 150"
+        explanation: "Grayscale throws away color, and brightness changes with the time of day. White signs would pass and a cone in shade would fail."
+      - text: "Keep pixels whose red value is above 200"
+        explanation: "A cone in shade may have red well below 200, and many white or yellow objects also have high red."
+    correctIndex: 1
+  - id: hsv-hsl-recall
+    type: recall_term
+    conceptIds: [hsv-hsl]
+    prompt: "Which pair of color spaces describes each color by an angle around a color wheel, a vividness and a brightness, separating which color from how bright?"
+    acceptedAnswers: ["HSV/HSL", "HSV and HSL"]
+
+  - id: cmyk-mcq-1
+    type: mcq
+    conceptIds: [cmyk]
+    quickCheck: true
+    prompt: "Why does adding more CMYK ink make a color darker, while adding more RGB light makes it brighter?"
+    options:
+      - text: "CMYK has a black ink that is always added"
+        explanation: "Black ink (K) is used only where needed. Even cyan, magenta and yellow alone get darker as you add more."
+      - text: "Cyan, magenta and yellow are naturally darker colors than red, green and blue"
+        explanation: "Cyan, magenta and yellow are actually lighter than pure red, green and blue. The difference is how the mixing works."
+      - text: "Printers have lower resolution than screens"
+        explanation: "Resolution affects detail, not whether mixing brightens or darkens."
+      - text: "Inks subtract light from white paper, while screens add light to darkness"
+        explanation: "Correct. Each ink absorbs part of the reflected light (subtractive), while each screen light adds more (additive)."
+    correctIndex: 3
+  - id: cmyk-recall
+    type: recall_term
+    conceptIds: [cmyk]
+    prompt: "Which subtractive color model, used in printing, mixes three colored inks with a separate black 'key' ink?"
+    acceptedAnswers: []
+
+  # ===========================================================================
+  # Lesson 3: Storing pixel values
+  # ===========================================================================
+  - id: bit-depth-mcq-1
+    type: mcq
+    conceptIds: [bit-depth]
+    quickCheck: true
+    prompt: "How many distinct levels can a 10-bit channel store?"
+    options:
+      - text: "10"
+        explanation: "10 is the number of bits. Each extra bit doubles the number of patterns, so the count grows much faster."
+      - text: "1,000"
+        explanation: "This treats bits like decimal digits. Bits are binary, so the count is a power of 2."
+      - text: "1,024"
+        explanation: "Correct. n bits give 2ⁿ levels, and 2¹⁰ = 1,024 (values 0 to 1023)."
+      - text: "256"
+        explanation: "256 is for 8 bits (2⁸). Two more bits multiply that by 4."
+    correctIndex: 2
+  - id: bit-depth-mcq-2
+    type: mcq
+    conceptIds: [bit-depth]
+    prompt: "How does bit depth relate to numeric precision (FP32, FP16, INT8) from Module 9?"
+    options:
+      - text: "It is the same idea applied to pixels: more bits per stored value give more distinct values and use more memory"
+        explanation: "Correct. Both describe how many bits store each number. More bits mean finer steps and bigger storage, whether for pixels or model weights."
+      - text: "Bit depth counts pixels, while precision counts the bits in each value"
+        explanation: "Counting pixels is resolution. Bit depth is also about the bits in each value."
+      - text: "They are unrelated: bit depth is about color, precision is about speed"
+        explanation: "Both are about how many bits store one number; speed and color are side effects."
+      - text: "Bit depth is always 32-bit floating point, like FP32"
+        explanation: "Most images are 8-bit integers per channel; 16-bit and floating-point images exist but are less common."
+    correctIndex: 0
+  - id: bit-depth-recall
+    type: recall_term
+    conceptIds: [bit-depth]
+    prompt: "What is the name for the number of bits used to store each channel value of a pixel?"
+    acceptedAnswers: ["bits per pixel channel"]
+  - id: bit-depth-scenario
+    type: scenario
+    conceptIds: [bit-depth, resolution]
+    prompt: "A smooth sunset in your app shows visible stripes of color instead of a gradual fade, even though the image is 3840 × 2160. Which property is most likely too low?"
+    options:
+      - text: "Resolution"
+        explanation: "3840 × 2160 is plenty of pixels. Stripes in a smooth fade come from too few levels per value, not too few pixels."
+      - text: "Aspect ratio"
+        explanation: "Aspect ratio is only the image's shape; it has nothing to do with smoothness of shades."
+      - text: "The number of channels"
+        explanation: "The sunset has color, so it already has its 3 channels. Stripes come from how finely each channel's values are stored."
+      - text: "Bit depth"
+        explanation: "Correct. With too few levels, neighboring shades round to the same value and the fade turns into bands. (Heavy lossy compression can cause similar steps.)"
+    correctIndex: 3
+  - id: bit-depth-explain
+    type: explain
+    conceptIds: [bit-depth]
+    prompt: "Explain what bit depth is, how it determines the number of levels, and how it differs from resolution."
+    modelAnswer: "Bit depth is the number of bits used to store each channel value of a pixel. With n bits there are 2ⁿ possible values, so 8 bits give 256 levels (0 to 255) and 16 bits give 65,536. Too few levels causes banding, where smooth gradients show visible steps. More bits give finer steps between black and white, not a brighter white, and they make the image bigger: 16-bit doubles the size of 8-bit. Resolution is different: it is how many pixels there are, while bit depth is how many levels each pixel's values can take."
+    rubric:
+      - "Defines bit depth as the bits per channel value"
+      - "Says n bits give 2ⁿ levels, e.g. 8 bits = 256 levels (0 to 255)"
+      - "Mentions banding from too few levels, or that more bits mean finer steps rather than a wider range"
+      - "Notes that more bits cost more storage (e.g. 16-bit is double the size of 8-bit)"
+      - "Contrasts with resolution: number of pixels versus levels per value"
+
+  - id: image-compression-mcq-1
+    type: mcq
+    conceptIds: [image-compression]
+    quickCheck: true
+    prompt: "A 1920 × 1080 color photo is a 400 KB JPEG on disk. Roughly how much memory does it take once loaded as an 8-bit RGB array?"
+    options:
+      - text: "About 400 KB, the same as the file"
+        explanation: "Decoding expands the file back to a full pixel array, which takes its raw size however small the file was."
+      - text: "About 6.2 MB"
+        explanation: "Correct. 1920 × 1080 × 3 channels × 1 byte = 6,220,800 bytes, whatever the compressed file size."
+      - text: "About 2.1 MB"
+        explanation: "That counts pixels (2,073,600) but forgets that each pixel has 3 values."
+      - text: "About 50 MB"
+        explanation: "That counts bits (6,220,800 × 8 ≈ 50 million) instead of bytes."
+    correctIndex: 1
+  - id: image-compression-recall
+    type: recall_term
+    conceptIds: [image-compression]
+    prompt: "What is the general name for storing an image in fewer bytes than its raw pixel array needs, by encoding it more cleverly?"
+    acceptedAnswers: ["compression"]
+
+  - id: lossy-vs-lossless-mcq-1
+    type: mcq
+    conceptIds: [lossy-vs-lossless]
+    quickCheck: true
+    prompt: "You save a photo as PNG, load it back, and compare every pixel value with the original. What do you find?"
+    options:
+      - text: "Every value is identical"
+        explanation: "Correct. PNG is lossless: decoding gives back exactly the original pixel values."
+      - text: "Most values differ slightly, but the photo looks the same"
+        explanation: "That describes a high-quality JPEG, which is lossy. PNG changes nothing."
+      - text: "The photo has visible 8 × 8 blocks"
+        explanation: "Blocks are a JPEG artifact. PNG doesn't work in blocks or discard detail."
+      - text: "The photo comes back at a lower resolution"
+        explanation: "No common format lowers resolution when saving; compression keeps every pixel."
+    correctIndex: 0
+  - id: lossy-vs-lossless-mcq-2
+    type: mcq
+    conceptIds: [lossy-vs-lossless, image-compression]
+    prompt: "Why doesn't converting a heavily compressed JPEG to PNG bring back its lost detail?"
+    options:
+      - text: "PNG is also lossy, so it loses the detail again"
+        explanation: "PNG is lossless. The detail was already gone before the conversion."
+      - text: "PNG needs a higher bit depth to store the restored detail"
+        explanation: "Bit depth isn't the issue. There is no hidden detail anywhere to restore."
+      - text: "The discarded detail is gone; PNG just stores the already-damaged pixels exactly"
+        explanation: "Correct. Lossy compression deletes information for good. PNG faithfully keeps whatever pixels it is given, artifacts included."
+      - text: "The conversion lowers the resolution"
+        explanation: "The resolution stays the same; the problem is that the earlier lossy step discarded information."
+    correctIndex: 2
+  - id: lossy-vs-lossless-recall
+    type: recall_term
+    conceptIds: [lossy-vs-lossless]
+    prompt: "What kind of image format, such as PNG, decodes back to exactly the original pixel values?"
+    acceptedAnswers: ["lossless", "lossless format", "lossless formats"]
+  - id: lossy-vs-lossless-scenario
+    type: scenario
+    conceptIds: [lossy-vs-lossless]
+    prompt: "You are saving segmentation masks, images where each pixel value is a class number (0 = background, 1 = road, 2 = car), to use as training labels. Which format should you use?"
+    options:
+      - text: "JPEG at quality 95, since it looks almost perfect"
+        explanation: "Even at high quality, JPEG changes values near edges, creating wrong class numbers such as 1 (road) along a car's border."
+      - text: "JPEG at quality 50, since masks are simple"
+        explanation: "Lower quality discards even more and makes the border errors worse."
+      - text: "Any format, because masks contain so few distinct values"
+        explanation: "Few values is exactly why every value must survive exactly; a lossy format would invent in-between values that are not valid classes."
+      - text: "PNG, so every class number comes back exactly"
+        explanation: "Correct. Lossless storage guarantees each pixel's label is unchanged."
+    correctIndex: 3
+  - id: lossy-vs-lossless-explain
+    type: explain
+    conceptIds: [lossy-vs-lossless]
+    prompt: "Explain the difference between lossy and lossless image compression, give an example format of each, and say when each is the right choice in an ML pipeline."
+    modelAnswer: "Lossless formats like PNG only remove repetition, so decoding gives back exactly the original pixel values. Lossy formats like JPEG also throw away fine detail people barely notice, which makes files much smaller but leaves artifacts such as blocks and ripples, and re-saving usually loses more. For training photos, JPEG is usually fine and saves a lot of storage. For labels stored as images, like segmentation masks, or precise data like medical scans, you need lossless, because lossy compression changes values, for example creating invalid class numbers along borders."
+    rubric:
+      - "Says lossless (e.g. PNG) decodes to exactly the original values by removing only repetition"
+      - "Says lossy (e.g. JPEG) discards fine detail for much smaller files, causing artifacts"
+      - "Says lossy is usually acceptable for training photos to save storage"
+      - "Says masks/labels or precise measurements need lossless, because lossy changes values (e.g. invalid class numbers at borders)"
+
+  # ===========================================================================
+  # Lesson 4: Pixel statistics and preparing images for models
+  # ===========================================================================
+  - id: histogram-mcq-1
+    type: mcq
+    conceptIds: [histogram]
+    quickCheck: true
+    prompt: "An image's histogram has all its bars bunched in a narrow hump near the left edge. What does the image look like?"
+    options:
+      - text: "Bright, with strong contrast"
+        explanation: "Bright images have bars on the right, and strong contrast spreads the bars widely."
+      - text: "Dark, with low contrast"
+        explanation: "Correct. Left means dark values, and a narrow hump means only a small range of values is used."
+      - text: "Very colorful"
+        explanation: "A brightness histogram says nothing about color."
+      - text: "Blurry"
+        explanation: "Sharpness depends on where pixels are relative to each other, which a histogram throws away."
+    correctIndex: 1
+  - id: histogram-mcq-2
+    type: mcq
+    conceptIds: [histogram]
+    prompt: "You divide every bar of an image's histogram by the total number of pixels. What do you get?"
+    options:
+      - text: "The image's average brightness"
+        explanation: "The average is a single number. Dividing each bar keeps one value per bin."
+      - text: "The equalized image"
+        explanation: "Equalization remaps the pixels themselves, using the cumulative counts. Dividing the bars changes no pixel."
+      - text: "A probability distribution over pixel values"
+        explanation: "Correct. Each bar becomes the chance that a randomly picked pixel has that value, and all the bars add up to 1."
+      - text: "A normalized image ready for a model"
+        explanation: "Pixel normalization rescales each pixel's value. This rescales counts of pixels, a different thing."
+    correctIndex: 2
+  - id: histogram-recall
+    type: recall_term
+    conceptIds: [histogram]
+    prompt: "What do we call a count of how many pixels have each brightness value, usually drawn as bars from dark to bright?"
+    acceptedAnswers: ["image histogram"]
+  - id: histogram-scenario
+    type: scenario
+    conceptIds: [histogram]
+    prompt: "To tell photos of cats from photos of dogs, a teammate proposes using only each image's brightness histogram as the model's input. What is the main problem?"
+    options:
+      - text: "A histogram throws away where pixels are, so shapes are lost and very different images can have the same histogram"
+        explanation: "Correct. A cat and a dog photographed in similar lighting can have nearly identical histograms; the shapes that tell them apart are gone."
+      - text: "Histograms only work for color images"
+        explanation: "Histograms work on any image; gray images get one, color images get one per channel."
+      - text: "256 numbers is too many for any model"
+        explanation: "256 inputs is small for a model. The problem is what information those numbers contain."
+      - text: "A histogram changes completely if you resize the image"
+        explanation: "Resizing scales the counts but keeps the overall shape of the histogram. The real problem is that position is discarded."
+    correctIndex: 0
+  - id: histogram-explain
+    type: explain
+    conceptIds: [histogram]
+    prompt: "Explain what an image histogram is, how you build one, what it reveals, and what it cannot tell you."
+    modelAnswer: "A histogram counts how many pixels have each value. For an 8-bit gray image you make 256 bins, one per value, then add 1 to the right bin for every pixel; the counts add up to the number of pixels. Drawn as bars from dark to bright, it shows overall brightness (bunched left is dark, right is bright), contrast (narrow hump is low contrast, wide spread is high) and clipping at 0 or 255. Dividing by the pixel count gives a probability distribution. It cannot tell you where pixels are: shuffle the pixels and the histogram stays the same, so different images can share a histogram."
+    rubric:
+      - "Describes one bin per value (256 for 8-bit), counting pixels at each value; counts sum to the pixel total"
+      - "Says it reveals brightness (left dark, right bright) and contrast (narrow vs spread), or clipping"
+      - "Notes that dividing by the pixel count gives a probability distribution"
+      - "Says it discards position, so different images can have the same histogram"
+
+  - id: histogram-equalization-mcq-1
+    type: mcq
+    conceptIds: [histogram-equalization]
+    quickCheck: true
+    prompt: "What does histogram equalization do to a hazy, low-contrast photo?"
+    options:
+      - text: "It shuffles pixel positions so the histogram becomes flat"
+        explanation: "Moving pixels around would scramble the picture and wouldn't change the histogram at all. Equalization changes values, not positions."
+      - text: "It reduces the number of brightness levels to make the image simpler"
+        explanation: "It doesn't reduce levels on purpose; it spreads the existing ones apart."
+      - text: "It spreads crowded brightness values across the whole range, keeping their order, so contrast increases"
+        explanation: "Correct. Dark values move toward black, bright ones toward white, and the order of brightness is kept."
+      - text: "It converts the photo to grayscale"
+        explanation: "It is often applied to gray images, but its job is remapping brightness values, not removing color."
+    correctIndex: 2
+  - id: histogram-equalization-mcq-2
+    type: mcq
+    conceptIds: [histogram-equalization]
+    prompt: "In histogram equalization of an 8-bit image, 40% of the pixels have a value at or below v, so cdf(v) = 0.40. What does v become?"
+    options:
+      - text: "102"
+        explanation: "Correct. round((L − 1) × cdf(v)) = round(255 × 0.40) = 102: v moves 40% of the way up the range."
+      - text: "40"
+        explanation: "This forgets to stretch the 0-to-1 fraction over the value range by multiplying by L − 1 = 255."
+      - text: "153"
+        explanation: "That is 255 × 0.60, using the fraction of pixels above v instead of at or below it."
+      - text: "It stays at v; only the histogram's drawing changes"
+        explanation: "Equalization really changes pixel values. The new value depends on the cumulative count, not on v itself."
+    correctIndex: 0
+  - id: histogram-equalization-recall
+    type: recall_term
+    conceptIds: [histogram-equalization]
+    prompt: "Which contrast-boosting technique remaps pixel values by their cumulative count so the histogram becomes roughly flat?"
+    acceptedAnswers: ["equalization", "histogram equalizing"]
+  - id: histogram-equalization-scenario
+    type: scenario
+    conceptIds: [histogram-equalization, hsv-hsl]
+    prompt: "You apply histogram equalization separately to the R, G and B channels of a portrait, and the skin tones turn strange colors. What should you do instead?"
+    options:
+      - text: "Normalize the pixels to 0-1 before equalizing each channel"
+        explanation: "Scaling changes the units but not the shape of each channel's histogram, so the channels would still be remapped differently."
+      - text: "Convert to HSV, equalize only the V (brightness) channel, then convert back"
+        explanation: "Correct. Equalizing brightness alone boosts contrast while hue and saturation, and so the colors, stay put."
+      - text: "Equalize each channel twice to balance them out"
+        explanation: "Equalizing again changes little and keeps each channel's own different mapping, so colors stay shifted."
+      - text: "Convert to BGR first, then equalize each channel"
+        explanation: "BGR is just a reordering of the same three channels; each one would still be remapped differently."
+    correctIndex: 1
+  - id: histogram-equalization-explain
+    type: explain
+    conceptIds: [histogram-equalization]
+    prompt: "Explain how histogram equalization works step by step, why it increases contrast, and two of its limitations."
+    modelAnswer: "First build the histogram, then the cumulative distribution: for each value v, the fraction of pixels at or below v. Each value is mapped to round((L − 1) × cdf(v)), so a value with 30% of pixels at or below it moves 30% of the way up the range. Where values are crowded the cumulative curve climbs steeply, so neighboring values are pulled far apart, which raises contrast; because the curve never goes down, brightness order is kept. Limitations: the result is only roughly flat, with gaps, because pixels sharing a value move together; it amplifies noise in flat areas; and for color images you should equalize only a brightness channel (or use local CLAHE) to avoid color shifts."
+    rubric:
+      - "Builds the histogram, then the cumulative distribution (fraction of pixels at or below each value)"
+      - "Maps each value to (L − 1) × cdf(v), rounded"
+      - "Explains that crowded values (steep cdf) get pulled apart while order is preserved because the cdf never decreases"
+      - "Names one limitation: only roughly flat (gaps) because same-valued pixels move together, or noise amplification"
+      - "Names another: color images should equalize only brightness (e.g. V in HSV), or global mapping can over-brighten (CLAHE works locally)"
+
+  - id: pixel-normalization-mcq-1
+    type: mcq
+    conceptIds: [pixel-normalization]
+    quickCheck: true
+    prompt: "Why are raw pixel values (0 to 255) usually rescaled to small numbers, such as 0 to 1, before training a neural network?"
+    options:
+      - text: "It increases the image's contrast"
+        explanation: "A linear rescale leaves contrast exactly as it was; the image looks the same."
+      - text: "It makes the image files smaller"
+        explanation: "Normalized values are usually stored as floating-point numbers, which take more memory than 8-bit integers."
+      - text: "Networks cannot read whole numbers"
+        explanation: "Networks can take any numbers; large ones just make training harder."
+      - text: "Small, similarly scaled inputs keep weighted sums and gradients in a sensible range, so training is faster and more stable"
+        explanation: "Correct. Large inputs give large, uneven gradients, which forces a tiny learning rate or makes gradient descent unstable."
+    correctIndex: 3
+  - id: pixel-normalization-mcq-2
+    type: mcq
+    conceptIds: [pixel-normalization]
+    prompt: "How does pixel value normalization differ from batch normalization (Module 8)?"
+    options:
+      - text: "Pixel normalization is fixed preprocessing of the input; batch norm is a layer inside the network that uses each batch's statistics and has learned parameters"
+        explanation: "Correct. One happens once, before the network, with constants chosen in advance; the other happens inside the network at every training step."
+      - text: "They are the same operation with different names"
+        explanation: "Both subtract a mean and divide by a spread, but they differ in where they happen, which statistics they use and whether anything is learned."
+      - text: "Pixel normalization has learned parameters; batch norm uses fixed constants"
+        explanation: "This is reversed: batch norm learns a scale and shift, while pixel normalization uses fixed constants."
+      - text: "Batch normalization only works on images"
+        explanation: "Batch norm works on any layer's values, in image and non-image networks alike."
+    correctIndex: 0
+  - id: pixel-normalization-recall
+    type: recall_term
+    conceptIds: [pixel-normalization]
+    prompt: "What is the name for rescaling raw 0-255 pixel values into small numbers (such as 0 to 1, or mean 0 with spread 1) before feeding them to a model?"
+    acceptedAnswers: ["normalization", "pixel value normalisation", "pixel normalisation"]
+  - id: pixel-normalization-scenario
+    type: scenario
+    conceptIds: [pixel-normalization]
+    prompt: "Your model was trained on images divided by 255. In the deployed app, someone forgot that step and passes raw 0-255 values. What happens?"
+    options:
+      - text: "It crashes with a type error"
+        explanation: "The numbers have a valid type and shape, so nothing stops the model from running. That is what makes this bug dangerous."
+      - text: "Nothing changes, because neural networks ignore the scale of their inputs"
+        explanation: "Networks are very sensitive to input scale; their weights were tuned for values between 0 and 1."
+      - text: "It runs without error, but the inputs are 255 times too large and the predictions are garbage"
+        explanation: "Correct. Training and inference must use exactly the same normalization; a mismatch fails silently."
+      - text: "Accuracy drops by about 1%"
+        explanation: "Inputs 255 times larger than anything seen in training usually wreck the predictions, not dent them slightly."
+    correctIndex: 2
+  - id: pixel-normalization-explain
+    type: explain
+    conceptIds: [pixel-normalization]
+    prompt: "Explain what pixel value normalization is, why it helps training, and the rules for using it correctly."
+    modelAnswer: "Pixel normalization rescales raw 0-255 values to small numbers, for example dividing by 255 to get 0 to 1, or standardizing each channel by subtracting its mean and dividing by its standard deviation. It is linear, so the image looks the same; only the scale of the numbers changes. It helps because large inputs make weighted sums and gradients large and uneven, so gradient descent needs a tiny learning rate or becomes unstable; small, centered inputs train faster and more stably. Rules: use exactly the same normalization at inference as in training, compute the means and standard deviations on the training set only, and match the channel order and data type."
+    rubric:
+      - "Describes rescaling 0-255 to a small range: divide by 255, or (x − mean) / std per channel"
+      - "Says it is linear and doesn't change how the image looks"
+      - "Explains that small, centered inputs keep gradients well scaled, so gradient descent is faster and more stable"
+      - "Says the same normalization must be used at inference as in training"
+      - "Mentions computing statistics on the training set only, or matching channel order or float type"

@@ -1,19 +1,410 @@
 # yaml-language-server: $schema=../schema/module.schema.json
 #
 # Module 1: Vectors and matrices.
-# Phase 1 holds only the sample concept from the PRD's worked example.
-# The rest of the module is written in the Part 1 content batch.
+# The first module of the course: the learner has never met a vector.
+# Lessons: (1) vectors, (2) comparing vectors, (3) matrices as transformations,
+# (4) matrices in machine learning.
 
 moduleId: math-vectors
 
 lessons:
+  - id: math-vectors-1
+    moduleId: math-vectors
+    title: "Numbers with direction: vectors"
+    order: 1
+    conceptIds: [scalar, vector, dimensions, bivariate, vector-norm]
   - id: math-vectors-2
     moduleId: math-vectors
     title: "Comparing vectors"
     order: 2
-    conceptIds: [cosine-similarity]
+    conceptIds: [euclidean-distance, dot-product, cosine-similarity]
+  - id: math-vectors-3
+    moduleId: math-vectors
+    title: "Matrices: grids that move vectors"
+    order: 3
+    conceptIds: [matrix, matrix-multiplication, linear-transformation]
+  - id: math-vectors-4
+    moduleId: math-vectors
+    title: "Matrices at work in machine learning"
+    order: 4
+    conceptIds: [weight-matrix, projection, tensor]
 
 concepts:
+  # ===========================================================================
+  # Lesson 1: Numbers with direction: vectors
+  # ===========================================================================
+  - id: scalar
+    term: "Scalar"
+    aliases: []
+    lessonId: math-vectors-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: []
+    related: [vector, tensor]
+    compareWith: [vector]
+    bridges: []
+    definition: "A single number, such as 3, -0.5 or 72. It tells you how much of something there is, but not which way."
+    analogy: "A scalar is one dial on a car dashboard, like the speedometer: a single reading that fully answers one question (how fast?). It cannot say which way you are going; that takes more than one number."
+    analogyLimit: "A speedometer never reads below zero, but scalars can be negative. In machine learning a scalar can be any number at all."
+    simpleExplanation: null
+    deepExplanation: |
+      Linear algebra, the math of this module, works with single numbers and with lists of numbers.
+      The word **scalar** exists to tell the two apart: a scalar is just one number.
+
+      The name comes from *scale*. As you will see in the next concept, multiplying a whole list of
+      numbers by one scalar scales every entry up or down at once. Doubling a recipe is the everyday
+      version: one number (2) changes every amount on the list.
+
+      Scalars are everywhere in machine learning (ML), even before you know any ML terms:
+
+      - the brightness of one dot in a photo,
+      - a model's single "how wrong was I?" score,
+      - a setting such as "how big a step to take when learning".
+
+      Each is one number, so each is a scalar. In math writing, scalars are usually written as
+      plain lowercase letters, such as $c$ or $x$, while lists of numbers get **bold** letters.
+    example: |
+      A recipe needs 200 g of flour, 100 g of sugar and 2 eggs. To make one and a half batches,
+      multiply each amount by the scalar 1.5: 300 g of flour, 150 g of sugar and 3 eggs. One number
+      scaled the whole list.
+
+      Other scalars: a temperature of 21.5 °C, a price of 4.99, a model's error score of 0.37
+      (a made-up value).
+    confusions: "A scalar is not 'small' or 'simple data'; it is exactly one number. In code, a list holding one number, like `[5]`, is a one-entry list (a vector), not the plain number `5`, even though both hold the same value."
+
+  - id: vector
+    term: "Vector"
+    aliases: []
+    lessonId: math-vectors-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [scalar]
+    related: [embedding, feature, tensor, dimensions]
+    compareWith: [scalar]
+    bridges:
+      - conceptId: scalar
+        relation: extends
+        sentence: "A vector extends the scalar: instead of one number it holds several, in a fixed order. Each entry on its own is a scalar."
+    definition: "An ordered list of numbers, such as (3, 4). You can picture it as a point in space, or as an arrow from the origin to that point."
+    analogy: "A vector is like directions to buried treasure: '3 steps east, then 4 steps north.' Each number says how far to go along one direction, and the order matters, because (4, 3) leads somewhere else."
+    analogyLimit: "Treasure directions use two or three directions you can walk. ML vectors often have hundreds of entries, and each 'direction' is an abstract quantity, not a place."
+    simpleExplanation: null
+    deepExplanation: |
+      Many things need more than one number to describe. A spot on a map needs two (how far east,
+      how far north). A flat for rent might need three: size, rooms and rent. A **vector** bundles
+      those numbers into one object, in a fixed order. Each slot is called an **entry** (or
+      component). We write vectors in bold, such as $\mathbf{v} = (v_1, v_2, v_3)$, where $v_1$ is the
+      first entry.
+
+      There are two useful pictures:
+
+      1. **A point.** The vector (3, 4) is the spot 3 along the horizontal axis (the x-axis) and 4
+         up the vertical axis (the y-axis).
+      2. **An arrow** from the **origin**, the point (0, 0) where the axes cross, to that spot. An
+         arrow has a length and a direction.
+
+      Two basic operations work entry by entry:
+
+      - **Adding** two vectors adds matching entries. With arrows, that means following the first
+        arrow and then the second, tip to tail.
+      - **Multiplying by a scalar** multiplies every entry. It stretches or shrinks the arrow; a
+        negative scalar also flips it to point the opposite way.
+
+      Why ML cares: models can only work with numbers, so everything they see (a house, a photo,
+      a word) is turned into a vector first. An **embedding**, which you will meet in Module 10, is
+      a vector a model learns so that similar things get similar vectors.
+    example: |
+      Take $\mathbf{a} = (3, 4)$ and $\mathbf{b} = (1, -2)$.
+
+      - $\mathbf{a} + \mathbf{b} = (3 + 1,\ 4 + (-2)) = (4, 2)$.
+      - $2\mathbf{a} = (6, 8)$: the same direction, twice as long.
+      - $-1 \cdot \mathbf{a} = (-3, -4)$: the same length, pointing the opposite way.
+
+      A flat with 65 square metres, 2 rooms and a monthly rent of 1,800 is the vector (65, 2, 1800).
+      Swap the order and it would describe a very strange flat.
+    confusions: "Order matters: (3, 4) and (4, 3) are different vectors. In physics a vector is 'a size plus a direction', like a velocity; in ML it is any ordered list of numbers, and the arrow is a helpful picture rather than a requirement. A programming 'vector' (such as C++ `std::vector`) is just a growable list, related in name only."
+    visual:
+      kind: diagram
+      spec: "A 2D grid with the origin marked. An arrow from (0,0) to (3,4), with dashed guide lines showing 3 along the x-axis and 4 up the y-axis. A second arrow (1,-2) drawn tip-to-tail from (3,4), and a third arrow from the origin to their sum (4,2)."
+
+  - id: dimensions
+    term: "Dimensions"
+    aliases: ["dims", "dimensionality", "dimension"]
+    lessonId: math-vectors-1
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [vector]
+    related: [feature, embedding, curse-of-dimensionality, image-as-array, tensor]
+    compareWith: [vector-norm]
+    bridges:
+      - conceptId: vector
+        relation: extends
+        sentence: "Dimensions count the entries in a vector: the vector (3, 4) you just met is 2-dimensional, and (65, 2, 1800) is 3-dimensional."
+    definition: "The number of entries in a vector. A vector with 3 numbers is 3-dimensional, and each entry measures one separate quantity (one axis)."
+    analogy: "Dimensions are like the columns of a spreadsheet of flats: size, rooms, rent. Each column is one dimension, and each row (one flat) is a vector with one value per column. Add a 'minutes to the station' column and every flat becomes a 4-dimensional vector."
+    analogyLimit: "Spreadsheet columns can hold text or dates; vector dimensions always hold numbers. And past three columns you can no longer picture the space, even though the math works exactly the same."
+    simpleExplanation: null
+    deepExplanation: |
+      Each dimension is one independent direction, or **axis**. A flat page has 2 (left-right and
+      up-down). A room has 3 (add height). Beyond 3 we cannot picture the space, but the math does not
+      care: a 300-dimensional vector is just 300 numbers, and every formula in this module works the
+      same way with 300 entries as with 2.
+
+      In a data table, each column is usually a **feature**: one measured property, such as rent.
+      Each row is one item, and that row is a vector with as many dimensions as there are columns.
+      Text and image models produce vectors with hundreds or thousands of dimensions; the base version of BERT, a
+      well-known language model, uses 768.
+
+      Watch out for a second meaning. In code, "dims" (NumPy's `ndim`, PyTorch's `dim`) usually
+      counts the **axes of an array**: how many positions you need to pick out one number. A plain
+      list has 1 axis; a table has 2 (row and column). So a 768-dimensional vector is stored as a
+      1-axis array of length 768. Context tells you which meaning is meant.
+
+      More dimensions can hold more information, but they cost more computation and need more data
+      to fill. Module 4 calls this the curse of dimensionality.
+    example: |
+      A table of three flats with the columns size (square metres), rooms and rent:
+
+      | size | rooms | rent |
+      | --- | --- | --- |
+      | 65 | 2 | 1800 |
+      | 40 | 1 | 1350 |
+      | 90 | 3 | 2400 |
+
+      Each row is a 3-dimensional vector, such as (40, 1, 1350). The whole table is a 2-axis array
+      with 3 rows and 3 columns.
+
+      A small grayscale photo of 28 by 28 dots, written out as one long list, is a vector with
+      $28 \times 28 = 784$ dimensions.
+    confusions: "'Dimension' has two meanings: how many entries a vector has, and how many axes an array has. A 768-dimensional embedding is a 1-axis array. Also, dimensions are not length: (3, 4) and (300, 400) are both 2-dimensional, but one is much longer."
+    visual:
+      kind: diagram
+      spec: "Three panels. Left: 2D axes with the point (3,4). Middle: 3D axes with the point (3,4,2). Right: a small table with columns size, rooms, rent; one row highlighted and labelled 'one 3-dimensional vector'."
+    # From source-notes/tech_and_ml_notes.md.
+    notesOriginal: |
+      dims/Dimensions: number of columns, features
+    notesCorrection: "Right for a data table: each column is one feature, so each row is a vector with that many dimensions. But in code, 'dims' (NumPy's `ndim`, PyTorch's `dim`) usually means the number of axes of an array instead. A table with 100 rows and 5 columns has 5 features, yet it is a 2-axis array. Check which meaning is in play."
+
+  - id: bivariate
+    term: "Bivariate"
+    aliases: ["bivariate data"]
+    lessonId: math-vectors-1
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [vector, dimensions]
+    related: [correlation, random-variable, probability-distribution]
+    compareWith: []
+    bridges:
+      - conceptId: dimensions
+        relation: special-case-of
+        sentence: "Bivariate data is the 2-dimensional case: each item becomes a vector with exactly two entries, one per variable."
+    definition: "Involving exactly two variables at once, such as height and weight measured on the same people. Each item in bivariate data is a pair of numbers, a 2-dimensional vector."
+    analogy: "A bivariate dataset is a stack of index cards, one per person, each recording the same two facts, say height and weight. Lay every card on a grid at the spot given by its two facts and you have drawn a scatter plot."
+    analogyLimit: "You can sort cards by one fact at a time, but bivariate analysis is about the two facts together, such as whether taller people tend to weigh more."
+    simpleExplanation: null
+    deepExplanation: |
+      In statistics, a **variable** is a quantity that varies from one item to the next: height,
+      price, temperature. (Module 3 gives a precise version, the random variable.)
+
+      - **Univariate** means one variable at a time: just the heights, and questions like "what is
+        the average height?"
+      - **Bivariate** means two variables recorded on the same items, studied together. Each item
+        gives a pair, which is a 2-dimensional vector.
+      - **Multivariate** means three or more.
+
+      The natural picture of bivariate data is a **scatter plot**: one dot per item, placed by its
+      first variable along the horizontal axis and its second along the vertical axis.
+
+      The main bivariate question is about the relationship: do the two rise together, move in
+      opposite directions, or ignore each other? Correlation (Module 3) puts a number on how strongly
+      two variables move together in a straight-line way. A bivariate distribution describes how
+      likely each pair of values is.
+
+      "Bivariate" is a statistics word, not a linear-algebra one. It sits here because bivariate data
+      is simply a collection of 2-dimensional vectors.
+    example: |
+      Five students record hours studied and test score (made-up numbers): (1, 55), (2, 62), (3, 70),
+      (4, 74), (5, 85).
+
+      A univariate question looks at one variable: the average score is
+      $(55 + 62 + 70 + 74 + 85) / 5 = 346 / 5 = 69.2$.
+
+      A bivariate question looks at both: do scores rise with hours? On a scatter plot the five dots
+      climb from left to right, so here they do.
+    confusions: "Not 'binary' (a value with only two possible options, like yes/no). Bivariate data has two variables, but each variable can take many values. And a bivariate dataset is many 2-dimensional vectors, one per item, not a single one."
+    visual:
+      kind: diagram
+      spec: "A scatter plot with 'hours studied' (1 to 5) on the x-axis and 'test score' (50 to 90) on the y-axis, showing the five points (1,55), (2,62), (3,70), (4,74), (5,85)."
+    # From source-notes/extra_terms.tsv (term and note joined with ": ").
+    notesOriginal: |
+      Bivariate: Involving two variables
+    notesCorrection: null
+
+  - id: vector-norm
+    term: "Vector length (norm)"
+    aliases: ["vector norm", "norm", "vector length", "magnitude", "L2 norm", "Euclidean norm"]
+    lessonId: math-vectors-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [vector]
+    related: [euclidean-distance, cosine-similarity, regularization]
+    compareWith: [dimensions]
+    bridges:
+      - conceptId: vector
+        relation: extends
+        sentence: "The norm boils a vector down to one scalar: how long its arrow is, ignoring which way it points."
+    definition: "The length of a vector's arrow: one number saying how big the vector is, whatever its direction. The norm of (3, 4) is 5."
+    analogy: "The norm is the distance 'as the crow flies' from your start to where the directions lead. Walking 3 blocks east and 4 blocks north takes 7 blocks of walking, but leaves you just 5 blocks from home in a straight line."
+    analogyLimit: "In a real city, buildings block the straight line; the norm cuts straight through them. There are also other norms, such as the 'blocks walked' one (the L1 norm). In this course, 'norm' means the straight-line kind unless it says otherwise."
+    simpleExplanation: null
+    deepExplanation: |
+      To find a vector's length, square each entry, add the squares, and take the square root:
+
+      $$\lVert \mathbf{v} \rVert = \sqrt{v_1^2 + v_2^2 + \dots + v_n^2}$$
+
+      Here $\lVert \mathbf{v} \rVert$ (read "the norm of v") is the length, $v_1$ to $v_n$ are the
+      vector's entries, and $n$ is its number of dimensions. In 2D this is Pythagoras' theorem: the
+      entries are the two short sides of a right triangle, and the arrow is the long side.
+
+      Properties worth knowing:
+
+      - A norm is never negative. It is 0 only for the **zero vector**, whose entries are all 0.
+      - Multiplying a vector by a scalar $c$ multiplies its length by $|c|$ (that number without its
+        sign). Doubling the entries doubles the length; multiplying by $-1$ flips the arrow but keeps
+        its length.
+      - Dividing every entry by the norm gives a **unit vector**: length exactly 1, same direction.
+        This step is called **normalizing** the vector, and it is how we compare directions fairly.
+
+      Why ML cares: the norm measures how big a vector is. It is the building block of distance
+      (next concept) and of cosine similarity, and later it is used to stop a model's numbers from
+      growing too large.
+    example: |
+      - $\lVert (3, 4) \rVert = \sqrt{9 + 16} = \sqrt{25} = 5$.
+      - $\lVert (1, 2, 2) \rVert = \sqrt{1 + 4 + 4} = \sqrt{9} = 3$.
+      - $\lVert (6, 8) \rVert = 10$: twice the entries, twice the length.
+      - The unit vector of (3, 4) is $(3/5, 4/5) = (0.6, 0.8)$. Check: $0.36 + 0.64 = 1$, so its length is 1.
+    confusions: "The norm is not the number of entries: in Python, `len([3, 4])` is 2 (the dimensions) while the norm is 5. It is also not the sum of the entries: (3, 4) sums to 7 but has length 5. Normalizing a vector (dividing by its norm) is different from 'normalizing data', which usually means rescaling each feature."
+    visual:
+      kind: diagram
+      spec: "The arrow from (0,0) to (3,4) drawn as the long side of a right triangle, with the horizontal side labelled 3, the vertical side labelled 4, and the arrow labelled 5. A faint unit circle shows the unit vector (0.6, 0.8) on the same arrow."
+
+  # ===========================================================================
+  # Lesson 2: Comparing vectors
+  # ===========================================================================
+  - id: euclidean-distance
+    term: "Euclidean distance"
+    aliases: ["L2 distance", "straight-line distance"]
+    lessonId: math-vectors-2
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [vector, vector-norm]
+    related: [k-nearest-neighbors, curse-of-dimensionality, dense-search]
+    compareWith: [cosine-similarity]
+    bridges:
+      - conceptId: vector-norm
+        relation: extends
+        sentence: "Euclidean distance is the norm of a difference: subtract one vector from the other, then measure the length of what is left."
+    definition: "The straight-line distance between two points (vectors). It is 0 when they are identical and grows the further apart they are."
+    analogy: "It is the path a drone flies between two houses, straight over everything. Subtracting one house's position from the other gives the trip as an arrow; the length of that arrow is the distance."
+    analogyLimit: "A drone flies in at most three dimensions; Euclidean distance works the same way in 500. But in very many dimensions, distances between random points tend to bunch together, so 'near' and 'far' become less distinct."
+    simpleExplanation: null
+    deepExplanation: |
+      Subtract one vector from the other, entry by entry. The result is the arrow from one point to
+      the other. Its norm is the distance:
+
+      $$d(\mathbf{a}, \mathbf{b}) = \lVert \mathbf{a} - \mathbf{b} \rVert = \sqrt{(a_1 - b_1)^2 + (a_2 - b_2)^2 + \dots + (a_n - b_n)^2}$$
+
+      Here $\mathbf{a}$ and $\mathbf{b}$ are the two vectors, $a_1$ and $b_1$ are their first entries,
+      and $n$ is the number of dimensions. Both vectors must have the same number of dimensions.
+
+      Properties: the distance is never negative, it is 0 only when the vectors are identical, and
+      the order does not matter, because squaring removes the sign of each difference.
+
+      Why ML cares: "find the closest items" is everywhere, from recommending similar products to
+      k-nearest neighbors (Module 6), which labels a new item by looking at its closest examples.
+
+      Two things to watch:
+
+      - **Length counts.** Two vectors pointing the same way but with different lengths can be far
+        apart. Sometimes that is what you want; when only direction matters, cosine similarity is
+        the better tool.
+      - **Units count.** A feature measured in thousands (rent) swamps one measured in single digits
+        (rooms), so data is usually rescaled before measuring distances.
+    example: |
+      For $\mathbf{a} = (4, 6)$ and $\mathbf{b} = (1, 2)$: the difference is $(3, 4)$, so the distance is
+      $\sqrt{9 + 16} = 5$.
+
+      Units matter. Flats as (rent, rooms): A = (1800, 2), B = (1850, 4), C = (1700, 2).
+
+      - $d(A, B) = \sqrt{50^2 + 2^2} = \sqrt{2504} \approx 50.04$
+      - $d(A, C) = \sqrt{100^2 + 0^2} = 100$
+
+      B counts as "closer" to A even though it has twice the rooms, because rent differences are
+      measured in much bigger numbers.
+    confusions: "Lower means more similar, the opposite of cosine similarity. It is not the norm of one vector but the norm of the difference between two. And it depends on vector lengths and on the units of each dimension."
+    visual:
+      kind: diagram
+      spec: "Two points (1,2) and (4,6) on a grid with a straight segment between them labelled 5, and a dashed right triangle with a horizontal side of 3 and a vertical side of 4."
+
+  - id: dot-product
+    term: "Dot product"
+    aliases: ["inner product", "scalar product"]
+    lessonId: math-vectors-2
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [vector, vector-norm]
+    related: [cosine-similarity, matrix-multiplication, neuron, attention, projection]
+    compareWith: [cosine-similarity, matrix-multiplication]
+    bridges:
+      - conceptId: vector
+        relation: extends
+        sentence: "The dot product combines two vectors into a single scalar by pairing up their entries, multiplying each pair and adding."
+      - conceptId: vector-norm
+        relation: extends
+        sentence: "The dot product of a vector with itself is its norm squared: (3, 4) · (3, 4) = 9 + 16 = 25 = 5²."
+    definition: "Multiply two vectors entry by entry and add up the results, giving one number. It is large and positive when the vectors point the same way, zero when they are perpendicular, and negative when they point apart."
+    analogy: "A shopping receipt: one vector holds what you bought (2 apples, 3 loaves, 1 milk), the other holds the price of each item (0.50, 2.00, 1.50). Multiply each quantity by its price and add: the total, 8.50, is the dot product."
+    analogyLimit: "The receipt shows the arithmetic but not the geometry: the same number also measures how much two arrows point the same way, which a receipt has no picture for. And entries can be negative, so unlike a bill the total can be negative."
+    simpleExplanation: null
+    deepExplanation: |
+      For two vectors with the same number of entries:
+
+      $$\mathbf{a} \cdot \mathbf{b} = a_1 b_1 + a_2 b_2 + \dots + a_n b_n$$
+
+      Each $a_i b_i$ is the product of the two vectors' entries in slot $i$, and the dot (·) means
+      "multiply matching entries, then add". The answer is a single scalar.
+
+      **What the number means.** The sign tells you about direction:
+
+      - positive when the arrows point roughly the same way,
+      - **zero** when they are **perpendicular** (at a right angle),
+      - negative when they point roughly opposite ways.
+
+      The size also grows with the lengths: double one vector and the dot product doubles. So the
+      dot product mixes two things, *how aligned* and *how long*. Cosine similarity, next, separates
+      them by dividing out the lengths.
+
+      **Why ML cares.** The dot product is the most common operation in machine learning. A neuron,
+      the basic unit of a neural network (Module 8), computes a dot product of its inputs with its
+      own set of numbers. Attention (Module 11) scores how relevant two words are with dot products.
+      Matrix multiplication, later in this module, is just many dot products done at once.
+    example: |
+      - $(1, 2, 3) \cdot (4, -5, 6) = 4 - 10 + 18 = 12$.
+      - Perpendicular: $(1, 2) \cdot (2, -1) = 2 - 2 = 0$.
+      - Opposite: $(1, 2) \cdot (-1, -2) = -1 - 4 = -5$.
+      - With itself: $(3, 4) \cdot (3, 4) = 9 + 16 = 25$, which is $5^2$, the norm squared.
+    confusions: "The result is one number, not a vector. Multiplying entry by entry without adding, giving (4, -10, 18) above, is a different operation called the element-wise product. And the raw dot product depends on length, so on its own it is not a pure similarity score; cosine similarity is."
+    visual:
+      kind: diagram
+      spec: "Two vectors written one above the other, with lines pairing each entry, the products listed underneath and summed to one number. An inset shows three pairs of arrows at 0, 90 and 180 degrees labelled 'positive', 'zero' and 'negative'."
+
   - id: cosine-similarity
     term: "Cosine similarity"
     aliases: ["cosine sim"]
@@ -21,9 +412,9 @@ concepts:
     source: notes
     core: true
     difficulty: basic
-    prerequisites: [vector, dot-product]
+    prerequisites: [vector, vector-norm, dot-product]
     related: [embedding, dense-search, attention]
-    compareWith: [euclidean-distance]
+    compareWith: [euclidean-distance, dot-product]
     bridges:
       - conceptId: dot-product
         relation: extends
@@ -41,18 +432,21 @@ concepts:
       $$\cos\theta = \frac{\mathbf{a} \cdot \mathbf{b}}{\lVert \mathbf{a} \rVert \, \lVert \mathbf{b} \rVert}$$
 
       Here $\mathbf{a}$ and $\mathbf{b}$ are the two vectors, $\mathbf{a} \cdot \mathbf{b}$ is their dot
-      product, $\lVert \mathbf{a} \rVert$ is the length of $\mathbf{a}$, and $\theta$ (theta) is the angle
-      between them.
+      product, $\lVert \mathbf{a} \rVert$ is the length (norm) of $\mathbf{a}$, and $\theta$ (theta) is
+      the angle between them. The cosine of an angle, $\cos\theta$, is 1 at 0 degrees, 0 at 90 degrees
+      and -1 at 180 degrees.
 
       Dividing by both lengths cancels out how long the arrows are, so only the angle is left.
       Doubling every number in a vector makes it twice as long but leaves its cosine similarity
-      with anything else unchanged.
+      with anything else unchanged. (Equivalently: normalize both vectors to unit length, then take
+      their dot product.)
 
       The score reads like this: **1** means the vectors point the same way, **0** means they are
       perpendicular (unrelated), and **-1** means they point in opposite directions.
 
-      It is the standard way to compare embeddings, because direction carries meaning while length
-      often reflects side details, such as how long a piece of text was.
+      It is the standard way to compare embeddings (vectors a model learns so that similar meanings
+      point in similar directions; Module 10), because direction carries meaning while length often
+      reflects side details, such as how long a piece of text was.
     example: |
       Take $\mathbf{a} = (3, 4)$ and $\mathbf{b} = (4, 3)$. The dot product is $3 \times 4 + 4 \times 3 = 24$.
       Both vectors have length 5, so the cosine similarity is $24 / (5 \times 5) = 0.96$: nearly the
@@ -74,7 +468,542 @@ concepts:
         - -1 = opposite direction (max dissimilar)
     notesCorrection: null
 
+  # ===========================================================================
+  # Lesson 3: Matrices: grids that move vectors
+  # ===========================================================================
+  - id: matrix
+    term: "Matrix"
+    aliases: ["matrices"]
+    lessonId: math-vectors-3
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [vector, dimensions]
+    related: [image-as-array, dataset, weight-matrix, tensor]
+    compareWith: [tensor]
+    bridges:
+      - conceptId: vector
+        relation: extends
+        sentence: "A matrix is vectors stacked together: each row is a vector, and so is each column."
+      - conceptId: dimensions
+        relation: extends
+        sentence: "Where a vector has one size (its dimensions), a matrix has two: a table of 100 items with 5 features is a 100 × 5 matrix whose rows are 5-dimensional vectors."
+    definition: "A rectangular grid of numbers arranged in rows and columns. A matrix with m rows and n columns is called an m × n matrix."
+    analogy: "A matrix is a spreadsheet with every cell holding a number. You find any number by its row and column, and you can read the sheet row by row (each row is a vector) or column by column (each column is a vector)."
+    analogyLimit: "A spreadsheet is only storage. A matrix is also an action: multiplying a vector by a matrix turns it into a new vector, as the next two concepts show. A spreadsheet has no such meaning."
+    simpleExplanation: null
+    deepExplanation: |
+      A matrix's **shape** is written rows first, then columns: a $2 \times 3$ matrix has 2 rows and
+      3 columns. Matrices usually get capital letters, such as $A$. The entry in row $i$ and column
+      $j$ is written $A_{ij}$.
+
+      Two ways to read the same grid:
+
+      - as a **stack of row vectors**, one per row, or
+      - as **column vectors** standing side by side.
+
+      Where matrices show up:
+
+      - A **dataset** is a matrix: one row per item, one column per feature.
+      - A **grayscale photo** is a matrix of brightness values, one number per dot (pixel).
+      - A neural network layer keeps its learned numbers in a matrix, the weight matrix you will meet
+        in the next lesson.
+
+      Simple operations: matrices of the same shape add entry by entry, and multiplying by a scalar
+      multiplies every entry. The **transpose** $A^\top$ flips a matrix over its diagonal, so rows
+      become columns: a $2 \times 3$ matrix becomes $3 \times 2$. A **square** matrix has as many rows
+      as columns.
+
+      The bigger idea comes next: a matrix can *act on* a vector, turning it into another vector.
+    example: |
+      $$A = \begin{pmatrix} 1 & 2 & 3 \\ 4 & 5 & 6 \end{pmatrix}$$
+
+      $A$ is $2 \times 3$. Its entry $A_{12} = 2$ (row 1, column 2) and $A_{21} = 4$. Row 2 is the
+      vector (4, 5, 6); column 3 is (3, 6). Its transpose is
+
+      $$A^\top = \begin{pmatrix} 1 & 4 \\ 2 & 5 \\ 3 & 6 \end{pmatrix}$$
+
+      which is $3 \times 2$.
+    confusions: "Shape is always rows × columns: a 2 × 3 matrix has 2 rows, not 2 columns. A matrix is a 2-axis array, which is not the same as a '2-dimensional vector': a 100 × 5 data matrix holds one hundred 5-dimensional vectors."
+    visual:
+      kind: diagram
+      spec: "The 2×3 matrix [[1,2,3],[4,5,6]] with row 2 shaded in one colour and column 3 in another, labelled 'row vector (4,5,6)' and 'column vector (3,6)', plus the label 'shape: 2 rows × 3 columns'."
+
+  - id: matrix-multiplication
+    term: "Matrix multiplication"
+    aliases: ["matmul", "matrix product"]
+    lessonId: math-vectors-3
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [matrix, dot-product]
+    related: [linear-transformation, weight-matrix, gpu, neuron]
+    compareWith: [dot-product]
+    bridges:
+      - conceptId: dot-product
+        relation: extends
+        sentence: "Matrix multiplication is many dot products at once: each entry of the result is one row of the first matrix dotted with one column of the second."
+      - conceptId: matrix
+        relation: extends
+        sentence: "It is what makes a matrix more than storage: multiplying a vector by a matrix turns it into a new vector."
+    definition: "Combining two matrices, or a matrix and a vector, by taking the dot product of each row of the first with each column of the second. Each dot product becomes one entry of the result."
+    analogy: "Picture one shopping list priced at several shops at once. Each row of the matrix is one shop's price list, and the vector is your list of quantities. Each row-times-list dot product is that shop's total, so the result is a vector of totals, one per shop. Several shopping lists (the columns of a second matrix) give a whole table of totals."
+    analogyLimit: "Receipts only add up costs. Matrix multiplication also has a geometric meaning (it moves vectors around, as the next concept shows), and order matters: A times B is usually different from B times A, which the shopping picture does not make obvious."
+    simpleExplanation: |
+      To multiply a matrix by a vector, take each row of the matrix and compute its dot product with
+      the vector. Each row gives one number, so the result is a new vector with one entry per row.
+      Multiplying two matrices does the same thing for every column of the second matrix, filling in
+      a grid of answers. Each row of the first must be as long as each column of the second, or the
+      dot products cannot be taken.
+    deepExplanation: |
+      **Matrix times vector.** Let $A$ be an $m \times n$ matrix and $\mathbf{x}$ a vector with $n$
+      entries. Then $A\mathbf{x}$ has $m$ entries, and entry $i$ is row $i$ of $A$ dotted with $\mathbf{x}$:
+
+      $$(A\mathbf{x})_i = A_{i1} x_1 + A_{i2} x_2 + \dots + A_{in} x_n$$
+
+      **Matrix times matrix.** For $A$ ($m \times n$) and $B$ ($n \times p$), the product $C = AB$ is
+      $m \times p$, with
+
+      $$C_{ij} = \sum_{k=1}^{n} A_{ik} B_{kj}$$
+
+      The symbol $\sum_{k=1}^{n}$ means "add up the following for $k = 1, 2, \dots, n$". So $C_{ij}$ is
+      row $i$ of $A$ dotted with column $j$ of $B$.
+
+      **The shape rule.** $(m \times n)(n \times p) = m \times p$. The inner sizes must match, and they
+      disappear from the result. A $2 \times 3$ matrix times a $3 \times 4$ matrix gives $2 \times 4$;
+      a $2 \times 3$ times a $2 \times 3$ is not defined.
+
+      **Order matters.** $AB$ and $BA$ are usually different, and one may exist while the other does
+      not. Matrix multiplication is still *associative*: $(AB)C = A(BC)$, so grouping does not matter.
+
+      **The column view.** $A\mathbf{x}$ also equals $x_1$ times column 1 of $A$, plus $x_2$ times
+      column 2, and so on: a mix of $A$'s columns, weighted by $\mathbf{x}$'s entries. This view
+      explains what a matrix *does*, which is the next concept.
+
+      **The identity matrix** $I$ has 1s on its diagonal and 0s elsewhere. $I\mathbf{x} = \mathbf{x}$:
+      it is the matrix version of multiplying by 1.
+
+      **Cost and batching.** An $(m \times n)(n \times p)$ product takes $m \times n \times p$
+      multiplications. Neural networks are mostly matrix multiplications, which is why GPUs, chips that
+      run thousands of multiplications at once, matter so much. Stacking many input vectors as the
+      columns (or rows) of one matrix processes them all in a single multiplication.
+    example: |
+      $$\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix} \begin{pmatrix} 5 \\ 6 \end{pmatrix} = \begin{pmatrix} 1 \cdot 5 + 2 \cdot 6 \\ 3 \cdot 5 + 4 \cdot 6 \end{pmatrix} = \begin{pmatrix} 17 \\ 39 \end{pmatrix}$$
+
+      Shopping: quantities (2, 3, 1); shop A charges (0.50, 2.00, 1.50) and shop B charges
+      (0.40, 2.50, 1.00). The 2 × 3 price matrix times the quantities gives the totals (8.50, 9.30).
+
+      Order matters. With $A = \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}$ and $B = \begin{pmatrix} 0 & 1 \\ 1 & 0 \end{pmatrix}$:
+      $AB = \begin{pmatrix} 2 & 1 \\ 4 & 3 \end{pmatrix}$ (A's columns swapped), but
+      $BA = \begin{pmatrix} 3 & 4 \\ 1 & 2 \end{pmatrix}$ (A's rows swapped).
+    confusions: "Not entry-by-entry multiplication: that needs identical shapes and gives a different answer. In NumPy and PyTorch, `@` is matrix multiplication and `*` is element-wise. The inner sizes must match, and AB is usually not BA."
+    visual:
+      kind: diagram
+      spec: "A 2×3 matrix times a 3×2 matrix. Row 1 of the left matrix and column 2 of the right matrix are highlighted, with an arrow to the top-right cell of the 2×2 result labelled 'row 1 · column 2'. Beneath it, the shape rule (m×n)(n×p) = m×p with the matching inner n's circled."
+
+  - id: linear-transformation
+    term: "Linear transformation"
+    aliases: ["linear map", "linear transform"]
+    lessonId: math-vectors-3
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [matrix-multiplication]
+    related: [weight-matrix, projection, activation-function, affine-transformation]
+    compareWith: [affine-transformation, projection]
+    bridges:
+      - conceptId: matrix-multiplication
+        relation: extends
+        sentence: "Matrix multiplication was the arithmetic; a linear transformation is what that arithmetic means: multiplying by a matrix moves every vector in one consistent way."
+    definition: "A way of moving every vector in a space that keeps straight lines straight, evenly spaced lines evenly spaced, and the origin in place, such as rotating, stretching or flipping. Every matrix performs one, and every linear transformation can be written as a matrix."
+    analogy: "Picture a rubber sheet with a grid printed on it, pinned at the origin. A linear transformation stretches, squashes, rotates or flips the whole sheet at once, but the grid lines must stay straight, parallel and evenly spaced. Once you know where the two basic arrows (one step right, one step up) land, you know where every point lands."
+    analogyLimit: "A rubber sheet cannot be flattened onto a line, but a linear transformation can squash the whole plane onto a line or even a single point. The sheet is also 2D; linear transformations work in any number of dimensions and can even change the number of dimensions."
+    simpleExplanation: |
+      A linear transformation moves every point of a space by one rule, like stretching, rotating or
+      flipping a grid. Straight lines stay straight, evenly spaced lines stay evenly spaced, and the
+      origin never moves. A matrix is a compact recipe for such a move: multiplying a vector by the
+      matrix tells you where that vector lands. So when we say a matrix "transforms" a vector, we mean
+      it applies one of these moves.
+    deepExplanation: |
+      A transformation $T$ is a rule that takes a vector and returns a vector. It is **linear** if,
+      for any vectors $\mathbf{u}$, $\mathbf{v}$ and any scalar $c$:
+
+      $$T(\mathbf{u} + \mathbf{v}) = T(\mathbf{u}) + T(\mathbf{v}) \qquad T(c\,\mathbf{v}) = c\,T(\mathbf{v})$$
+
+      In words: transforming a sum gives the sum of the transformed parts, and scaling before or after
+      makes no difference. Taking $c = 0$ shows that the origin always stays put.
+
+      **Why a matrix captures it.** Any 2D vector can be built from the two basic arrows:
+      $(x, y) = x\,(1, 0) + y\,(0, 1)$. By the two rules, $T(x, y) = x\,T(1, 0) + y\,T(0, 1)$. So you
+      only need to know where the two basic arrows land. Write those landing spots as the **columns**
+      of a matrix, and matrix-vector multiplication (in its column view) computes exactly this mix.
+
+      Some 2 × 2 examples:
+
+      - $\begin{pmatrix} 2 & 0 \\ 0 & 1 \end{pmatrix}$ stretches everything sideways by 2.
+      - $\begin{pmatrix} 0 & -1 \\ 1 & 0 \end{pmatrix}$ rotates by 90 degrees anticlockwise.
+      - $\begin{pmatrix} 1 & 0 \\ 0 & 0 \end{pmatrix}$ squashes the plane flat onto the x-axis, losing
+        all vertical information.
+
+      **Changing dimensions.** A non-square matrix moves vectors between spaces: a $2 \times 3$ matrix
+      turns 3-dimensional vectors into 2-dimensional ones.
+
+      **Chaining.** Applying $B$ first and then $A$ is the single transformation $AB$. The order reads
+      right to left, which is why $AB \neq BA$ in general.
+
+      **What is not linear.** Shifting every point by a fixed vector moves the origin; adding a shift to
+      a linear transformation gives an **affine transformation** (Module 15). Bending space, for example
+      by squaring numbers, is not linear either. Neural networks add both a shift and a bend between
+      layers because a chain of linear transformations is always just one linear transformation.
+    example: |
+      Stretch: $\begin{pmatrix} 2 & 0 \\ 0 & 1 \end{pmatrix} \begin{pmatrix} 3 \\ 4 \end{pmatrix} = \begin{pmatrix} 6 \\ 4 \end{pmatrix}$.
+
+      Rotate 90 degrees: $\begin{pmatrix} 0 & -1 \\ 1 & 0 \end{pmatrix} \begin{pmatrix} 3 \\ 4 \end{pmatrix} = \begin{pmatrix} -4 \\ 3 \end{pmatrix}$.
+      The length is still 5; a rotation never changes lengths.
+
+      Stretch, then rotate, in one matrix:
+      $\begin{pmatrix} 0 & -1 \\ 1 & 0 \end{pmatrix} \begin{pmatrix} 2 & 0 \\ 0 & 1 \end{pmatrix} = \begin{pmatrix} 0 & -1 \\ 2 & 0 \end{pmatrix}$.
+      Applied to (3, 4) it gives (-4, 6), the same as stretching to (6, 4) and then rotating.
+    confusions: "'Linear' here is stricter than 'its graph is a straight line'. The rule y = 2x + 1 draws a straight line, but it moves 0 to 1, so it is affine, not linear. A matrix and a linear transformation are two views of one thing: the matrix is the recipe, the transformation is the action."
+    visual:
+      kind: interactive
+      spec: "A 2D grid with the two basic arrows (1,0) and (0,1) highlighted. Four sliders set the entries of a 2×2 matrix and the grid deforms live, with the arrows landing on the matrix's columns. Presets: stretch, rotate 90°, shear, mirror, squash onto a line."
+
+  # ===========================================================================
+  # Lesson 4: Matrices at work in machine learning
+  # ===========================================================================
+  - id: weight-matrix
+    term: "Weight matrix"
+    aliases: []
+    lessonId: math-vectors-4
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [matrix-multiplication, linear-transformation]
+    related: [neuron, layer, parameters, training, activation-function, gradient-descent]
+    compareWith: []
+    bridges:
+      - conceptId: matrix-multiplication
+        relation: special-case-of
+        sentence: "A layer's main step is one matrix multiplication: the weight matrix times the input vector, so each output is one row of weights dotted with the input."
+      - conceptId: linear-transformation
+        relation: extends
+        sentence: "Each layer therefore applies a linear transformation to its input, and training is how the network chooses which one."
+    definition: "The matrix a neural network layer multiplies its input vector by. Its entries, the weights, are learned during training and set how strongly each input affects each output."
+    analogy: "A sound mixing desk: several microphones come in, several speaker channels go out, and a grid of knobs sets how much of each microphone goes into each speaker. Each output is a weighted sum of all the inputs. Training is someone slowly turning every knob until the mix sounds right."
+    analogyLimit: "A sound engineer turns knobs by ear; a network adjusts its weights automatically, using a method called gradient descent (Module 5). And a mixing desk only blends signals, while a network layer also bends the result afterwards."
+    simpleExplanation: null
+    deepExplanation: |
+      A **neural network** is a model built from **layers**. Each layer takes in a vector of numbers
+      and produces a new vector (Module 8 covers this in full). At its core, a layer computes
+
+      $$\mathbf{y} = W\mathbf{x} + \mathbf{b}$$
+
+      where $\mathbf{x}$ is the input vector ($n$ numbers), $W$ is the **weight matrix** ($m \times n$),
+      $\mathbf{b}$ is a **bias** vector ($m$ extra learned numbers added at the end, a shift), and
+      $\mathbf{y}$ is the output ($m$ numbers). The layer then applies a bend called an activation
+      function (Module 8).
+
+      **Reading the weights.** Output $i$ is row $i$ of $W$ dotted with $\mathbf{x}$, a weighted sum.
+      The entry $W_{ij}$ says how much input $j$ matters to output $i$: a large positive weight pushes
+      the output up, a negative one pushes it down, and one near zero means "ignore this input". Each
+      row belongs to one **neuron**, a unit that computes one weighted sum.
+
+      **Learned, not chosen.** The weights start as small random numbers. Training nudges them, over
+      many examples, to make the network's answers less wrong. The input changes with every example;
+      the weights stay fixed while the network is used.
+
+      **Size.** A layer from 784 inputs to 128 outputs has a $128 \times 784$ weight matrix, which is
+      100,352 weights. Most of a model's learned numbers live in matrices like this.
+
+      Libraries differ on storage: some keep $W$ as outputs × inputs, others as the transpose. Check
+      the shape before multiplying.
+    example: |
+      Input $\mathbf{x} = (1, 2, 3)$, a made-up weight matrix and bias:
+
+      $$W = \begin{pmatrix} 0.5 & -1 & 0 \\ 0.2 & 0.1 & 1 \end{pmatrix}, \quad \mathbf{b} = (1, 0)$$
+
+      - Output 1: $0.5 \cdot 1 + (-1) \cdot 2 + 0 \cdot 3 = -1.5$, plus bias 1 gives $-0.5$.
+      - Output 2: $0.2 \cdot 1 + 0.1 \cdot 2 + 1 \cdot 3 = 3.4$, plus bias 0 gives $3.4$.
+
+      So $\mathbf{y} = (-0.5, 3.4)$. Output 1 is pulled down by input 2 (weight -1) and ignores input 3
+      (weight 0). The layer turned a 3-dimensional vector into a 2-dimensional one.
+    confusions: "The weights are not the input: inputs change with every example, while weights stay fixed until training changes them. The bias is a separate vector, not part of the weight matrix. And 'weight' has nothing to do with heaviness; it means 'how much this input counts'."
+    visual:
+      kind: diagram
+      spec: "Three input circles on the left and two output circles on the right, every input joined to every output by a line labelled with its weight (W11 … W23). Beside it, the same six weights as a 2×3 matrix, with row 1 highlighted to match the three lines going into output 1."
+
+  - id: projection
+    term: "Projection"
+    aliases: ["vector projection", "linear projection"]
+    lessonId: math-vectors-4
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [dot-product, linear-transformation, weight-matrix]
+    related: [principal-component-analysis, query-key-value, attention, pinhole-camera-model]
+    compareWith: [linear-transformation]
+    bridges:
+      - conceptId: dot-product
+        relation: extends
+        sentence: "The dot product of a vector with a unit vector is the length of its shadow along that direction."
+      - conceptId: linear-transformation
+        relation: special-case-of
+        sentence: "A true projection is a linear transformation that flattens space onto a line or plane; doing it twice changes nothing more."
+      - conceptId: weight-matrix
+        relation: extends
+        sentence: "In ML speech, multiplying by a weight matrix to move a vector into a space of a different size is also called a projection."
+    definition: "Mapping a vector onto a line, plane or smaller space by keeping only the part that lies along it, like casting a shadow. In ML, 'projecting' also loosely means multiplying by a weight matrix to change a vector's number of dimensions."
+    analogy: "A shadow at noon: the sun is straight overhead, so a 3D object becomes a flat shape on the ground. The shadow keeps where things are along the ground and throws away their height. The shadow of a shadow is the same shadow."
+    analogyLimit: "Real shadows often fall at an angle and stretch; the standard mathematical projection always drops straight down, at a right angle. And ML 'projections' can also map to more dimensions, which no shadow does."
+    simpleExplanation: null
+    deepExplanation: |
+      **The geometric meaning.** To project $\mathbf{a}$ onto the direction of $\mathbf{b}$, first make
+      $\mathbf{b}$ a unit vector, $\hat{\mathbf{b}} = \mathbf{b} / \lVert \mathbf{b} \rVert$ (the hat means
+      "length 1"). The shadow's length is $\mathbf{a} \cdot \hat{\mathbf{b}}$, and the shadow itself is
+      that length times $\hat{\mathbf{b}}$. What is left over, $\mathbf{a}$ minus its shadow, is
+      perpendicular to $\mathbf{b}$: that part is thrown away.
+
+      A projection is a linear transformation, so it has a matrix. Projecting onto the x-axis is
+      $\begin{pmatrix} 1 & 0 \\ 0 & 0 \end{pmatrix}$: keep $x$, drop $y$. Projecting twice gives the same
+      result as projecting once. Information is lost, because many vectors share one shadow.
+
+      **The ML meaning.** Papers often call any learned linear layer a projection: multiply by a weight
+      matrix to get a vector of a different size. A $64 \times 768$ matrix "down-projects" 768 numbers
+      to 64; a $768 \times 64$ matrix "up-projects" back. Attention (Module 11) projects each word's
+      vector into three new vectors this way. Down-projections compress and lose information.
+      Up-projections need not lose anything, but they cannot add information that was not already there.
+      Strictly, these learned maps are not shadows: applying one twice generally changes the result
+      (or is not even possible, when the input and output sizes differ).
+    example: |
+      Project $\mathbf{a} = (3, 4)$ onto the x-axis: the shadow is $(3, 0)$ and the discarded part is $(0, 4)$.
+
+      Project $\mathbf{a} = (3, 4)$ onto the direction $\mathbf{b} = (1, 1)$: $\mathbf{a} \cdot \mathbf{b} = 7$
+      and $\mathbf{b} \cdot \mathbf{b} = 2$, so the shadow is $\tfrac{7}{2}(1, 1) = (3.5, 3.5)$. The
+      discarded part is $(3, 4) - (3.5, 3.5) = (-0.5, 0.5)$. Check that it is perpendicular to
+      $\mathbf{b}$: $(-0.5)(1) + (0.5)(1) = 0$.
+    confusions: "The shadow's length (a scalar) is not the shadow (a vector). In ML, 'projection' often just means 'a linear layer', even one that maps to more dimensions. And a camera 'projecting' the 3D world onto a 2D image (Module 15) uses perspective, where far things look smaller, which is not this kind of linear projection."
+    visual:
+      kind: diagram
+      spec: "The vector (3,4) and a dashed line through the origin along (1,1). A dotted perpendicular drops from the tip of (3,4) to the line. The shadow (3.5,3.5) is drawn bold along the line, and the leftover (-0.5,0.5) is labelled 'thrown away'."
+    # From source-notes/tech_and_ml_notes.md. Accurate for the ML usage, so no correction;
+    # the explanation adds the strict geometric meaning.
+    notesOriginal: |
+      projections: takes a vector from one space and map it into another space (usually different dimensions) using linear transformation (i.e. take a vector, multiply it by a weight matrix and get a new vector)
+      - usually loses some information
+        - e.g., taking shadow of a 3D object onto a 2D wall, loses depth info
+      - useful when you need to reshape the it into the space needed for the next step
+    notesCorrection: null
+
+  - id: tensor
+    term: "Tensor"
+    aliases: []
+    lessonId: math-vectors-4
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [scalar, vector, dimensions, matrix]
+    related: [image-as-array, channels, batch, cuda-tensor-cores]
+    compareWith: [matrix]
+    bridges:
+      - conceptId: matrix
+        relation: extends
+        sentence: "A tensor extends the matrix to any number of axes: scalars, vectors and matrices are tensors with 0, 1 and 2 axes."
+      - conceptId: dimensions
+        relation: contrasts
+        sentence: "Mind the word: a tensor's 'dims' count its axes, while a vector's dimensions count its entries."
+    definition: "A grid of numbers with any number of axes: a scalar has 0, a vector 1, a matrix 2, and a colour image or a batch of images 3 or 4. In ML, 'tensor' is simply the general name for these arrays."
+    analogy: "A tensor is an address system for numbers. A single number needs no address (a scalar). A house on one street needs one number (a vector). A cinema seat needs row and seat (a matrix). A flat needs building, floor and door (a 3-axis tensor). The number of axes is how many parts the address has."
+    analogyLimit: "Streets can skip house numbers, but a tensor is always a full rectangular block: every position along every axis holds a number. Physicists also use 'tensor' for a stricter object with rules about changing coordinates; ML means only the array."
+    simpleExplanation: null
+    deepExplanation: |
+      A tensor's number of **axes** (also called its rank, or its "number of dims" in code) is how many
+      positions you need to pick out one number. Its **shape** lists the size along each axis:
+
+      - a scalar: shape `()`, 0 axes,
+      - a vector of 3 numbers: shape `(3,)`, 1 axis,
+      - a $2 \times 3$ matrix: shape `(2, 3)`, 2 axes,
+      - a colour photo 224 dots tall and wide, with 3 colour channels (red, green, blue; Module 13):
+        shape `(224, 224, 3)`, 3 axes,
+      - a batch (a group processed together) of 32 such photos: shape `(32, 224, 224, 3)`, 4 axes.
+
+      Why the word matters: ML libraries store all data and all weights as tensors. PyTorch calls its
+      core type `Tensor`, and TensorFlow is named after them. GPUs are built to run the same arithmetic
+      over whole tensors at once.
+
+      Your note is right: scalar, vector and matrix differ only in their number of axes. The point of
+      the word is the cases beyond two axes, which images and batches need all the time. Here "dimensions"
+      means axes: the `(224, 224, 3)` photo is a 3-axis tensor holding 150,528 numbers. Libraries also
+      differ in axis order; PyTorch usually puts channels first, `(3, 224, 224)`.
+    example: |
+      - `7` has shape `()`.
+      - `(1, 2, 3)` has shape `(3,)`.
+      - The matrix $\begin{pmatrix} 1 & 2 & 3 \\ 4 & 5 & 6 \end{pmatrix}$ has shape `(2, 3)`.
+      - A 224 × 224 colour photo has shape `(224, 224, 3)`: $224 \times 224 \times 3 = 150{,}528$ numbers.
+      - A batch of 32 photos has shape `(32, 224, 224, 3)`: $32 \times 150{,}528 = 4{,}816{,}896$ numbers.
+    confusions: "A 3-axis tensor is not a 3-dimensional vector: (5, 7, 2) is a 1-axis tensor with 3 entries. The ML tensor (just an array) is looser than the physics tensor. Tensor Cores (GPU hardware, Module 26) are named after tensors because they speed up matrix arithmetic."
+    visual:
+      kind: diagram
+      spec: "Four shapes left to right: a single cell (scalar, shape ()), a row of 3 cells (vector, (3,)), a 2×3 grid (matrix, (2,3)), and a stack of three 2×3 grids (3-axis tensor, (3,2,3)), each labelled with its number of axes."
+    # From source-notes/extra_terms.tsv (term and note joined with ": ").
+    notesOriginal: |
+      Tensor: general name for scalar, vector, matrix (differing only in their dimensions)
+    notesCorrection: null
+
 flashcards:
+  # --- scalar ---------------------------------------------------------------
+  - id: scalar-t2m
+    kind: term_to_meaning
+    conceptId: scalar
+    front: "Scalar"
+    back: |
+      A single number, such as 3, -0.5 or 72. It says how much, but not which way.
+
+      *Analogy:* one dial on a dashboard, like the speedometer.
+  - id: scalar-m2t
+    kind: meaning_to_term
+    conceptId: scalar
+    front: "_____: a single number, such as 3, -0.5 or 72, with no direction."
+    back: "Scalar"
+  - id: compare-scalar-vector
+    kind: compare
+    pairIds: [scalar, vector]
+    front: "Scalar vs vector: what is the difference?"
+    back: |
+      A **scalar** is one number (21.5). A **vector** is an ordered list of numbers ((3, 4)) that can
+      be pictured as an arrow with a length and a direction. Multiplying a vector by a scalar scales
+      every entry.
+
+  # --- vector ---------------------------------------------------------------
+  - id: vector-t2m
+    kind: term_to_meaning
+    conceptId: vector
+    front: "Vector"
+    back: |
+      An ordered list of numbers, such as (3, 4): a point in space, or an arrow from the origin to it.
+
+      *Analogy:* treasure directions, "3 steps east, then 4 steps north".
+  - id: vector-m2t
+    kind: meaning_to_term
+    conceptId: vector
+    front: "_____: an ordered list of numbers, such as (3, 4), pictured as a point or as an arrow from the origin."
+    back: "Vector"
+  - id: vector-cloze
+    kind: cloze
+    conceptId: vector
+    front: "Multiplying a vector by a negative scalar _____ it, so it points the opposite way."
+    back: "flips (and also stretches or shrinks it, unless the scalar is -1)"
+
+  # --- dimensions -----------------------------------------------------------
+  - id: dimensions-t2m
+    kind: term_to_meaning
+    conceptId: dimensions
+    front: "Dimensions (of a vector)"
+    back: |
+      The number of entries in a vector; each entry measures one separate quantity (one axis).
+      In code, "dims" often means the number of axes of an array instead.
+
+      *Analogy:* the columns of a spreadsheet; each row is a vector with one value per column.
+  - id: dimensions-m2t
+    kind: meaning_to_term
+    conceptId: dimensions
+    front: "A vector's _____ is the number of entries it has: (65, 2, 1800) has 3."
+    back: "Dimensions (dimensionality)"
+  - id: dimensions-cloze
+    kind: cloze
+    conceptId: dimensions
+    front: "A 768-dimensional embedding is stored as an array with _____ axis (axes)."
+    back: "1: it is one list of 768 numbers"
+  - id: compare-dimensions-vector-norm
+    kind: compare
+    pairIds: [dimensions, vector-norm]
+    front: "Dimensions vs norm of a vector: what is the difference?"
+    back: |
+      **Dimensions** count the entries: (3, 4) and (300, 400) are both 2-dimensional.
+      The **norm** is the arrow's length: 5 and 500. Python's `len(v)` gives the dimensions, not the norm.
+
+  # --- bivariate ------------------------------------------------------------
+  - id: bivariate-t2m
+    kind: term_to_meaning
+    conceptId: bivariate
+    front: "Bivariate"
+    back: |
+      Involving exactly two variables at once, measured on the same items; each item is a
+      2-dimensional vector, and the data draws as a scatter plot.
+
+      *Analogy:* index cards that each record the same two facts about one person.
+  - id: bivariate-m2t
+    kind: meaning_to_term
+    conceptId: bivariate
+    front: "_____ data records two variables on each item (such as height and weight), so it can be drawn as a scatter plot."
+    back: "Bivariate"
+
+  # --- vector-norm ----------------------------------------------------------
+  - id: vector-norm-t2m
+    kind: term_to_meaning
+    conceptId: vector-norm
+    front: "Vector length (norm)"
+    back: |
+      The length of a vector's arrow: square the entries, add, take the square root. $\lVert (3, 4) \rVert = 5$.
+
+      *Analogy:* the distance "as the crow flies", not the blocks walked.
+  - id: vector-norm-m2t
+    kind: meaning_to_term
+    conceptId: vector-norm
+    front: "The _____ of a vector is the length of its arrow, regardless of direction: for (3, 4) it is 5."
+    back: "Norm (vector length)"
+  - id: vector-norm-cloze
+    kind: cloze
+    conceptId: vector-norm
+    front: "Dividing a vector by its norm gives a _____ vector: length 1, same direction."
+    back: "unit"
+
+  # --- euclidean-distance ---------------------------------------------------
+  - id: euclidean-distance-t2m
+    kind: term_to_meaning
+    conceptId: euclidean-distance
+    front: "Euclidean distance"
+    back: |
+      The straight-line distance between two vectors: the norm of their difference, $\lVert \mathbf{a} - \mathbf{b} \rVert$.
+      0 means identical; bigger means further apart.
+
+      *Analogy:* a drone flying straight from one house to another.
+  - id: euclidean-distance-m2t
+    kind: meaning_to_term
+    conceptId: euclidean-distance
+    front: "_____: the straight-line distance between two points, found by subtracting the vectors and measuring the length of the result."
+    back: "Euclidean distance"
+
+  # --- dot-product ----------------------------------------------------------
+  - id: dot-product-t2m
+    kind: term_to_meaning
+    conceptId: dot-product
+    front: "Dot product"
+    back: |
+      Multiply two vectors entry by entry and add the results: one number. Positive when they point
+      the same way, 0 when perpendicular, negative when they point apart.
+
+      *Analogy:* a receipt: quantities times prices, added up.
+  - id: dot-product-m2t
+    kind: meaning_to_term
+    conceptId: dot-product
+    front: "The _____ of (1, 2) and (3, 4) is 1×3 + 2×4 = 11."
+    back: "Dot product"
+  - id: dot-product-cloze
+    kind: cloze
+    conceptId: dot-product
+    front: "Two non-zero vectors have a dot product of exactly 0 when they are _____."
+    back: "perpendicular (at a right angle)"
+  - id: compare-cosine-similarity-dot-product
+    kind: compare
+    pairIds: [cosine-similarity, dot-product]
+    front: "Dot product vs cosine similarity: what is the difference?"
+    back: |
+      The **dot product** mixes direction and length: double a vector and it doubles.
+      **Cosine similarity** is the dot product divided by both lengths, so only direction counts,
+      and it always lies between -1 and 1.
+
+  # --- cosine-similarity ----------------------------------------------------
   - id: cosine-similarity-t2m
     kind: term_to_meaning
     conceptId: cosine-similarity
@@ -97,36 +1026,543 @@ flashcards:
       Euclidean distance measures **how far apart** two points are (lower = more similar), so a
       vector's length affects it.
 
+  # --- matrix ---------------------------------------------------------------
+  - id: matrix-t2m
+    kind: term_to_meaning
+    conceptId: matrix
+    front: "Matrix"
+    back: |
+      A rectangular grid of numbers in rows and columns; an m × n matrix has m rows and n columns.
+      Each row and each column is a vector.
+
+      *Analogy:* a spreadsheet where every cell holds a number.
+  - id: matrix-m2t
+    kind: meaning_to_term
+    conceptId: matrix
+    front: "_____: a rectangular grid of numbers in rows and columns, described by its shape, such as 2 × 3."
+    back: "Matrix"
+  - id: matrix-cloze
+    kind: cloze
+    conceptId: matrix
+    front: "A matrix with 2 rows and 3 columns is called a _____ matrix."
+    back: "2 × 3 (rows first, then columns)"
+  - id: compare-matrix-tensor
+    kind: compare
+    pairIds: [matrix, tensor]
+    front: "Matrix vs tensor: what is the difference?"
+    back: |
+      A **matrix** always has exactly 2 axes (rows and columns). A **tensor** can have any number:
+      a matrix is a 2-axis tensor, while a colour image (height × width × channels) is a 3-axis tensor.
+
+  # --- matrix-multiplication ------------------------------------------------
+  - id: matrix-multiplication-t2m
+    kind: term_to_meaning
+    conceptId: matrix-multiplication
+    front: "Matrix multiplication"
+    back: |
+      Each entry of the result is a dot product: row $i$ of the first matrix with column $j$ of the
+      second. Shapes: $(m \times n)(n \times p) = m \times p$.
+
+      *Analogy:* one shopping list priced at several shops; each shop's row gives one total.
+  - id: matrix-multiplication-m2t
+    kind: meaning_to_term
+    conceptId: matrix-multiplication
+    front: "_____: combining two matrices by taking the dot product of each row of the first with each column of the second."
+    back: "Matrix multiplication (matmul)"
+  - id: matrix-multiplication-cloze
+    kind: cloze
+    conceptId: matrix-multiplication
+    front: "A 2 × 3 matrix times a 3 × 4 matrix gives a _____ matrix."
+    back: "2 × 4 (the inner 3s must match and disappear)"
+  - id: compare-dot-product-matrix-multiplication
+    kind: compare
+    pairIds: [dot-product, matrix-multiplication]
+    front: "Dot product vs matrix multiplication: what is the difference?"
+    back: |
+      A **dot product** takes two vectors and gives **one number**. **Matrix multiplication** does many
+      dot products at once (every row with every column) and gives a **vector or matrix** of them.
+
+  # --- linear-transformation ------------------------------------------------
+  - id: linear-transformation-t2m
+    kind: term_to_meaning
+    conceptId: linear-transformation
+    front: "Linear transformation"
+    back: |
+      A way of moving every vector that keeps straight lines straight, evenly spaced lines evenly
+      spaced, and the origin fixed (rotate, stretch, flip, squash). Every matrix performs one.
+
+      *Analogy:* a gridded rubber sheet pinned at the origin, stretched or turned as a whole.
+  - id: linear-transformation-m2t
+    kind: meaning_to_term
+    conceptId: linear-transformation
+    front: "_____: a rule for moving every vector that keeps grid lines straight and evenly spaced and never moves the origin; it can always be written as a matrix."
+    back: "Linear transformation (linear map)"
+  - id: linear-transformation-cloze
+    kind: cloze
+    conceptId: linear-transformation
+    front: "The _____ of a matrix show where the basic arrows (1, 0) and (0, 1) land."
+    back: "columns"
+  - id: compare-affine-transformation-linear-transformation
+    kind: compare
+    pairIds: [affine-transformation, linear-transformation]
+    front: "Linear vs affine transformation: what is the difference?"
+    back: |
+      A **linear** transformation is a matrix alone ($W\mathbf{x}$): the origin stays put.
+      An **affine** transformation adds a shift afterwards ($W\mathbf{x} + \mathbf{b}$), so the origin can move.
+      A neural network layer before its activation is affine.
+  - id: compare-linear-transformation-projection
+    kind: compare
+    pairIds: [linear-transformation, projection]
+    front: "Linear transformation vs projection: what is the difference?"
+    back: |
+      A **projection** is one kind of linear transformation: it flattens space onto a line or plane,
+      and doing it twice changes nothing more. Most linear transformations (rotations, stretches) are
+      not projections. In ML slang, though, any learned linear layer may be called a projection.
+
+  # --- weight-matrix --------------------------------------------------------
+  - id: weight-matrix-t2m
+    kind: term_to_meaning
+    conceptId: weight-matrix
+    front: "Weight matrix"
+    back: |
+      The matrix $W$ a neural network layer multiplies its input by ($\mathbf{y} = W\mathbf{x} + \mathbf{b}$).
+      Its entries are learned in training; $W_{ij}$ sets how much input $j$ counts for output $i$.
+
+      *Analogy:* the grid of knobs on a sound mixing desk.
+  - id: weight-matrix-m2t
+    kind: meaning_to_term
+    conceptId: weight-matrix
+    front: "_____: the learned matrix a neural network layer multiplies its input vector by; row i holds the weights for output i."
+    back: "Weight matrix"
+  - id: weight-matrix-cloze
+    kind: cloze
+    conceptId: weight-matrix
+    front: "A layer with 784 inputs and 128 outputs, written y = Wx + b, has a weight matrix of shape _____."
+    back: "128 × 784 (outputs × inputs), which is 100,352 weights"
+
+  # --- projection -----------------------------------------------------------
+  - id: projection-t2m
+    kind: term_to_meaning
+    conceptId: projection
+    front: "Projection"
+    back: |
+      Keeping only the part of a vector that lies along a line, plane or smaller space, like a
+      shadow. In ML, also any weight-matrix step that changes a vector's size.
+
+      *Analogy:* a shadow at noon keeps position on the ground and drops height.
+  - id: projection-m2t
+    kind: meaning_to_term
+    conceptId: projection
+    front: "A _____ maps a vector onto a line or plane by keeping only the part along it; doing it twice changes nothing more."
+    back: "Projection"
+
+  # --- tensor ---------------------------------------------------------------
+  - id: tensor-t2m
+    kind: term_to_meaning
+    conceptId: tensor
+    front: "Tensor"
+    back: |
+      A grid of numbers with any number of axes: scalar (0), vector (1), matrix (2), image (3),
+      batch of images (4). ML's general name for arrays.
+
+      *Analogy:* an address system; the number of axes is how many parts the address has.
+  - id: tensor-m2t
+    kind: meaning_to_term
+    conceptId: tensor
+    front: "_____: the general name for an array of numbers with any number of axes, such as a batch of images with shape (32, 224, 224, 3)."
+    back: "Tensor"
+
 questions:
+  # ===========================================================================
+  # scalar (glossary)
+  # ===========================================================================
+  - id: scalar-mcq-1
+    type: mcq
+    conceptIds: [scalar]
+    quickCheck: true
+    prompt: "Which of these is a scalar?"
+    options:
+      - text: "A map location written as (51.5, -0.1)"
+        explanation: "That is two numbers in a fixed order, so it is a vector, not a single number."
+      - text: "A recipe's ingredient amounts (200, 100, 2)"
+        explanation: "Three amounts in a list make a vector. A scalar could scale this whole list, but the list itself is not one."
+      - text: "Today's temperature, 21.5 °C"
+        explanation: "Correct. It is one number that fully answers one question, so it is a scalar."
+      - text: "A table of daily temperatures for five cities"
+        explanation: "A table is many numbers in rows and columns, which is a matrix (coming in Lesson 3), not one number."
+    correctIndex: 2
+  - id: scalar-recall
+    type: recall_term
+    conceptIds: [scalar]
+    prompt: "What is the name for a single number, such as 3 or -0.5, as opposed to a list of numbers?"
+    acceptedAnswers: []
+
+  # ===========================================================================
+  # vector
+  # ===========================================================================
+  - id: vector-mcq-1
+    type: mcq
+    conceptIds: [vector]
+    quickCheck: true
+    prompt: "Why are (3, 4) and (4, 3) different vectors?"
+    options:
+      - text: "They have different lengths"
+        explanation: "Both arrows have the same length; the difference is where they point."
+      - text: "Order matters: the first entry and the second entry measure different directions"
+        explanation: "Correct. (3, 4) goes 3 along and 4 up; (4, 3) goes 4 along and 3 up, so they land on different points."
+      - text: "One of them is really a scalar"
+        explanation: "Both hold two numbers, so both are vectors. A scalar is a single number."
+      - text: "They are not different; a vector is a set, so order does not matter"
+        explanation: "A vector is an ordered list. Swapping entries changes which quantity each number describes."
+    correctIndex: 1
+  - id: vector-mcq-2
+    type: mcq
+    conceptIds: [vector, scalar]
+    prompt: 'Let $\mathbf{a} = (2, -1)$ and $\mathbf{b} = (1, 3)$. What is $\mathbf{a} + 2\mathbf{b}$?'
+    options:
+      - text: "(3, 2)"
+        explanation: "That is a + b. The scalar 2 must first double every entry of b, giving (2, 6)."
+      - text: "(6, 4)"
+        explanation: "That is 2(a + b): it doubles a as well. Only b is multiplied by 2."
+      - text: "(5, 1)"
+        explanation: "That is 2a + b: the scalar was applied to the wrong vector."
+      - text: "(4, 5)"
+        explanation: "Correct. 2b = (2, 6), and (2, -1) + (2, 6) = (4, 5), adding entry by entry."
+    correctIndex: 3
+  - id: vector-recall
+    type: recall_term
+    conceptIds: [vector]
+    prompt: "What do we call an ordered list of numbers that can be pictured as an arrow from the origin?"
+    acceptedAnswers: []
+  - id: vector-scenario
+    type: scenario
+    conceptIds: [vector]
+    prompt: "You are building a model to predict flat rents from three facts: size, number of rooms and minutes to the nearest station. How should each flat be handed to the model?"
+    options:
+      - text: "As a vector of three numbers in a fixed order: (size, rooms, minutes)"
+        explanation: "Correct. Each slot always means the same fact, so the model can learn what each entry is worth."
+      - text: "As one scalar: size + rooms + minutes"
+        explanation: "Adding the facts mixes them up: 60 m² with 1 room and 50 m² with 11 rooms would look identical."
+      - text: "As the three numbers sorted from smallest to largest"
+        explanation: "Sorting destroys the meaning of each slot: the first entry would sometimes be rooms and sometimes minutes."
+      - text: "As three separate scalars given to three separate models"
+        explanation: "Rent depends on the facts together (a large flat far from a station), so splitting them throws that away."
+    correctIndex: 0
+  - id: vector-explain
+    type: explain
+    conceptIds: [vector]
+    prompt: "In your own words, explain what a vector is, the two ways to picture it, and why machine learning turns everything into vectors."
+    modelAnswer: "A vector is an ordered list of numbers, like (3, 4), where each position always means the same quantity. You can picture it as a point in space or as an arrow from the origin to that point, which gives it a length and a direction. Vectors add entry by entry and can be scaled by a single number. ML models can only compute with numbers, so houses, images and words are all turned into vectors before a model can use them."
+    rubric:
+      - "Says a vector is an ordered list of numbers and that the order (which slot is which) matters"
+      - "Describes both pictures: a point in space and an arrow from the origin"
+      - "Mentions that an arrow has a length and a direction, or that scaling stretches it"
+      - "Explains ML uses vectors because models only compute with numbers, so inputs must be turned into lists of numbers"
+
+  # ===========================================================================
+  # dimensions
+  # ===========================================================================
+  - id: dimensions-mcq-1
+    type: mcq
+    conceptIds: [dimensions]
+    quickCheck: true
+    prompt: "A dataset describes each car by its price, weight, horsepower and fuel economy. How many dimensions does each car's vector have?"
+    options:
+      - text: "1, because each car is one item"
+        explanation: "One item is one vector, but the vector has an entry for every measured fact."
+      - text: "2, because the data is a table with rows and columns"
+        explanation: "The table has 2 axes, but that is the array meaning of 'dims'. Each car's row has 4 entries."
+      - text: "It depends on how many cars are in the dataset"
+        explanation: "More cars add more rows (more vectors), not more entries per vector."
+      - text: "4, one per measured fact"
+        explanation: "Correct. Each fact is one dimension, so each car is a 4-dimensional vector."
+    correctIndex: 3
+  - id: dimensions-mcq-2
+    type: mcq
+    conceptIds: [dimensions]
+    prompt: "A text model turns a sentence into a 768-dimensional embedding (a vector of meaning). In code, how many axes does that array have?"
+    options:
+      - text: "1"
+        explanation: "Correct. It is a single list of 768 numbers. '768-dimensional' counts entries; the array has one axis."
+      - text: "768"
+        explanation: "768 is the number of entries (vector dimensions), not the number of axes. You need only one position number to pick an entry."
+      - text: "2"
+        explanation: "Two axes would be a table, such as a batch of many sentence vectors stacked as rows."
+      - text: "768 × 768"
+        explanation: "That would be a square table of numbers; a single embedding is just one list."
+    correctIndex: 0
+  - id: dimensions-recall
+    type: recall_term
+    conceptIds: [dimensions]
+    prompt: "What word describes the number of entries in a vector, such as 3 for (65, 2, 1800)?"
+    acceptedAnswers: ["dimension", "number of dimensions"]
+  - id: dimensions-scenario
+    type: scenario
+    conceptIds: [dimensions]
+    prompt: "Your team switches from a text model that outputs 384-number vectors to one that outputs 1,024-number vectors. Code that compares new vectors with the stored old ones now crashes. What is the basic problem?"
+    options:
+      - text: "The new vectors have a larger norm"
+        explanation: "Lengths can always be compared or normalized. The crash comes from the entries not lining up."
+      - text: "The new vectors are matrices"
+        explanation: "Each output is still a single list of numbers, a vector, just a longer one."
+      - text: "The vectors have different numbers of dimensions, so their entries cannot be paired up"
+        explanation: "Correct. Comparisons pair entry 1 with entry 1 and so on, which needs equal dimensions. (Even with equal sizes, vectors from two different models would not mean the same thing slot by slot.)"
+      - text: "The data has become bivariate"
+        explanation: "Bivariate means two variables per item. Nothing here involves exactly two variables."
+    correctIndex: 2
+  - id: dimensions-explain
+    type: explain
+    conceptIds: [dimensions]
+    prompt: "Explain what the dimensions of a vector are, how they relate to a data table, and the other meaning 'dims' has in code."
+    modelAnswer: "A vector's dimensions are its number of entries; each entry measures one separate quantity, one axis. In a data table each column is a feature, so each row is a vector with as many dimensions as there are columns. Beyond 3 dimensions we cannot picture the space, but the formulas still work. In code, 'dims' often means the number of axes of an array instead: a 768-dimensional embedding is a 1-axis array, and a table is a 2-axis array."
+    rubric:
+      - "Says the dimensions are the number of entries, with each entry one separate quantity or axis"
+      - "Links it to tables: each column is a feature, each row is a vector with one dimension per column"
+      - "Notes that high-dimensional spaces cannot be pictured but the math works the same"
+      - "Distinguishes the code meaning: 'dims' or ndim counts an array's axes, e.g. a 768-dimensional vector is a 1-axis array"
+
+  # ===========================================================================
+  # bivariate (glossary)
+  # ===========================================================================
+  - id: bivariate-mcq-1
+    type: mcq
+    conceptIds: [bivariate]
+    quickCheck: true
+    prompt: "A clinic records each patient's blood pressure and cholesterol level. Which description fits this data?"
+    options:
+      - text: "Binary: each value is one of two options"
+        explanation: "Blood pressure and cholesterol can take many values. 'Binary' means only two possible values, like yes/no."
+      - text: "Univariate, because each patient is one person"
+        explanation: "Univariate means one variable per item. Here each patient has two."
+      - text: "Bivariate: two variables per patient, so each patient is a 2-dimensional vector"
+        explanation: "Correct. Two variables on the same patients make bivariate data, which you can draw as a scatter plot."
+      - text: "Multivariate with one dimension per patient"
+        explanation: "Dimensions come from the variables, not the patients, and multivariate means three or more variables."
+    correctIndex: 2
+  - id: bivariate-recall
+    type: recall_term
+    conceptIds: [bivariate]
+    prompt: "What word describes data or analysis involving exactly two variables measured on the same items?"
+    acceptedAnswers: []
+
+  # ===========================================================================
+  # vector-norm
+  # ===========================================================================
+  - id: vector-norm-mcq-1
+    type: mcq
+    conceptIds: [vector-norm]
+    quickCheck: true
+    prompt: "What is the norm (length) of the vector (6, 8)?"
+    options:
+      - text: "14"
+        explanation: "That is the sum of the entries, like counting blocks walked. The straight-line length is shorter."
+      - text: "100"
+        explanation: "That is 36 + 64, the sum of the squares. You still need the square root."
+      - text: "2"
+        explanation: "2 is the number of entries (the dimensions), not the length."
+      - text: "10"
+        explanation: "Correct. √(6² + 8²) = √(36 + 64) = √100 = 10."
+    correctIndex: 3
+  - id: vector-norm-mcq-2
+    type: mcq
+    conceptIds: [vector-norm, dimensions]
+    prompt: "For v = (3, 4), Python's `len(v)` returns 2, but the norm of v is 5. Why do they differ?"
+    options:
+      - text: "`len` counts the entries (the dimensions); the norm measures how long the arrow is"
+        explanation: "Correct. Dimensions and length are different questions: (300, 400) also has 2 entries but length 500."
+      - text: "`len` rounds the norm down"
+        explanation: "len never looks at the values. It would return 2 for (0, 0) and for (300, 400) alike."
+      - text: "The norm adds the entries, and `len` counts them"
+        explanation: "Adding gives 7, not 5. The norm squares, adds and takes the square root."
+      - text: "They measure the same thing in different units"
+        explanation: "A count of slots and a geometric length are different quantities, not one quantity in two units."
+    correctIndex: 0
+  - id: vector-norm-recall
+    type: recall_term
+    conceptIds: [vector-norm]
+    prompt: "What is the name for a vector's length, found by squaring its entries, adding them and taking the square root?"
+    acceptedAnswers: ["length"]
+  - id: vector-norm-scenario
+    type: scenario
+    conceptIds: [vector-norm]
+    prompt: "A weather station records wind as a vector (east speed, north speed) in km/h. Day 1: (6, 8). Day 2: (10, 1). Which comparison tells you on which day the wind was stronger?"
+    options:
+      - text: "Compare the sums of the entries: 14 versus 11"
+        explanation: "Summing treats the wind like blocks walked. It says Day 1, but the air on Day 1 moved at only 10 km/h."
+      - text: "Compare the number of dimensions"
+        explanation: "Both vectors have 2 entries, so this says nothing about strength."
+      - text: "Compare the norms: 10 versus about 10.05"
+        explanation: "Correct. Wind speed is the arrow's length: √(36 + 64) = 10 and √(100 + 1) ≈ 10.05, so Day 2 was slightly stronger."
+      - text: "Compare only the east speeds: 6 versus 10"
+        explanation: "This happens to pick Day 2, but it ignores the north part; a strong north wind would be missed."
+    correctIndex: 2
+  - id: vector-norm-explain
+    type: explain
+    conceptIds: [vector-norm]
+    prompt: "Explain what a vector's norm is, how you compute it, and what a unit vector is."
+    modelAnswer: "The norm is the length of a vector's arrow, one number saying how big it is regardless of direction. You square each entry, add the squares and take the square root, which is Pythagoras' theorem extended to any number of dimensions; (3, 4) has norm 5. It is never negative and only the zero vector has norm 0. Dividing a vector by its norm gives a unit vector of length 1 pointing the same way, which lets us compare directions fairly."
+    rubric:
+      - "Says the norm is the vector's length, a single non-negative number that ignores direction"
+      - "Gives the method: square each entry, add, take the square root (Pythagoras), with or without an example"
+      - "Distinguishes it from the number of entries or the plain sum of entries"
+      - "Explains a unit vector: divide by the norm to get length 1 with the same direction"
+
+  # ===========================================================================
+  # euclidean-distance
+  # ===========================================================================
+  - id: euclidean-distance-mcq-1
+    type: mcq
+    conceptIds: [euclidean-distance]
+    quickCheck: true
+    prompt: "What is the Euclidean distance between the points (1, 1) and (4, 5)?"
+    options:
+      - text: "7"
+        explanation: "7 = 3 + 4 is the distance walking along the grid. The straight line is shorter."
+      - text: "(3, 4)"
+        explanation: "That is the difference vector, the arrow between the points. The distance is its length, a single number."
+      - text: "5"
+        explanation: "Correct. The difference is (3, 4), and √(9 + 16) = 5."
+      - text: "25"
+        explanation: "25 is the sum of the squared differences. Take the square root to get the distance."
+    correctIndex: 2
+  - id: euclidean-distance-mcq-2
+    type: mcq
+    conceptIds: [euclidean-distance, vector-norm]
+    prompt: 'How is the Euclidean distance between $\mathbf{a}$ and $\mathbf{b}$ related to the norm?'
+    options:
+      - text: 'It is $\lVert \mathbf{a} \rVert - \lVert \mathbf{b} \rVert$, the difference of the two lengths'
+        explanation: "Two vectors can have equal lengths yet be far apart: (1, 0) and (0, 1) both have length 1, but the distance between them is √2."
+      - text: 'It is $\lVert \mathbf{a} - \mathbf{b} \rVert$, the length of the difference'
+        explanation: "Correct. Subtracting gives the arrow from one point to the other; its length is the distance."
+      - text: 'It is $\lVert \mathbf{a} \rVert + \lVert \mathbf{b} \rVert$, the sum of the lengths'
+        explanation: "That is only true when the vectors point in exactly opposite directions. Usually the distance is smaller."
+      - text: "It is unrelated to the norm"
+        explanation: "Distance is built directly from the norm: it is the norm applied to a difference."
+    correctIndex: 1
+  - id: euclidean-distance-recall
+    type: recall_term
+    conceptIds: [euclidean-distance]
+    prompt: "Which measure gives the straight-line distance between two vectors, as the length of their difference?"
+    acceptedAnswers: ["euclidean"]
+  - id: euclidean-distance-scenario
+    type: scenario
+    conceptIds: [euclidean-distance]
+    prompt: "A warehouse stores shelf positions as (x, y) coordinates in metres. A robot standing at (2, 3) must go to the shelf nearest to it in a straight line. Which measure should it use to rank the shelves?"
+    options:
+      - text: "Cosine similarity between the robot's position and each shelf's position"
+        explanation: "That compares directions from the origin (0, 0). A far shelf on the same line from the origin would score a perfect 1."
+      - text: "The norm of each shelf's position"
+        explanation: "That measures each shelf's distance from the origin, not from the robot."
+      - text: "The number of dimensions of each position"
+        explanation: "Every position has 2 entries, so this cannot tell the shelves apart."
+      - text: "The Euclidean distance from (2, 3) to each shelf"
+        explanation: "Correct. Straight-line closeness between two points is exactly what Euclidean distance measures."
+    correctIndex: 3
+  - id: euclidean-distance-explain
+    type: explain
+    conceptIds: [euclidean-distance]
+    prompt: "Explain how Euclidean distance is computed, what its values mean, and one thing that can make it misleading."
+    modelAnswer: "Subtract one vector from the other, entry by entry, then take the norm of the result: square the differences, add them and take the square root. 0 means the vectors are identical, and larger values mean they are further apart, so lower means more similar. It is sensitive to scale: a feature measured in large numbers, like rent, swamps one measured in small numbers, like rooms, so data is usually rescaled first. It is also sensitive to length, so two vectors pointing the same way can still be far apart."
+    rubric:
+      - "Says it is the norm (length) of the difference a − b: square the differences, add, take the square root"
+      - "States that 0 means identical and larger means further apart (lower = more similar)"
+      - "Names a pitfall: features in large units dominate unless the data is rescaled"
+      - "Or names the other pitfall: vectors pointing the same way but with different lengths count as far apart"
+
+  # ===========================================================================
+  # dot-product
+  # ===========================================================================
+  - id: dot-product-mcq-1
+    type: mcq
+    conceptIds: [dot-product]
+    quickCheck: true
+    prompt: "What is the dot product of (1, 2) and (3, 4)?"
+    options:
+      - text: "(3, 8)"
+        explanation: "That is the element-wise product. The dot product goes one step further and adds those up."
+      - text: "10"
+        explanation: "10 is the sum of all four entries. The dot product multiplies matching entries before adding."
+      - text: "11"
+        explanation: "Correct. 1 × 3 + 2 × 4 = 3 + 8 = 11."
+      - text: "24"
+        explanation: "24 multiplies all four numbers together. The dot product multiplies in pairs, then adds."
+    correctIndex: 2
+  - id: dot-product-mcq-2
+    type: mcq
+    conceptIds: [dot-product]
+    prompt: "Two non-zero vectors have a dot product of exactly 0. What does that tell you?"
+    options:
+      - text: "They point in opposite directions"
+        explanation: "Opposite directions give a negative dot product, such as (1, 2) · (-1, -2) = -5."
+      - text: "They are perpendicular (at a right angle)"
+        explanation: "Correct. The positive and negative products cancel exactly, as in (1, 2) · (2, -1) = 0."
+      - text: "They are identical"
+        explanation: "A non-zero vector dotted with itself gives its norm squared, which is positive."
+      - text: "One of them must be the zero vector"
+        explanation: "The question says both are non-zero. (1, 2) and (2, -1) are both non-zero, and their dot product is 0."
+    correctIndex: 1
+  - id: dot-product-recall
+    type: recall_term
+    conceptIds: [dot-product]
+    prompt: "What operation multiplies two vectors entry by entry and adds the results into a single number?"
+    acceptedAnswers: ["dot"]
+  - id: dot-product-scenario
+    type: scenario
+    conceptIds: [dot-product]
+    prompt: "A shop stores the price of each item as a vector, and each customer's basket as a vector of quantities in the same item order. Which single operation gives a customer's total bill?"
+    options:
+      - text: "The element-wise product of the two vectors"
+        explanation: "That gives the cost of each item separately, a vector. You still have to add them up to get one total."
+      - text: "Cosine similarity of the two vectors"
+        explanation: "That divides by both lengths and gives a score between -1 and 1, not an amount of money."
+      - text: "The dot product of the two vectors"
+        explanation: "Correct. Quantity times price for each item, summed: exactly the receipt total."
+      - text: "The Euclidean distance between the two vectors"
+        explanation: "Distance compares quantities with prices as if they were points; the result has no meaning as a bill."
+    correctIndex: 2
+  - id: dot-product-explain
+    type: explain
+    conceptIds: [dot-product]
+    prompt: "Explain how the dot product is computed and what its sign and size tell you about two vectors."
+    modelAnswer: "Multiply the two vectors' matching entries and add the products; the result is one number. Its sign reflects direction: positive when the vectors point roughly the same way, zero when they are perpendicular, negative when they point apart. Its size also grows with the vectors' lengths, so it mixes alignment with length, which is why cosine similarity divides by the lengths. A vector dotted with itself gives its norm squared."
+    rubric:
+      - "Gives the computation: multiply matching entries and add, giving a single number"
+      - "Explains the sign: positive for similar direction, zero for perpendicular, negative for opposite"
+      - "Notes that the value grows with the vectors' lengths, so it is not a pure direction measure"
+      - "Mentions a connection: dot with itself is the norm squared, or cosine similarity divides out the lengths"
+
+  # ===========================================================================
+  # cosine-similarity
+  # ===========================================================================
   - id: cosine-similarity-mcq-1
     type: mcq
     conceptIds: [cosine-similarity]
     quickCheck: true
     prompt: "Vector B is vector A with every number doubled. What is the cosine similarity of A and B?"
     options:
-      - text: "1"
-        explanation: "Correct. Doubling changes the length but not the direction, and cosine similarity only looks at direction."
       - text: "0.5"
         explanation: "Cosine similarity ignores length, so making B twice as long does not halve the score."
+      - text: "1"
+        explanation: "Correct. Doubling changes the length but not the direction, and cosine similarity only looks at direction."
       - text: "2"
         explanation: "Cosine similarity can never be above 1; dividing by both lengths keeps it between -1 and 1."
       - text: "0"
         explanation: "0 means the vectors are perpendicular. A and B point exactly the same way."
-    correctIndex: 0
+    correctIndex: 1
   - id: cosine-similarity-mcq-2
     type: mcq
     conceptIds: [cosine-similarity]
     prompt: "Two embeddings have a cosine similarity of -1. What does that tell you?"
     options:
-      - text: "They point in exactly opposite directions"
-        explanation: "Correct. -1 means an angle of 180 degrees: the arrows point opposite ways."
       - text: "They are unrelated"
         explanation: "Unrelated (perpendicular) vectors score 0, not -1."
       - text: "They are very far apart in Euclidean distance"
         explanation: "Cosine similarity says nothing about distance on its own. Two short opposite vectors can be close together."
       - text: "One of them has a negative length"
         explanation: "Lengths are never negative. The sign comes from the dot product, which is negative when the vectors point away from each other."
-    correctIndex: 0
+      - text: "They point in exactly opposite directions"
+        explanation: "Correct. -1 means an angle of 180 degrees: the arrows point opposite ways."
+    correctIndex: 3
   - id: cosine-similarity-recall
     type: recall_term
     conceptIds: [cosine-similarity]
@@ -137,21 +1573,356 @@ questions:
     conceptIds: [cosine-similarity]
     prompt: "You want to find documents with similar meaning to a query embedding. Long documents tend to produce longer embedding vectors. Which measure should you use to compare them?"
     options:
-      - text: "Cosine similarity"
-        explanation: "Correct. It compares direction only, so a long document is not penalized or rewarded just for producing a longer vector."
       - text: "Euclidean distance"
         explanation: "Euclidean distance is sensitive to length, so long documents would look far from a short query even when their meaning matches."
+      - text: "Cosine similarity"
+        explanation: "Correct. It compares direction only, so a long document is not penalized or rewarded just for producing a longer vector."
       - text: "The raw dot product"
         explanation: "The raw dot product grows with length, so long documents would score higher just for being long."
       - text: "The difference in vector lengths"
         explanation: "Length differences mostly reflect document size here, which is exactly the signal you want to ignore."
-    correctIndex: 0
+    correctIndex: 1
   - id: cosine-similarity-explain
     type: explain
-    conceptIds: [cosine-similarity]
-    prompt: "In your own words, explain what cosine similarity measures and why it is the usual choice for comparing embeddings."
+    conceptIds: [cosine-similarity, dot-product]
+    prompt: "In your own words, explain how cosine similarity is built from the dot product, what it measures, and why it is the usual choice for comparing embeddings."
     modelAnswer: "Cosine similarity measures the angle between two vectors: it is their dot product divided by both lengths, so length cancels out and only direction is left. It runs from -1 (opposite) through 0 (perpendicular, unrelated) to 1 (same direction). Embeddings store meaning in their direction, while length often reflects side details such as text length, so comparing direction is what we want."
     rubric:
+      - "Says it is the dot product divided by the product of the two lengths (norms)"
       - "Says it depends on the angle (direction) between the vectors, not their lengths"
       - "Gives the range: 1 for the same direction, 0 for perpendicular, -1 for opposite"
       - "Explains it suits embeddings because direction carries meaning while length reflects side details like text length"
+
+  # ===========================================================================
+  # matrix
+  # ===========================================================================
+  - id: matrix-mcq-1
+    type: mcq
+    conceptIds: [matrix]
+    quickCheck: true
+    prompt: 'In the matrix $\begin{pmatrix} 1 & 2 & 3 \\ 4 & 5 & 6 \end{pmatrix}$, what is the second column?'
+    options:
+      - text: "(4, 5, 6)"
+        explanation: "That is the second row. Columns run top to bottom."
+      - text: "(3, 6)"
+        explanation: "That is the third (last) column."
+      - text: "(2, 5)"
+        explanation: "Correct. Reading down the second column gives 2, then 5."
+      - text: "(2, 4)"
+        explanation: "These are the entries at row 1, column 2 and row 2, column 1. A column keeps the same column position all the way down."
+    correctIndex: 2
+  - id: matrix-mcq-2
+    type: mcq
+    conceptIds: [matrix]
+    prompt: 'A matrix $A$ has shape 2 × 3. What is the shape of its transpose $A^\top$?'
+    options:
+      - text: "3 × 2"
+        explanation: "Correct. The transpose turns rows into columns, so 2 rows of 3 become 3 rows of 2."
+      - text: "2 × 3"
+        explanation: "That is the original shape. Transposing swaps the row and column counts."
+      - text: "3 × 3"
+        explanation: "Transposing never adds entries. A 2 × 3 matrix has 6 entries and so does its transpose."
+      - text: "6 × 1"
+        explanation: "That would be all six entries stacked in one column. Transposing keeps the grid, just flipped over its diagonal."
+    correctIndex: 0
+  - id: matrix-recall
+    type: recall_term
+    conceptIds: [matrix]
+    prompt: "What is the name for a rectangular grid of numbers arranged in rows and columns?"
+    acceptedAnswers: []
+  - id: matrix-scenario
+    type: scenario
+    conceptIds: [matrix, dimensions]
+    prompt: "You have 1,000 customers, each described by 4 numbers: age, income, visits per month and average spend. You want to store the dataset as one matrix with one customer per row. What shape is it?"
+    options:
+      - text: "4 × 1,000"
+        explanation: "Rows come first in a shape. 4 × 1,000 has 4 rows of 1,000 numbers, so each row would be one feature across all customers."
+      - text: "1,000 × 4"
+        explanation: "Correct. 1,000 rows (customers) by 4 columns (features); each row is a 4-dimensional vector."
+      - text: "A single vector with 4,000 dimensions"
+        explanation: "That stores the numbers but loses the row structure: nothing marks where one customer ends."
+      - text: "4 × 4"
+        explanation: "That only has room for 4 customers. The number of rows must match the number of customers."
+    correctIndex: 1
+  - id: matrix-explain
+    type: explain
+    conceptIds: [matrix]
+    prompt: "Explain what a matrix is, how its shape is written, and two ways to read it as vectors."
+    modelAnswer: "A matrix is a rectangular grid of numbers in rows and columns. Its shape is written rows first: an m × n matrix has m rows and n columns, and the entry in row i, column j is A_ij. You can read it as a stack of row vectors or as column vectors side by side. A dataset is a matrix with one row per item and one column per feature, so each row is one item's vector. Beyond storage, a matrix can act on a vector and turn it into a new one."
+    rubric:
+      - "Says a matrix is a rectangular grid of numbers in rows and columns"
+      - "Says the shape is written rows × columns (m × n means m rows)"
+      - "Describes reading it as row vectors and as column vectors"
+      - "Gives an example such as a dataset (rows = items, columns = features) or a grayscale image"
+
+  # ===========================================================================
+  # matrix-multiplication
+  # ===========================================================================
+  - id: matrix-multiplication-mcq-1
+    type: mcq
+    conceptIds: [matrix-multiplication]
+    quickCheck: true
+    prompt: "A is a 2 × 3 matrix and x is a vector with 3 entries. What kind of result does Ax give?"
+    options:
+      - text: "A single number"
+        explanation: "A single number comes from one dot product. A has two rows, so there are two dot products."
+      - text: "A vector with 3 entries"
+        explanation: "The result has one entry per row of A, and A has 2 rows, not 3."
+      - text: "A 2 × 3 matrix"
+        explanation: "Each row collapses into one number when dotted with x, so no 2 × 3 grid remains."
+      - text: "A vector with 2 entries"
+        explanation: "Correct. Each of A's 2 rows is dotted with x, giving one number per row."
+    correctIndex: 3
+  - id: matrix-multiplication-mcq-2
+    type: mcq
+    conceptIds: [matrix-multiplication, dot-product]
+    prompt: "How do you compute the entry in row 2, column 1 of the product AB?"
+    options:
+      - text: "Multiply A's row-2, column-1 entry by B's row-2, column-1 entry"
+        explanation: "That is the element-wise product, a different operation. Matrix multiplication combines a whole row with a whole column."
+      - text: "Take the dot product of row 2 of A with column 1 of B"
+        explanation: "Correct. Each entry of AB is one dot product: the row comes from the first matrix, the column from the second."
+      - text: "Take the dot product of row 1 of A with column 2 of B"
+        explanation: "That gives the entry in row 1, column 2. The entry's row picks A's row and its column picks B's column."
+      - text: "Take the dot product of column 2 of A with row 1 of B"
+        explanation: "The roles are reversed: rows always come from the first matrix and columns from the second."
+    correctIndex: 1
+  - id: matrix-multiplication-recall
+    type: recall_term
+    conceptIds: [matrix-multiplication]
+    prompt: "What operation combines two matrices by taking the dot product of each row of the first with each column of the second?"
+    acceptedAnswers: ["matrix multiply", "multiplying matrices"]
+  - id: matrix-multiplication-scenario
+    type: scenario
+    conceptIds: [matrix-multiplication]
+    prompt: "You try to compute A times B, where A and B are both 3 × 4 matrices, and your code raises a shape error. Which change gives a valid matrix product?"
+    options:
+      - text: "Compute B times A instead"
+        explanation: "That is still (3 × 4)(3 × 4): the inner sizes, 4 and 3, still do not match."
+      - text: "Transpose A and B, computing Aᵀ times Bᵀ"
+        explanation: "That is (4 × 3)(4 × 3): the inner sizes, 3 and 4, still do not match."
+      - text: "Add a row of zeros to A so it becomes 4 × 4"
+        explanation: "That gives (4 × 4)(3 × 4), whose inner sizes, 4 and 3, still do not match."
+      - text: "Transpose B, computing A times Bᵀ"
+        explanation: "Correct. (3 × 4)(4 × 3): the inner 4s match, and the result is 3 × 3."
+    correctIndex: 3
+  - id: matrix-multiplication-explain
+    type: explain
+    conceptIds: [matrix-multiplication]
+    prompt: "Explain how matrix multiplication works, including the shape rule and why the order of the two matrices matters."
+    modelAnswer: "Each entry of AB is a dot product: row i of A with column j of B goes into row i, column j of the result. A matrix times a vector is the special case with one column, giving one number per row. Shapes must fit: (m × n)(n × p) gives m × p, so each row of A must be as long as each column of B, and the inner sizes vanish. Order matters because swapping the matrices pairs different rows with different columns: AB usually differs from BA, and one may not even be defined."
+    rubric:
+      - "Says each result entry is the dot product of a row of the first matrix with a column of the second"
+      - "States the shape rule: (m × n)(n × p) = m × p, with matching inner sizes"
+      - "Explains matrix times vector gives one entry per row of the matrix"
+      - "Says AB is generally not equal to BA (and one may be undefined), because rows and columns get paired differently"
+
+  # ===========================================================================
+  # linear-transformation
+  # ===========================================================================
+  - id: linear-transformation-mcq-1
+    type: mcq
+    conceptIds: [linear-transformation]
+    quickCheck: true
+    prompt: "Which of these ways of moving a 2D grid is NOT a linear transformation?"
+    options:
+      - text: "Rotating everything by 30 degrees around the origin"
+        explanation: "Rotation about the origin keeps lines straight and the origin fixed, so it is linear."
+      - text: "Stretching everything to twice its width"
+        explanation: "A stretch keeps grid lines straight and evenly spaced, with the origin fixed, so it is linear."
+      - text: "Shifting every point 2 units to the right"
+        explanation: "Correct. A shift moves the origin, which a linear transformation never does. Adding a shift makes it affine."
+      - text: "Mirroring everything left to right"
+        explanation: "A mirror across the vertical axis keeps lines straight and the origin fixed, so it is linear."
+    correctIndex: 2
+  - id: linear-transformation-mcq-2
+    type: mcq
+    conceptIds: [linear-transformation, matrix-multiplication]
+    prompt: "A linear transformation sends (1, 0) to (2, 1) and (0, 1) to (-1, 3). Where does it send (3, 2)?"
+    options:
+      - text: "(8, 3)"
+        explanation: "This comes from writing the landing spots as rows instead of columns. They belong in the columns."
+      - text: "(1, 4)"
+        explanation: "This adds the two landing spots without weighting them. (3, 2) is 3 copies of (1, 0) plus 2 copies of (0, 1)."
+      - text: "(3, 2)"
+        explanation: "This assumes the vector does not move, but the basic arrows themselves moved, so every vector moves too."
+      - text: "(4, 9)"
+        explanation: "Correct. 3 × (2, 1) + 2 × (-1, 3) = (6 - 2, 3 + 6) = (4, 9)."
+    correctIndex: 3
+  - id: linear-transformation-recall
+    type: recall_definition
+    conceptIds: [linear-transformation]
+    prompt: "In a sentence or two, what is a linear transformation?"
+    modelAnswer: "A way of moving every vector that keeps straight lines straight and evenly spaced and keeps the origin fixed, like rotating, stretching or flipping. Every linear transformation can be written as multiplication by a matrix."
+  - id: linear-transformation-scenario
+    type: scenario
+    conceptIds: [linear-transformation]
+    prompt: "A 2D game must rotate all 10,000 points of a sprite by 90 degrees anticlockwise around the origin. Which approach does that?"
+    options:
+      - text: "Multiply every point by the scalar -1"
+        explanation: "That flips every point through the origin, which is a 180-degree turn, not 90."
+      - text: "Swap the two entries of every point"
+        explanation: "Swapping is a mirror across the diagonal line y = x: (0, 1) would go to (1, 0), a clockwise move, while (1, 0) goes anticlockwise."
+      - text: "Multiply every point by the matrix with rows (0, -1) and (1, 0)"
+        explanation: "Correct. Its columns, (0, 1) and (-1, 0), are where (1, 0) and (0, 1) land after a 90-degree anticlockwise turn."
+      - text: "Add (-1, 1) to every point"
+        explanation: "That shifts the sprite, moving the origin too. It cannot rotate anything."
+    correctIndex: 2
+  - id: linear-transformation-explain
+    type: explain
+    conceptIds: [linear-transformation, matrix-multiplication]
+    prompt: "Explain what makes a transformation linear, and why knowing where the basic arrows (1, 0) and (0, 1) land tells you its whole matrix."
+    modelAnswer: "A linear transformation moves every vector so that sums and scaling are preserved: transforming u + v gives T(u) + T(v), and transforming cv gives cT(v). As a result, lines stay straight and evenly spaced and the origin stays fixed. Any vector (x, y) is x copies of (1, 0) plus y copies of (0, 1), so its image is x times where (1, 0) lands plus y times where (0, 1) lands. Writing those two landing spots as the columns of a matrix, matrix-vector multiplication computes exactly that mix. A shift is not linear because it moves the origin."
+    rubric:
+      - "States the rules (sums and scaling are preserved) or their consequences: straight lines stay straight, origin stays fixed"
+      - "Explains any vector is a weighted mix of the basic arrows, so its image is the same mix of their images"
+      - "Says the landing spots of the basic arrows are the columns of the matrix"
+      - "Gives a non-example, such as a shift (moves the origin) being affine rather than linear"
+
+  # ===========================================================================
+  # weight-matrix
+  # ===========================================================================
+  - id: weight-matrix-mcq-1
+    type: mcq
+    conceptIds: [weight-matrix]
+    quickCheck: true
+    prompt: "In a layer that computes y = Wx + b, which part is learned during training and then stays the same for every input?"
+    options:
+      - text: "The input vector x"
+        explanation: "The input is the data; it is different for every example the network sees."
+      - text: "The weight matrix W"
+        explanation: "Correct. W (along with the bias b) is learned in training and reused unchanged for every input."
+      - text: "The output vector y"
+        explanation: "The output is computed fresh from each input, so it changes every time."
+      - text: "None of them; W is recomputed from each input"
+        explanation: "W is fixed while the network is used. Only training changes it."
+    correctIndex: 1
+  - id: weight-matrix-mcq-2
+    type: mcq
+    conceptIds: [weight-matrix, matrix-multiplication]
+    prompt: "In a layer y = Wx, the weight in row 2, column 5 of W is a large negative number. What does that mean?"
+    options:
+      - text: "Input 2 strongly pushes output 5 down"
+        explanation: "Rows and columns are swapped here. Row i belongs to output i; column j multiplies input j."
+      - text: "Input 5 is ignored by output 2"
+        explanation: "An ignored input would have a weight near zero. A large negative weight has a strong effect."
+      - text: "Input 5 strongly pushes output 2 down"
+        explanation: "Correct. Output 2 is row 2 dotted with x, and entry 5 of that row multiplies input 5. A big negative weight pulls output 2 down as input 5 grows."
+      - text: "The layer has a bug, because weights must be positive"
+        explanation: "Weights can be any number; negative weights are normal and let an input push an output down."
+    correctIndex: 2
+  - id: weight-matrix-recall
+    type: recall_term
+    conceptIds: [weight-matrix]
+    prompt: "What is the name for the learned matrix that a neural network layer multiplies its input vector by?"
+    acceptedAnswers: ["weights matrix", "weights"]
+  - id: weight-matrix-scenario
+    type: scenario
+    conceptIds: [weight-matrix]
+    prompt: "A layer receives a 28 × 28 grayscale image written out as 784 numbers, and must output 10 numbers, one score per digit from 0 to 9. Using y = Wx, what shape must W be?"
+    options:
+      - text: "784 × 10"
+        explanation: "W times x needs W's column count to equal x's length (784). With 784 × 10, the inner sizes 10 and 784 do not match."
+      - text: "10 × 784"
+        explanation: "Correct. 10 rows (one per output) by 784 columns (one per input): (10 × 784) times 784 entries gives 10 outputs."
+      - text: "784 × 784"
+        explanation: "That would output 784 numbers, not the 10 scores needed."
+      - text: "10 × 10"
+        explanation: "That would expect only 10 inputs, but the image has 784."
+    correctIndex: 1
+  - id: weight-matrix-explain
+    type: explain
+    conceptIds: [weight-matrix, linear-transformation]
+    prompt: "Explain what a weight matrix does inside a neural network layer, how to read one of its entries, and how it connects to linear transformations."
+    modelAnswer: "A layer computes y = Wx + b: it multiplies the input vector by the weight matrix W and adds a bias. Each output is one row of W dotted with the input, a weighted sum, so the entry W_ij says how much input j pushes output i up (positive), down (negative) or not at all (near zero). The weights start random and are learned during training, then stay fixed for every input. Multiplying by W is a linear transformation, so each layer moves its input vector into a new space, possibly with a different number of dimensions, and training chooses which transformation."
+    rubric:
+      - "Gives the layer formula y = Wx + b, or says the layer multiplies its input by W and adds a bias"
+      - "Explains each output is a row of W dotted with the input, and W_ij is how much input j affects output i"
+      - "Says weights are learned during training and stay the same across inputs"
+      - "Connects it to linear transformation: the layer transforms the input vector, possibly changing its dimensions"
+
+  # ===========================================================================
+  # projection
+  # ===========================================================================
+  - id: projection-mcq-1
+    type: mcq
+    conceptIds: [projection]
+    quickCheck: true
+    prompt: "You project the vector (3, 4) straight down onto the x-axis. What do you get?"
+    options:
+      - text: "(0, 4)"
+        explanation: "That is the part that gets thrown away, the bit perpendicular to the x-axis."
+      - text: "(3, 0)"
+        explanation: "Correct. The shadow on the x-axis keeps the x part (3) and drops the y part."
+      - text: "5"
+        explanation: "5 is the vector's length (norm). The shadow on the x-axis is shorter: 3."
+      - text: "(3, 4)"
+        explanation: "Projecting onto a line keeps only the part along that line, so the vertical part must go."
+    correctIndex: 1
+  - id: projection-mcq-2
+    type: mcq
+    conceptIds: [projection, linear-transformation]
+    prompt: "Why does projecting vectors onto a line lose information?"
+    options:
+      - text: "It changes every vector's length to 1"
+        explanation: "That describes normalizing. A projection's shadow can have any length."
+      - text: "It always maps vectors to more dimensions"
+        explanation: "A projection onto a line maps to fewer effective dimensions, not more."
+      - text: "It moves the origin"
+        explanation: "A projection is a linear transformation, so the origin stays fixed."
+      - text: "The part perpendicular to the line is discarded, so many different vectors share the same shadow"
+        explanation: "Correct. (3, 4) and (3, -7) both project to (3, 0) on the x-axis, so the shadow cannot tell you which one you started with."
+    correctIndex: 3
+  - id: projection-recall
+    type: recall_term
+    conceptIds: [projection]
+    prompt: "What is the name for mapping a vector onto a line or plane by keeping only the part that lies along it, like casting a shadow?"
+    acceptedAnswers: []
+  - id: projection-scenario
+    type: scenario
+    conceptIds: [projection, weight-matrix]
+    prompt: "Your sentence vectors have 768 numbers, but a search index you must use only accepts 128-number vectors. What is the standard ML way to make them fit while keeping as much useful information as possible?"
+    options:
+      - text: "Normalize each vector to length 1"
+        explanation: "Normalizing changes the length, not the number of entries. The vectors would still have 768 numbers."
+      - text: "Keep just the first 128 entries"
+        explanation: "That is technically a projection, but onto arbitrary axes: it throws away everything in the other 640 entries, however useful."
+      - text: "Project them with a 128 × 768 matrix that is learned or chosen to keep the most information"
+        explanation: "Correct. A well-chosen down-projection keeps the most useful directions. (PCA, in Module 6, is one way to choose them.)"
+      - text: "Replace each vector with its dot product with itself"
+        explanation: "That gives a single number, the norm squared, which throws away almost everything."
+    correctIndex: 2
+  - id: projection-explain
+    type: explain
+    conceptIds: [projection, dot-product]
+    prompt: "Explain what a projection is geometrically, how the dot product computes it, and what 'projection' usually means in ML papers."
+    modelAnswer: "Geometrically, projecting a onto a line keeps only the part of a that lies along the line, like a shadow cast straight down; the perpendicular part is thrown away, so information is lost, and projecting twice changes nothing more. The shadow's length is the dot product of a with a unit vector along the line, and the shadow is that length times the unit vector. In ML, 'projection' loosely means multiplying by a learned weight matrix to move a vector into a space with a different number of dimensions, such as 768 down to 64."
+    rubric:
+      - "Describes the geometric projection: keep the part along a line or plane, drop the perpendicular part (a shadow)"
+      - "Says the dot product with a unit vector gives the shadow's length"
+      - "Notes information is lost because many vectors share one shadow, or that projecting twice changes nothing"
+      - "Explains the ML usage: a learned weight matrix that maps a vector to a different number of dimensions"
+
+  # ===========================================================================
+  # tensor (glossary)
+  # ===========================================================================
+  - id: tensor-mcq-1
+    type: mcq
+    conceptIds: [tensor]
+    quickCheck: true
+    prompt: "A batch of 16 colour images, each 64 × 64 dots with 3 colour channels (red, green, blue), is stored as one tensor. How many axes does it have?"
+    options:
+      - text: "3"
+        explanation: "One image has 3 axes (height, width, channel). Grouping 16 of them adds a fourth axis for which image."
+      - text: "16"
+        explanation: "16 is the size along the first axis (how many images), not the number of axes."
+      - text: "4"
+        explanation: "Correct. The shape is (16, 64, 64, 3): image, height, width, channel."
+      - text: "196,608"
+        explanation: "That is how many numbers the tensor holds (16 × 64 × 64 × 3), not how many axes it has."
+    correctIndex: 2
+  - id: tensor-recall
+    type: recall_term
+    conceptIds: [tensor]
+    prompt: "What is ML's general name for an array of numbers with any number of axes, covering scalars, vectors, matrices and beyond?"
+    acceptedAnswers: []
