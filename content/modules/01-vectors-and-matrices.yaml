@@ -1,0 +1,157 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 1: Vectors and matrices.
+# Phase 1 holds only the sample concept from the PRD's worked example.
+# The rest of the module is written in the Part 1 content batch.
+
+moduleId: math-vectors
+
+lessons:
+  - id: math-vectors-2
+    moduleId: math-vectors
+    title: "Comparing vectors"
+    order: 2
+    conceptIds: [cosine-similarity]
+
+concepts:
+  - id: cosine-similarity
+    term: "Cosine similarity"
+    aliases: ["cosine sim"]
+    lessonId: math-vectors-2
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [vector, dot-product]
+    related: [embedding, dense-search, attention]
+    compareWith: [euclidean-distance]
+    bridges:
+      - conceptId: dot-product
+        relation: extends
+        sentence: "Cosine similarity is the dot product you just learned, divided by both lengths so that only direction counts."
+      - conceptId: euclidean-distance
+        relation: contrasts
+        sentence: "Euclidean distance asks how far apart two points are; cosine similarity asks whether they point the same way."
+    definition: "A score from -1 to 1 for how closely two vectors point in the same direction, ignoring their length."
+    analogy: "Two people pointing at the same star agree, whether one is pointing with a short finger or a long stick."
+    analogyLimit: "Pointing is 2D or 3D; embeddings have hundreds of dimensions, but the angle idea still holds."
+    simpleExplanation: null
+    deepExplanation: |
+      Take the dot product of the two vectors and divide by the product of their lengths:
+
+      $$\cos\theta = \frac{\mathbf{a} \cdot \mathbf{b}}{\lVert \mathbf{a} \rVert \, \lVert \mathbf{b} \rVert}$$
+
+      Here $\mathbf{a}$ and $\mathbf{b}$ are the two vectors, $\mathbf{a} \cdot \mathbf{b}$ is their dot
+      product, $\lVert \mathbf{a} \rVert$ is the length of $\mathbf{a}$, and $\theta$ (theta) is the angle
+      between them.
+
+      Dividing by both lengths cancels out how long the arrows are, so only the angle is left.
+      Doubling every number in a vector makes it twice as long but leaves its cosine similarity
+      with anything else unchanged.
+
+      The score reads like this: **1** means the vectors point the same way, **0** means they are
+      perpendicular (unrelated), and **-1** means they point in opposite directions.
+
+      It is the standard way to compare embeddings, because direction carries meaning while length
+      often reflects side details, such as how long a piece of text was.
+    example: |
+      Take $\mathbf{a} = (3, 4)$ and $\mathbf{b} = (4, 3)$. The dot product is $3 \times 4 + 4 \times 3 = 24$.
+      Both vectors have length 5, so the cosine similarity is $24 / (5 \times 5) = 0.96$: nearly the
+      same direction. Now stretch $\mathbf{b}$ to $(8, 6)$. The dot product becomes 48 and its length 10,
+      so the score is $48 / (5 \times 10) = 0.96$ again. Length changed; the score did not.
+
+      With text embeddings, "dog" and "puppy" might score 0.86, while "dog" and "invoice" might
+      score 0.05 (illustrative numbers, not measured).
+    confusions: "Not a distance. Higher means more similar, while a higher Euclidean distance means less similar. Euclidean distance is also sensitive to length; cosine similarity is not."
+    visual:
+      kind: interactive
+      spec: "Two draggable 2D arrows; show the angle between them and the live cosine value."
+    # From source-notes/tech_and_ml_notes.md. Accurate, so no correction.
+    notesOriginal: |
+      Cosine Similarity: measures how similar 2 vectors are to each other based on the angle between them rather than magnitude/length
+      - If 2 vectors are pointing in same direction, they are max similar, if they are perpendicular, they are unrelated
+        - 1 = same direction (max similar)
+        - 0 = perpendicular (no relationship)
+        - -1 = opposite direction (max dissimilar)
+    notesCorrection: null
+
+flashcards:
+  - id: cosine-similarity-t2m
+    kind: term_to_meaning
+    conceptId: cosine-similarity
+    front: "Cosine similarity"
+    back: |
+      A score from -1 to 1 for how closely two vectors point in the same direction, ignoring their length.
+
+      *Analogy:* two people pointing at the same star agree, whether with a short finger or a long stick.
+  - id: cosine-similarity-m2t
+    kind: meaning_to_term
+    conceptId: cosine-similarity
+    front: "_____: a score from -1 to 1 for how closely two vectors point in the same direction, ignoring their length."
+    back: "Cosine similarity"
+  - id: compare-cosine-similarity-euclidean-distance
+    kind: compare
+    pairIds: [cosine-similarity, euclidean-distance]
+    front: "Cosine similarity vs Euclidean distance: what is the difference?"
+    back: |
+      Cosine similarity compares **direction** only (higher = more similar, range -1 to 1).
+      Euclidean distance measures **how far apart** two points are (lower = more similar), so a
+      vector's length affects it.
+
+questions:
+  - id: cosine-similarity-mcq-1
+    type: mcq
+    conceptIds: [cosine-similarity]
+    quickCheck: true
+    prompt: "Vector B is vector A with every number doubled. What is the cosine similarity of A and B?"
+    options:
+      - text: "1"
+        explanation: "Correct. Doubling changes the length but not the direction, and cosine similarity only looks at direction."
+      - text: "0.5"
+        explanation: "Cosine similarity ignores length, so making B twice as long does not halve the score."
+      - text: "2"
+        explanation: "Cosine similarity can never be above 1; dividing by both lengths keeps it between -1 and 1."
+      - text: "0"
+        explanation: "0 means the vectors are perpendicular. A and B point exactly the same way."
+    correctIndex: 0
+  - id: cosine-similarity-mcq-2
+    type: mcq
+    conceptIds: [cosine-similarity]
+    prompt: "Two embeddings have a cosine similarity of -1. What does that tell you?"
+    options:
+      - text: "They point in exactly opposite directions"
+        explanation: "Correct. -1 means an angle of 180 degrees: the arrows point opposite ways."
+      - text: "They are unrelated"
+        explanation: "Unrelated (perpendicular) vectors score 0, not -1."
+      - text: "They are very far apart in Euclidean distance"
+        explanation: "Cosine similarity says nothing about distance on its own. Two short opposite vectors can be close together."
+      - text: "One of them has a negative length"
+        explanation: "Lengths are never negative. The sign comes from the dot product, which is negative when the vectors point away from each other."
+    correctIndex: 0
+  - id: cosine-similarity-recall
+    type: recall_term
+    conceptIds: [cosine-similarity]
+    prompt: "Which measure scores how closely two vectors point the same way, from -1 to 1, ignoring their lengths?"
+    acceptedAnswers: ["cosine"]
+  - id: cosine-similarity-scenario
+    type: scenario
+    conceptIds: [cosine-similarity]
+    prompt: "You want to find documents with similar meaning to a query embedding. Long documents tend to produce longer embedding vectors. Which measure should you use to compare them?"
+    options:
+      - text: "Cosine similarity"
+        explanation: "Correct. It compares direction only, so a long document is not penalized or rewarded just for producing a longer vector."
+      - text: "Euclidean distance"
+        explanation: "Euclidean distance is sensitive to length, so long documents would look far from a short query even when their meaning matches."
+      - text: "The raw dot product"
+        explanation: "The raw dot product grows with length, so long documents would score higher just for being long."
+      - text: "The difference in vector lengths"
+        explanation: "Length differences mostly reflect document size here, which is exactly the signal you want to ignore."
+    correctIndex: 0
+  - id: cosine-similarity-explain
+    type: explain
+    conceptIds: [cosine-similarity]
+    prompt: "In your own words, explain what cosine similarity measures and why it is the usual choice for comparing embeddings."
+    modelAnswer: "Cosine similarity measures the angle between two vectors: it is their dot product divided by both lengths, so length cancels out and only direction is left. It runs from -1 (opposite) through 0 (perpendicular, unrelated) to 1 (same direction). Embeddings store meaning in their direction, while length often reflects side details such as text length, so comparing direction is what we want."
+    rubric:
+      - "Says it depends on the angle (direction) between the vectors, not their lengths"
+      - "Gives the range: 1 for the same direction, 0 for perpendicular, -1 for opposite"
+      - "Explains it suits embeddings because direction carries meaning while length reflects side details like text length"

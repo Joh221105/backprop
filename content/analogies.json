@@ -1,0 +1,26 @@
+{
+  "anchors": [
+    {
+      "id": "restaurant-kitchen",
+      "name": "The restaurant kitchen",
+      "description": "Computing and serving as a busy restaurant kitchen.",
+      "mappings": [
+        "memory hierarchy: hand, counter, fridge, warehouse",
+        "message queue: order tickets",
+        "inference vs serving: cooking one dish vs running the restaurant"
+      ]
+    },
+    {
+      "id": "foggy-hill",
+      "name": "The hiker on a foggy hill",
+      "description": "A hiker who can only feel the slope underfoot, trying to reach the bottom.",
+      "mappings": ["gradient descent", "learning rate: stride length", "optimizers"]
+    },
+    {
+      "id": "sliding-flashlight",
+      "name": "The flashlight sliding over a page",
+      "description": "A small stencil or flashlight beam moved across a page, looking at one patch at a time.",
+      "mappings": ["convolution", "kernels"]
+    }
+  ]
+}

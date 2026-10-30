@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=./schema/collisions.schema.json
+#
+# Term collisions: one word, several meanings, each its own concept.
+# Every written member needs a `disambiguation` note and a compare card
+# pairing it with another member. Groups are added as their concepts are
+# planned (see the PRD's "Term collisions to disambiguate" table).
+
+groups: []

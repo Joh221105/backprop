@@ -1,0 +1,5 @@
+# "Filter" is declared as a collision. filter-a is written but has no
+# disambiguation note and no compare card (see modules/01-broken.yaml).
+groups:
+  - word: Filter
+    conceptIds: [filter-a, filter-b]

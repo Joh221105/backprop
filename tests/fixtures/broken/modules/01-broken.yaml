@@ -1,0 +1,179 @@
+# Schema-valid, but breaks the cross-file rules. Each problem is marked
+# BROKEN with the error code the validator should report.
+
+moduleId: fx-module-a
+
+lessons:
+  - id: fx-module-a-1
+    moduleId: fx-module-a
+    title: "Everything wrong"
+    order: 1
+    conceptIds: [alpha, beta, gamma, delta, kernel-cnn, kernel-os, filter-a]
+
+concepts:
+  # BROKEN cycle: alpha needs beta and beta needs alpha.
+  # BROKEN order-prerequisite / order-bridge: beta is planned after alpha.
+  - id: alpha
+    term: Alpha
+    lessonId: fx-module-a-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [beta]
+    bridges: [{ conceptId: beta, relation: extends, sentence: "Alpha extends beta." }]
+    definition: "Fixture concept."
+    analogy: "Fixture analogy."
+    analogyLimit: "Fixture limit."
+    deepExplanation: "Fixture explanation."
+    example: "Fixture example."
+    confusions: "Fixture confusions."
+
+  - id: beta
+    term: Beta
+    lessonId: fx-module-a-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [alpha]
+    bridges: [{ conceptId: alpha, relation: extends, sentence: "Beta extends alpha." }]
+    definition: "Fixture concept."
+    analogy: "Fixture analogy."
+    analogyLimit: "Fixture limit."
+    deepExplanation: "Fixture explanation."
+    example: "Fixture example."
+    confusions: "Fixture confusions."
+
+  # BROKEN unknown-id: "not-a-real-concept" is not planned anywhere (a typo).
+  # BROKEN min-flashcards: only 1 flashcard. BROKEN min-recall: no typed recall.
+  - id: gamma
+    term: Gamma
+    lessonId: fx-module-a-1
+    source: added
+    core: false
+    difficulty: basic
+    related: [not-a-real-concept]
+    definition: "Fixture concept."
+    analogy: "Fixture analogy."
+    analogyLimit: "Fixture limit."
+    deepExplanation: "Fixture explanation."
+    example: "Fixture example."
+    confusions: "Fixture confusions."
+
+  # BROKEN missing-layer: hard but no simpleExplanation.
+  # BROKEN missing-bridge: has a prerequisite but no bridge.
+  # BROKEN missing-compare-card: compareWith gamma, but no compare card.
+  # BROKEN explain-on-glossary: glossary concept with an explain question.
+  - id: delta
+    term: Delta
+    lessonId: fx-module-a-1
+    source: added
+    core: false
+    difficulty: hard
+    prerequisites: [gamma]
+    compareWith: [gamma]
+    definition: "Fixture concept."
+    analogy: "Fixture analogy."
+    analogyLimit: "Fixture limit."
+    deepExplanation: "Fixture explanation."
+    example: "Fixture example."
+    confusions: "Fixture confusions."
+
+  # BROKEN duplicate-term: two concepts called "Kernel" with no collision group.
+  # BROKEN duplicate-option: its MCQ has two options with the same text.
+  - id: kernel-cnn
+    term: Kernel
+    lessonId: fx-module-a-1
+    source: added
+    core: false
+    difficulty: basic
+    definition: "Fixture concept."
+    analogy: "Fixture analogy."
+    analogyLimit: "Fixture limit."
+    deepExplanation: "Fixture explanation."
+    example: "Fixture example."
+    confusions: "Fixture confusions."
+
+  # BROKEN quick-check: its only MCQ is not marked quickCheck.
+  - id: kernel-os
+    term: Kernel
+    lessonId: fx-module-a-1
+    source: added
+    core: false
+    difficulty: basic
+    definition: "Fixture concept."
+    analogy: "Fixture analogy."
+    analogyLimit: "Fixture limit."
+    deepExplanation: "Fixture explanation."
+    example: "Fixture example."
+    confusions: "Fixture confusions."
+
+  # BROKEN missing-disambiguation and collision-compare-missing:
+  # in the "Filter" collision group, with neither a note nor a compare card.
+  - id: filter-a
+    term: Filter
+    lessonId: fx-module-a-1
+    source: added
+    core: false
+    difficulty: basic
+    definition: "Fixture concept."
+    analogy: "Fixture analogy."
+    analogyLimit: "Fixture limit."
+    deepExplanation: "Fixture explanation."
+    example: "Fixture example."
+    confusions: "Fixture confusions."
+
+flashcards:
+  - { id: alpha-t2m, kind: term_to_meaning, conceptId: alpha, front: Alpha, back: "Fixture." }
+  - { id: alpha-m2t, kind: meaning_to_term, conceptId: alpha, front: "Fixture.", back: Alpha }
+  - { id: beta-t2m, kind: term_to_meaning, conceptId: beta, front: Beta, back: "Fixture." }
+  - { id: beta-m2t, kind: meaning_to_term, conceptId: beta, front: "Fixture.", back: Beta }
+  - { id: gamma-t2m, kind: term_to_meaning, conceptId: gamma, front: Gamma, back: "Fixture." }
+  - { id: delta-t2m, kind: term_to_meaning, conceptId: delta, front: Delta, back: "Fixture." }
+  - { id: delta-m2t, kind: meaning_to_term, conceptId: delta, front: "Fixture.", back: Delta }
+  - { id: kernel-cnn-t2m, kind: term_to_meaning, conceptId: kernel-cnn, front: Kernel, back: "Fixture." }
+  - { id: kernel-cnn-m2t, kind: meaning_to_term, conceptId: kernel-cnn, front: "Fixture.", back: Kernel }
+  - { id: kernel-os-t2m, kind: term_to_meaning, conceptId: kernel-os, front: Kernel, back: "Fixture." }
+  - { id: kernel-os-m2t, kind: meaning_to_term, conceptId: kernel-os, front: "Fixture.", back: Kernel }
+  - { id: filter-a-t2m, kind: term_to_meaning, conceptId: filter-a, front: Filter, back: "Fixture." }
+  - { id: filter-a-m2t, kind: meaning_to_term, conceptId: filter-a, front: "Fixture.", back: Filter }
+
+questions:
+  - &mcq
+    id: alpha-mcq
+    type: mcq
+    conceptIds: [alpha]
+    quickCheck: true
+    prompt: "Fixture question?"
+    options:
+      - { text: "A", explanation: "Fixture." }
+      - { text: "B", explanation: "Fixture." }
+      - { text: "C", explanation: "Fixture." }
+      - { text: "D", explanation: "Fixture." }
+    correctIndex: 0
+  - { <<: *mcq, id: beta-mcq, conceptIds: [beta] }
+  - { <<: *mcq, id: gamma-mcq, conceptIds: [gamma] }
+  - { <<: *mcq, id: delta-mcq, conceptIds: [delta] }
+  - <<: *mcq
+    id: kernel-cnn-mcq
+    conceptIds: [kernel-cnn]
+    options:
+      - { text: "Same", explanation: "Fixture." }
+      - { text: "same", explanation: "Fixture." }
+      - { text: "C", explanation: "Fixture." }
+      - { text: "D", explanation: "Fixture." }
+  - { <<: *mcq, id: kernel-os-mcq, conceptIds: [kernel-os], quickCheck: false }
+  - { <<: *mcq, id: filter-a-mcq, conceptIds: [filter-a] }
+
+  - { id: alpha-recall, type: recall_term, conceptIds: [alpha], prompt: "Fixture?" }
+  - { id: beta-recall, type: recall_term, conceptIds: [beta], prompt: "Fixture?" }
+  - { id: delta-recall, type: recall_term, conceptIds: [delta], prompt: "Fixture?" }
+  - { id: kernel-cnn-recall, type: recall_term, conceptIds: [kernel-cnn], prompt: "Fixture?" }
+  - { id: kernel-os-recall, type: recall_term, conceptIds: [kernel-os], prompt: "Fixture?" }
+  - { id: filter-a-recall, type: recall_term, conceptIds: [filter-a], prompt: "Fixture?" }
+
+  - id: delta-explain
+    type: explain
+    conceptIds: [delta]
+    prompt: "Explain delta."
+    modelAnswer: "Fixture."
+    rubric: ["Point one", "Point two", "Point three"]

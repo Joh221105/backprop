@@ -1,0 +1,20 @@
+# Deliberately broken content set. The validator MUST reject it.
+# This curriculum file itself is valid; the errors are in modules/.
+# tests/unit/validate-fixtures.test.ts lists every error code expected here.
+
+parts:
+  - { id: fx-part-1, order: 1, title: "Fixture main path", after: [] }
+  # Independent track, like Part 6: it may not build on fx-part-1.
+  - { id: fx-part-6, order: 6, title: "Fixture independent track", after: [] }
+
+modules:
+  - id: fx-module-a
+    partId: fx-part-1
+    order: 1
+    title: "Fixture module A"
+    planned: [alpha, beta, gamma, delta, kernel-cnn, kernel-os, filter-a, filter-b]
+  - id: fx-computing
+    partId: fx-part-6
+    order: 2
+    title: "Fixture computing module"
+    planned: [os-scheduler]

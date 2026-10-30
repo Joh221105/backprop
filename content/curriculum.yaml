@@ -1,0 +1,89 @@
+# yaml-language-server: $schema=./schema/curriculum.schema.json
+#
+# The curriculum map: Parts, Modules, and every concept each module will hold.
+#
+# `planned` lists concept ids in teaching order, whether written yet or not.
+# The validator uses it to tell typos ("unknown id") from concepts that are
+# simply not written yet, and to check that prerequisites come earlier.
+# A concept must be listed here before it can be written in a module file.
+#
+# Only Module 1 (plus three ids the sample concept refers to) is filled in so
+# far. Each content batch fills in its Part's modules. Planned order within a
+# module is provisional until that module is written.
+
+parts:
+  - { id: part-1-math, order: 1, title: "Math toolkit", after: [] }
+  - { id: part-2-ml, order: 2, title: "Machine learning foundations", after: [part-1-math] }
+  - { id: part-3-dl, order: 3, title: "Deep learning", after: [part-2-ml] }
+  - { id: part-4-cv, order: 4, title: "Computer vision", after: [part-3-dl] }
+  - { id: part-5-gen, order: 5, title: "Language, agents and generative AI", after: [part-4-cv] }
+  # Independent track: can be studied at any time, so it builds on nothing else.
+  - { id: part-6-computing, order: 6, title: "Computing foundations", after: [] }
+  # Builds on both the main path and the computing track.
+  - { id: part-7-mlsys, order: 7, title: "ML systems and MLOps", after: [part-5-gen, part-6-computing] }
+
+modules:
+  # Part 1: Math toolkit
+  - id: math-vectors
+    partId: part-1-math
+    order: 1
+    title: "Vectors and matrices"
+    planned:
+      - scalar
+      - vector
+      - dimensions
+      - vector-norm
+      - euclidean-distance
+      - dot-product
+      - cosine-similarity
+      - projection
+      - matrix
+      - matrix-multiplication
+      - linear-transformation
+      - weight-matrix
+      - tensor
+      - bivariate
+  - { id: math-calculus, partId: part-1-math, order: 2, title: "Calculus for learning" }
+  - { id: math-probability, partId: part-1-math, order: 3, title: "Probability and statistics" }
+
+  # Part 2: Machine learning foundations
+  - { id: ml-basics, partId: part-2-ml, order: 4, title: "What is machine learning" }
+  - { id: ml-learning, partId: part-2-ml, order: 5, title: "How models learn" }
+  - { id: ml-classical, partId: part-2-ml, order: 6, title: "Classical ML models" }
+  - { id: ml-metrics, partId: part-2-ml, order: 7, title: "Measuring performance" }
+
+  # Part 3: Deep learning
+  - { id: dl-networks, partId: part-3-dl, order: 8, title: "Neural networks" }
+  - { id: dl-training, partId: part-3-dl, order: 9, title: "Training deep networks" }
+  - { id: dl-representations, partId: part-3-dl, order: 10, title: "Representations", planned: [embedding] }
+  - { id: dl-sequences, partId: part-3-dl, order: 11, title: "Sequences and transformers", planned: [attention] }
+  - { id: dl-graphs, partId: part-3-dl, order: 12, title: "Graphs and continuous time" }
+
+  # Part 4: Computer vision
+  - { id: cv-images, partId: part-4-cv, order: 13, title: "Digital images" }
+  - { id: cv-classical, partId: part-4-cv, order: 14, title: "Classical image processing" }
+  - { id: cv-features, partId: part-4-cv, order: 15, title: "Classical features and geometry" }
+  - { id: cv-cnn, partId: part-4-cv, order: 16, title: "Convolutional neural networks" }
+  - { id: cv-detection, partId: part-4-cv, order: 17, title: "Object detection" }
+  - { id: cv-segmentation, partId: part-4-cv, order: 18, title: "Segmentation and dense prediction" }
+  - { id: cv-3d, partId: part-4-cv, order: 19, title: "3D vision, sensing and robotics" }
+  - { id: cv-video, partId: part-4-cv, order: 20, title: "Video and vision-language" }
+
+  # Part 5: Language, agents and generative AI
+  - { id: gen-llm, partId: part-5-gen, order: 21, title: "Large language models" }
+  - { id: gen-rag, partId: part-5-gen, order: 22, title: "Retrieval and RAG", planned: [dense-search] }
+  - { id: gen-rl, partId: part-5-gen, order: 23, title: "Reinforcement learning" }
+  - { id: gen-models, partId: part-5-gen, order: 24, title: "Generative models" }
+  - { id: gen-trust, partId: part-5-gen, order: 25, title: "Trustworthy and collaborative learning" }
+
+  # Part 6: Computing foundations (independent track)
+  - { id: comp-hardware, partId: part-6-computing, order: 26, title: "Inside a computer" }
+  - { id: comp-runtime, partId: part-6-computing, order: 27, title: "Programs at runtime" }
+  - { id: comp-networks, partId: part-6-computing, order: 28, title: "Networks and the internet" }
+  - { id: comp-software, partId: part-6-computing, order: 29, title: "Software engineering practices" }
+
+  # Part 7: ML systems and MLOps
+  - { id: sys-hardware, partId: part-7-mlsys, order: 30, title: "Hardware for ML" }
+  - { id: sys-distributed, partId: part-7-mlsys, order: 31, title: "Distributed systems" }
+  - { id: sys-serving, partId: part-7-mlsys, order: 32, title: "Serving and deploying models" }
+  - { id: sys-monitoring, partId: part-7-mlsys, order: 33, title: "Monitoring and the ML lifecycle" }

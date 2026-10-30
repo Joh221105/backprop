@@ -1,0 +1,8 @@
+node_modules/
+dist/
+# Learner progress and backups: personal data, never committed.
+data/
+*.db
+*.db-wal
+*.db-shm
+.DS_Store

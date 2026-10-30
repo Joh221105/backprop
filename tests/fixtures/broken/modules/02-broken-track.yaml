@@ -1,0 +1,42 @@
+# BROKEN order-prerequisite / order-bridge: os-scheduler is in the independent
+# track (fx-part-6), which lists no earlier parts, yet it builds on alpha
+# from the main path (fx-part-1). Everything else here is valid.
+
+moduleId: fx-computing
+
+lessons:
+  - { id: fx-computing-1, moduleId: fx-computing, title: "Track", order: 1, conceptIds: [os-scheduler] }
+
+concepts:
+  - id: os-scheduler
+    term: OS scheduler
+    lessonId: fx-computing-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [alpha]
+    bridges: [{ conceptId: alpha, relation: extends, sentence: "Builds on alpha." }]
+    definition: "Fixture concept."
+    analogy: "Fixture analogy."
+    analogyLimit: "Fixture limit."
+    deepExplanation: "Fixture explanation."
+    example: "Fixture example."
+    confusions: "Fixture confusions."
+
+flashcards:
+  - { id: os-scheduler-t2m, kind: term_to_meaning, conceptId: os-scheduler, front: OS scheduler, back: "Fixture." }
+  - { id: os-scheduler-m2t, kind: meaning_to_term, conceptId: os-scheduler, front: "Fixture.", back: OS scheduler }
+
+questions:
+  - id: os-scheduler-mcq
+    type: mcq
+    conceptIds: [os-scheduler]
+    quickCheck: true
+    prompt: "Fixture question?"
+    options:
+      - { text: "A", explanation: "Fixture." }
+      - { text: "B", explanation: "Fixture." }
+      - { text: "C", explanation: "Fixture." }
+      - { text: "D", explanation: "Fixture." }
+    correctIndex: 0
+  - { id: os-scheduler-recall, type: recall_term, conceptIds: [os-scheduler], prompt: "Fixture?" }

@@ -1,0 +1,35 @@
+# BROKEN schema: this file does not match the module schema at all.
+# A file that fails the schema is skipped by the cross-file checks.
+
+moduleId: fx-module-a
+
+lessons: []
+
+concepts:
+  - id: Bad_Id            # BROKEN: ids must be lowercase kebab-case
+    term: "Broken"
+    lessonId: fx-module-a-1
+    source: wikipedia     # BROKEN: source must be notes or added
+    core: true
+    difficulty: medium    # BROKEN: difficulty must be basic or hard
+    definition: "Missing analogyLimit, example and confusions."
+    analogy: "Fixture analogy."
+    deepExplanation: "Fixture explanation."
+    colour: blue          # BROKEN: unknown field
+
+questions:
+  - id: broken-mcq
+    type: mcq
+    conceptIds: [alpha]
+    prompt: "Only three options?"
+    options:              # BROKEN: MCQs need exactly 4 options
+      - { text: "A", explanation: "Fixture." }
+      - { text: "B", explanation: "Fixture." }
+      - { text: "C", explanation: "Fixture." }
+    correctIndex: 5       # BROKEN: correctIndex must be 0 to 3
+  - id: broken-explain
+    type: explain
+    conceptIds: [alpha]
+    prompt: "Explain."
+    modelAnswer: "Fixture."
+    rubric: ["Only one point"]   # BROKEN: rubrics need 3 to 5 points
