@@ -1,0 +1,107 @@
+/* Styles for the machine-learning widgets (group "ml"). Colours come only from theme tokens. */
+
+.ml-svg { width: 100%; max-width: 560px; display: block; margin: 0 auto; touch-action: none; overflow: visible; }
+.ml-svg text { fill: var(--text); font-size: 12px; }
+.ml-svg .ml-muted-text, .ml-svg .ml-tick { fill: var(--muted); font-size: 11px; }
+.ml-svg .ml-title { font-size: 12.5px; font-weight: 700; }
+.ml-axis { stroke: var(--muted); stroke-width: 1; fill: none; }
+.ml-grid { stroke: var(--border); stroke-width: 1; fill: none; }
+.ml-plot-bg { fill: var(--surface); stroke: var(--border); }
+
+/* Series colours (one hue per series) */
+.ml-s1 { --ml-c: var(--accent); }
+.ml-s2 { --ml-c: var(--status-learning); }
+.ml-s3 { --ml-c: var(--good); }
+.ml-s4 { --ml-c: var(--bad); }
+.ml-s5 { --ml-c: var(--muted); }
+.ml-s6 { --ml-c: color-mix(in oklab, var(--accent) 50%, var(--bad)); }
+.ml-line { fill: none; stroke: var(--ml-c, var(--accent)); stroke-width: 2; stroke-linejoin: round; }
+.ml-line.ml-dashed { stroke-dasharray: 6 4; }
+.ml-dot { fill: var(--ml-c, var(--accent)); stroke: var(--surface); stroke-width: 1; }
+.ml-dot-hollow { fill: var(--surface); stroke: var(--ml-c, var(--accent)); stroke-width: 2; }
+.ml-swatch { display: inline-block; width: 1.4em; height: 0; border-top: 3px solid var(--ml-c, var(--accent)); vertical-align: middle; margin-right: 0.35em; }
+.ml-swatch.ml-dashed { border-top-style: dashed; }
+
+/* Controls */
+.ml-controls { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; justify-content: center; margin-top: 0.6rem; }
+.ml-controls label { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; }
+.ml-controls input[type="range"] { width: 9rem; min-height: 24px; accent-color: var(--accent); }
+.ml-controls input[type="checkbox"] { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
+.ml-controls select { min-height: 2rem; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 0.2rem 0.4rem; }
+.ml-controls .button { min-height: 2.2rem; padding: 0.35rem 0.8rem; }
+.ml-num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.ml-note { font-size: 0.875rem; color: var(--muted); margin: 0.4rem 0 0; text-align: center; }
+.ml-warn { color: var(--bad); font-weight: 600; }
+
+/* Gradient descent */
+.ml-gd-path { fill: none; stroke: var(--status-learning); stroke-width: 1.5; }
+.ml-gd-head { fill: var(--status-learning); }
+.ml-gd-current { fill: var(--status-learning); stroke: var(--surface); stroke-width: 2; }
+.ml-gd-min { fill: var(--good); }
+
+/* k-means and other scatter plots */
+.ml-point { fill: var(--ml-c, var(--muted)); stroke: var(--surface); stroke-width: 1; }
+.ml-point-unassigned { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+.ml-centroid { stroke: var(--ml-c, var(--text)); stroke-width: 4; stroke-linecap: round; }
+.ml-centroid-outline { stroke: var(--surface); stroke-width: 7; stroke-linecap: round; }
+.ml-centroid-label { font-weight: 700; }
+
+/* Learning-rate schedules */
+.ml-warmup-band { fill: color-mix(in oklab, var(--status-learning) 12%, var(--surface)); }
+.ml-hover-line { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.ml-focusable:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.ml-lr-table { margin: 0.5rem auto 0; border-collapse: collapse; font-size: 0.9rem; }
+.ml-lr-table td, .ml-lr-table th { padding: 0.15rem 0.6rem; text-align: left; }
+
+/* Overfitting */
+.ml-train-pt { fill: var(--accent); stroke: var(--surface); stroke-width: 1; }
+.ml-val-pt { fill: var(--surface); stroke: var(--status-learning); stroke-width: 2; }
+.ml-current-deg { fill: color-mix(in oklab, var(--accent) 12%, var(--surface)); }
+.ml-two-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.5rem; align-items: start; }
+
+/* SVM */
+.ml-margin-band { fill: color-mix(in oklab, var(--accent) 12%, var(--surface)); }
+.ml-boundary { stroke: var(--text); stroke-width: 2; }
+.ml-margin-edge { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.ml-faint-line { stroke: var(--muted); stroke-width: 1.5; opacity: 0.7; stroke-dasharray: 2 3; }
+.ml-sv-ring { fill: none; stroke: var(--text); stroke-width: 1.5; }
+.ml-class-pos { fill: var(--accent); }
+.ml-class-neg { fill: var(--status-learning); }
+.ml-measure { stroke: var(--text); stroke-width: 1.2; }
+
+/* Decision tree */
+.ml-node rect { fill: var(--surface-2); stroke: var(--border); stroke-width: 1.5; }
+.ml-leaf-spam rect, .ml-region-spam { fill: color-mix(in oklab, var(--bad) 16%, var(--surface)); stroke: var(--bad); stroke-width: 1.5; }
+.ml-leaf-ham rect, .ml-region-ham { fill: color-mix(in oklab, var(--good) 16%, var(--surface)); stroke: var(--good); stroke-width: 1.5; }
+.ml-edge { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.ml-split-line { stroke: var(--text); stroke-width: 2; }
+.ml-spam-pt { fill: var(--bad); }
+.ml-ham-pt { fill: var(--good); }
+
+/* Threshold, confusion matrix, ROC */
+.ml-bar-pos { fill: color-mix(in oklab, var(--bad) 70%, var(--surface)); }
+.ml-bar-neg { fill: color-mix(in oklab, var(--accent) 45%, var(--surface)); }
+.ml-bar-neg-stroke { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.ml-flag-zone { fill: color-mix(in oklab, var(--status-learning) 10%, var(--surface)); }
+.ml-threshold-line { stroke: var(--text); stroke-width: 2; }
+.ml-auc-area { fill: color-mix(in oklab, var(--accent) 15%, var(--surface)); }
+.ml-diagonal { stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.ml-roc-dot { fill: var(--status-learning); stroke: var(--surface); stroke-width: 2; cursor: grab; }
+
+.ml-cm { border-collapse: collapse; margin: 0.6rem auto 0; font-size: 0.9rem; }
+.ml-cm th, .ml-cm td { border: 1px solid var(--border); padding: 0.3rem 0.55rem; text-align: center; }
+.ml-cm th { background: var(--surface-2); font-weight: 600; }
+.ml-cm .ml-cm-good { background: var(--good-soft); }
+.ml-cm .ml-cm-bad { background: var(--bad-soft); }
+.ml-cm .ml-cm-sum { color: var(--muted); }
+.ml-cm strong { font-size: 1.05rem; }
+
+.ml-metric-bars { display: grid; gap: 0.3rem; max-width: 26rem; margin: 0.6rem auto 0; font-size: 0.9rem; }
+.ml-metric-row { display: grid; grid-template-columns: 5.5rem 1fr 7.5rem; gap: 0.5rem; align-items: center; }
+.ml-metric-track { height: 0.7rem; background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.ml-metric-fill { height: 100%; background: var(--accent); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ml-animate { transition: cx 0.25s ease, cy 0.25s ease, x 0.25s ease, transform 0.25s ease; }
+}
+.ml-svg .ml-halo { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }

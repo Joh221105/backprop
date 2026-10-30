@@ -359,7 +359,7 @@ concepts:
     confusions: "A decision tree is not a flowchart a person writes: the questions are learned from data. Deeper is not better: a fully grown tree usually overfits. And trees split on one feature at a time, so they struggle with diagonal patterns that a linear model draws easily."
     visual:
       kind: diagram
-      spec: "Left: a small tree. Root 'contains a link?'; 'no' goes to a leaf 'not spam (4/4)'; 'yes' goes to 'more than 3 links?' with two leaves. Right: the same tree drawn as axis-aligned rectangles over a 2D scatter of emails (number of links vs number of capital letters), each box coloured by its predicted class."
+      spec: "Left: a small tree. Root 'contains a link?'; 'no' goes to a leaf 'not spam (4/4)'; 'yes' goes to 'more than 20 capital letters?' with two leaves (a links-only split can't separate this branch's 6 emails cleanly). Right: the same tree drawn as axis-aligned rectangles over a 2D scatter of emails (number of links vs number of capital letters), each box coloured by its predicted class."
 
   - id: ensemble-learning
     term: "Ensemble learning"

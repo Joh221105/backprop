@@ -114,4 +114,4 @@ Write content one Part per batch. After each batch, run the validator and give a
 
 ## Visuals
 
-`src/web/components/Visual.tsx` maps concept ids to widgets. Formulas (`visual.kind: formula`) render automatically. Diagrams and interactive widgets render only once a component is registered; so far only `cosine-similarity` has one. The rest arrive in Phase 5.
+`src/web/components/Visual.tsx` maps concept ids to lazily loaded widgets in `src/web/components/widgets/` (36 concept ids, all 26 PRD-required visuals). Formulas (`visual.kind: formula`) render automatically; diagram/interactive specs render only once a widget is registered. To add one: create `<Thing>Widget.tsx` (or `Diagram.tsx`) using only theme tokens, keyboard-operable controls and an aria-label; put styles in a prefixed group stylesheet; register it with `widget(() => import(...), "Name")` in `Visual.tsx`. `npm run e2e` opens every registered visual and fails on page errors.

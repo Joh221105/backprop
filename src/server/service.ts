@@ -16,7 +16,7 @@ import { randomUUID } from "node:crypto";
 import type { ContentBundle } from "../core/content/bundle.ts";
 import { writtenComparePairs } from "../core/content/lookup.ts";
 import { userConceptFlashcards, userConceptId } from "../core/content/user-concepts.ts";
-import { startOfStudyDay } from "../core/review/day.ts";
+import { countByStudyDay, startOfStudyDay } from "../core/review/day.ts";
 import { addPromptUse } from "../core/review/prompts.ts";
 import type { AutoResult } from "../core/review/rating.ts";
 import { createScheduler, type Scheduler } from "../core/srs/scheduler.ts";
@@ -42,6 +42,8 @@ export interface ProgressSnapshot {
   today: { newDone: number; reviewsDone: number };
   /** Share of reviews of mature items (state Review) in the last 30 days not rated Again. Null if none. */
   retention30d: number | null;
+  /** Answers given per study day over the last 90 days, for the activity heatmap. */
+  activity: Record<string, number>;
   /** Present only in development mode. */
   dev: { clockOffsetDays: number } | null;
   /** Concepts the learner added themselves. */
@@ -170,6 +172,8 @@ export async function createProgressService(options: ProgressServiceOptions): Pr
       const todays = store.listAttempts({ since: dayStart });
       const monthAgo = new Date(now.getTime() - 30 * 24 * 3600 * 1000);
       const matureReviews = store.listAttempts({ since: monthAgo }).filter((a) => a.stateBefore === "review");
+      const ninetyDaysAgo = new Date(dayStart.getTime() - 89 * 24 * 3600 * 1000);
+      const activity = countByStudyDay(store.listAttempts({ since: ninetyDaysAgo }).map((a) => a.timestamp));
       return {
         now: now.toISOString(),
         settings: store.getSettings(),
@@ -182,6 +186,7 @@ export async function createProgressService(options: ProgressServiceOptions): Pr
         retention30d: matureReviews.length
           ? matureReviews.filter((a) => a.ratingGiven !== "again").length / matureReviews.length
           : null,
+        activity,
         dev: options.devMode ? { clockOffsetDays: clock.offsetDays() } : null,
         userConcepts: store.listUserConcepts(),
         flags: store.listFlags(),

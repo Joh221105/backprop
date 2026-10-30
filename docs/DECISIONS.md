@@ -194,3 +194,15 @@ One line per judgment call. Newest at the bottom of each phase.
 - Fact-check rulings: added a correction for the learner's "5.5 Gb Ethernet" (no such standard) on `bandwidth` and `link-aggregation`; downgraded `flask-vs-fastapi` (oversimplified shorthand) to the explanation; dropped the silicon/silicone spelling remark from `through-silicon-via` (a spelling slip is not a factual error); `register` stays correction-free.
 - Corrections shown to Part 6 learners avoid untaught terms (e.g. "a squeezed (logarithmic) scale" instead of assuming logarithms).
 - Made-up web domains in examples and questions use the reserved `.example` TLD, never real-looking `.com` names.
+
+## Phase 5: Visuals and polish
+
+- All 26 PRD-required visuals are built as React components in `src/web/components/widgets/` (36 concept ids registered, some components serve several concepts); interactive versions for the PRD's preferred six (gradient descent, convolution, IoU, k-means, LR schedules, cosine similarity) plus attention, thresholds/ROC, NMS, diffusion, CAP, network layers and others.
+- Built by four parallel agents, one per theme, each in its own files and its own prefixed stylesheet (`cnn.css`, `det.css`, `ml.css`, `sys.css`) so no shared file was edited concurrently; the lead registers widgets in `Visual.tsx`.
+- Widgets load lazily (one small chunk each, 2-6 KB), so the main bundle and concept-page load stay small.
+- Widgets use only theme tokens (light/dark automatic), keyboard-operable controls, aria-live readouts, and step buttons instead of autoplay (any play control is hidden or jumps to the end under reduced motion).
+- Visual deviations from specs are accepted where the spec was impractical offline (no real image patches for the CNN hierarchy; idealised reverse-diffusion frames, labelled) or would mismatch the teaching data; the decision-tree spec was updated to match the widget's second split (more than 20 capital letters).
+- Precision, recall and confusion-matrix pages reuse the interactive threshold widget, which opens on the course's exact 0.5-threshold numbers.
+- Wide diagrams (U-Net, FPN) scroll sideways inside their card on phones rather than shrinking text below legibility; some small SVG sub-labels in the systems diagrams render around 9-10 px on phone widths (known limitation).
+- Dashboard gains a 90-day activity heatmap: answers per study day, single-hue sequential ramp derived from `--accent`, per-cell tooltip, and a table view for screen readers.
+- The browser end-to-end check now opens every registered visual, exercises its first control and fails on any page error.

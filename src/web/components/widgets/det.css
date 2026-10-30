@@ -1,0 +1,112 @@
+/* Detection and architecture widgets (IoU, NMS, anchors, U-Net, FPN, residual). Prefix: det- */
+
+.det .det-svg { width: 100%; max-width: 440px; display: block; margin: 0 auto; }
+.det .det-svg-wide { max-width: 680px; }
+.det .det-svg-drag { touch-action: none; user-select: none; }
+.det .det-canvas { fill: var(--surface-2); }
+.det .det-label {
+  fill: var(--text);
+  font-size: 11px;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.det .det-strong { font-weight: 700; }
+td.det-strong { font-weight: 700; }
+.det .det-hatch-line { stroke: var(--text); stroke-width: 1.2; opacity: 0.55; }
+.det .det-arrow { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.det .det-arrowhead { fill: var(--muted); }
+.det .det-merge { fill: var(--surface); stroke: var(--text); stroke-width: 1.5; }
+.det .det-merge-text { fill: var(--text); font-size: 15px; font-weight: 700; }
+
+/* Controls, readouts, tables */
+.det-controls { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; justify-content: center; margin-top: 0.6rem; }
+.det-controls .button { min-height: 2rem; }
+.det-slider { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; justify-content: center; margin-top: 0.5rem; }
+.det-slider input[type="range"] { width: min(14rem, 60vw); min-height: 24px; accent-color: var(--accent); }
+.det-message { text-align: center; margin: 0.6rem 0 0.4rem; min-height: 2.6em; }
+.det-badges { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; margin-top: 0.5rem; }
+.det-badge { border: 1px solid var(--border); border-radius: 999px; padding: 0.15rem 0.7rem; font-size: 0.85rem; }
+.det-badge.is-pass { border-color: var(--good); background: var(--good-soft); color: var(--text); font-weight: 600; }
+.det-badge.is-fail { color: var(--muted); }
+.det-table { margin: 0.5rem auto; border-collapse: collapse; font-size: 0.85rem; }
+.det-table th, .det-table td { padding: 0.2rem 0.6rem; border-bottom: 1px solid var(--border); text-align: left; }
+.det-table th { color: var(--muted); font-weight: 600; }
+.det-table tr.is-kept td { background: var(--good-soft); }
+.det-table tr.is-suppressed td { color: var(--muted); text-decoration: line-through; }
+.det-scroll { overflow-x: auto; }
+.det-scroll > svg { min-width: 520px; }
+.det-scroll:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* IoU */
+.det .det-iou-union { fill: color-mix(in oklab, var(--accent) 12%, var(--surface)); }
+.det .det-iou-inter { fill: url(#det-iou-hatch); stroke: var(--text); stroke-width: 1; }
+.det .det-iou-body { fill: transparent; stroke-width: 2.5; cursor: move; }
+.det .det-iou-gt .det-iou-body { stroke: var(--good); }
+.det .det-iou-pred .det-iou-body { stroke: var(--accent); stroke-dasharray: 7 4; }
+.det .det-iou-body:focus-visible { outline: none; stroke: var(--focus); stroke-width: 4; }
+.det .det-handle { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; cursor: nwse-resize; }
+.det .det-iou-gt .det-handle { stroke: var(--good); }
+.det .det-iou-pred .det-handle { stroke: var(--accent); }
+.det .det-handle:focus-visible { outline: none; stroke: var(--focus); stroke-width: 3; }
+
+/* Shared scene pieces: cars, person, grid */
+.det .det-car path, .det .det-car circle { fill: var(--surface); stroke: var(--muted); stroke-width: 1.2; }
+.det .det-person circle, .det .det-person path { fill: color-mix(in oklab, var(--muted) 30%, var(--surface)); stroke: var(--muted); stroke-width: 1.2; }
+
+/* NMS */
+.det .det-nms-rect { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.det .det-nms-tag { fill: var(--surface); stroke: var(--muted); stroke-width: 1; }
+.det .det-nms-tagtext { fill: var(--text); font-size: 10px; font-weight: 600; }
+.det .det-nms-box.is-kept .det-nms-rect { stroke: var(--good); stroke-width: 3; }
+.det .det-nms-box.is-kept .det-nms-tag { stroke: var(--good); stroke-width: 2; }
+.det .det-nms-box.is-top .det-nms-rect { stroke-width: 4; }
+.det .det-nms-box.is-suppressed .det-nms-rect { stroke: var(--bad); stroke-dasharray: 4 3; opacity: 0.6; }
+.det .det-nms-box.is-suppressed .det-nms-tag { stroke: var(--bad); opacity: 0.75; }
+.det .det-nms-box.is-suppressed .det-nms-tagtext { fill: var(--muted); }
+
+/* Anchors */
+.det .det-grid { stroke: var(--border); stroke-width: 1; }
+.det .det-cell { fill: color-mix(in oklab, var(--accent) 18%, transparent); stroke: var(--accent); stroke-width: 1.5; }
+.det .det-anchor { fill: none; stroke: var(--muted); stroke-width: 1; opacity: 0.7; }
+.det .det-anchor-match { fill: none; stroke-width: 2.5; stroke-dasharray: 6 4; }
+.det .det-final { fill: none; stroke-width: 2; }
+.det .det-match-person { stroke: var(--status-learning); }
+.det .det-match-car { stroke: var(--status-review); }
+.det .det-centre { fill: var(--text); }
+.det .det-leader { stroke: var(--muted); stroke-width: 1; }
+
+/* U-Net and FPN blocks */
+.det .det-unet-io { fill: color-mix(in oklab, var(--muted) 25%, var(--surface)); stroke: var(--muted); }
+.det .det-unet-mask { fill: color-mix(in oklab, var(--good) 35%, var(--surface)); }
+.det .det-unet-enc, .det .det-unet-copy { fill: color-mix(in oklab, var(--status-review) 30%, var(--surface)); stroke: var(--status-review); stroke-width: 1.2; }
+.det .det-unet-dec { fill: color-mix(in oklab, var(--status-learning) 30%, var(--surface)); stroke: var(--status-learning); stroke-width: 1.2; }
+.det .det-skip { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 5 3; fill: none; }
+.det .det-unet-level { cursor: default; outline: none; }
+.det .det-unet-level:focus-visible .det-unet-enc { stroke: var(--focus); stroke-width: 3; }
+.det-unet.has-active .det-unet-level:not(.is-active) { opacity: 0.35; }
+.det .det-unet-level.is-active .det-skip { stroke: var(--text); stroke-width: 3; }
+.det .det-unet-level.is-active rect { stroke-width: 2.5; }
+.det .det-head { fill: var(--surface); stroke: var(--text); stroke-width: 1.2; }
+.det .det-object { fill: none; stroke: var(--text); stroke-width: 2; }
+.det .det-inset { fill: var(--surface); stroke: var(--border); stroke-dasharray: 5 3; }
+
+/* Residual block */
+.det-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem; }
+.det .det-res-layer { fill: color-mix(in oklab, var(--accent) 14%, var(--surface)); stroke: var(--accent); stroke-width: 1.2; }
+.det .det-bracket { fill: none; stroke: var(--text); stroke-width: 1.2; }
+.det .det-shortcut { stroke: var(--text); stroke-width: 2; }
+.det .det-grad { stroke: var(--status-learning); fill: none; }
+.det .det-grad-headpath { fill: var(--status-learning); }
+.det-bars { display: grid; gap: 0.4rem; max-width: 30rem; margin: 0.6rem auto 0; }
+.det-bar-row { display: grid; gap: 0.15rem; }
+.det-bar-label { font-size: 0.9rem; }
+.det-bar { display: block; height: 0.8rem; background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.det-bar-fill { display: block; height: 100%; }
+.det-bar-fill.is-resid { background: var(--status-learning); }
+.det-bar-fill.is-plain { background: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .det * { transition: none !important; }
+}

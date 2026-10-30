@@ -10,7 +10,7 @@
  * never touched. Screenshots go to the temp folder printed at the end.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -65,6 +65,8 @@ class Page {
   private nextId = 1;
   private pending = new Map<number, (msg: { result?: unknown; error?: { message: string } }) => void>();
   private readonly ws: WebSocket;
+  /** Uncaught exceptions and console errors seen in the page. */
+  readonly errors: string[] = [];
   constructor(ws: WebSocket) {
     this.ws = ws;
     ws.addEventListener("message", (event) => {
@@ -72,6 +74,10 @@ class Page {
       if (msg.id && this.pending.has(msg.id)) {
         this.pending.get(msg.id)!(msg);
         this.pending.delete(msg.id);
+      } else if (msg.method === "Runtime.exceptionThrown") {
+        this.errors.push(msg.params.exceptionDetails?.exception?.description ?? msg.params.exceptionDetails?.text);
+      } else if (msg.method === "Runtime.consoleAPICalled" && msg.params.type === "error") {
+        this.errors.push(msg.params.args.map((a: { value?: unknown; description?: string }) => a.value ?? a.description).join(" "));
       }
     });
   }
@@ -374,6 +380,42 @@ async function main() {
   // Export contains everything, including the new term.
   const exported = await (await fetch(`${BASE}/api/export`)).json();
   check(exported.app === "backprop" && exported.userConcepts.length === 1 && exported.flags.length === 1, "the export includes terms and flags");
+
+  // --- 6. Every registered visual renders and responds -------------------------
+  console.log("\nVisuals:");
+  const visualIds = [...readFileSync(join(ROOT, "src/web/components/Visual.tsx"), "utf8").matchAll(/^\s+"?([a-z0-9-]+)"?: [A-Z]\w*,$/gm)].map((m) => m[1]!);
+  const errorsBefore = page.errors.length;
+  let rendered = 0;
+  for (const id of visualIds) {
+    if (!content.concepts[id]) {
+      console.log(`  - ${id}: concept not written yet, skipped`);
+      continue;
+    }
+    await page.goto(`#/concept/${id}`);
+    const ok = await waitFor(
+      () => page.eval<boolean>(`!!document.querySelector('.concept .widget:not(.widget-loading)')`),
+      `the visual on ${id}`,
+    ).catch(() => false);
+    if (!ok) throw new Error(`CHECK FAILED: visual for ${id} did not render`);
+    // Exercise the first control, if the widget has one.
+    await page.eval(`(() => {
+      const w = document.querySelector('.concept .widget');
+      const control = w && [...w.querySelectorAll('button, input[type=range], input[type=checkbox], input[type=radio]')].find((c) => !c.disabled);
+      if (!control) return;
+      if (control.type === 'range') {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(control, control.max);
+        control.dispatchEvent(new Event('input', { bubbles: true }));
+        control.dispatchEvent(new Event('change', { bubbles: true }));
+      } else control.click();
+    })()`);
+    await sleep(150);
+    rendered++;
+    if (["cnn-convolution", "iou", "attention", "gradient-descent", "memory-hierarchy", "unet"].includes(id)) {
+      await page.screenshot(`visual-${id}`);
+    }
+  }
+  const newErrors = page.errors.slice(errorsBefore);
+  check(newErrors.length === 0, `${rendered} visuals rendered and responded with no page errors${newErrors.length ? `: ${newErrors.join(" | ")}` : ""}`);
 
   console.log(`\nEnd-to-end checks passed in the browser. Screenshots: ${shots}`);
 }

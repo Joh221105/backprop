@@ -1,0 +1,70 @@
+/* Widgets for convolution, stride, padding, pooling and the CNN hierarchy (Modules 14 and 16). */
+.widget.cnn-conv, .widget.cnn-stride, .widget.cnn-padding, .widget.cnn-pool, .widget.cnn-hier { min-width: 0; max-width: 100%; box-sizing: border-box; }
+
+.cnn-row { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; justify-content: center; align-items: flex-start; }
+.cnn-panel { display: flex; flex-direction: column; align-items: center; min-width: 0; max-width: 100%; flex: 1 1 12rem; }
+.cnn-panel-title { font-weight: 600; font-size: 0.9rem; margin-bottom: 0.3rem; text-align: center; }
+.cnn-svg { width: 100%; display: block; margin: 0 auto; }
+.cnn-svg-input { max-width: 290px; }
+.cnn-svg-output { max-width: 210px; }
+.cnn-svg-pool { max-width: 340px; }
+.cnn-svg:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
+.cnn-defs { position: absolute; }
+
+.cnn-cell { fill: var(--surface); stroke: var(--border); stroke-width: 1; }
+.cnn-pad { fill: var(--surface-2); stroke-dasharray: 3 2; }
+.cnn-cell-done { fill: color-mix(in oklab, var(--accent) 22%, var(--surface)); }
+.cnn-cell-current { stroke: var(--text); stroke-width: 2.5; }
+.cnn-num { fill: var(--text); font-size: 15px; font-family: var(--mono); text-anchor: middle; }
+.cnn-num-small { font-size: 13px; }
+.cnn-num-muted { fill: var(--muted); font-size: 13px; }
+.cnn-weight { fill: var(--muted); font-size: 11px; font-family: var(--mono); font-weight: 700; }
+.cnn-label { fill: var(--text); font-size: 13px; font-weight: 600; text-anchor: middle; }
+.cnn-window { fill: color-mix(in oklab, var(--accent) 12%, transparent); stroke: var(--accent); stroke-width: 3; rx: 3; pointer-events: none; }
+.cnn-dot { fill: var(--status-learning); }
+.cnn-arrow { stroke: var(--muted); stroke-width: 2; fill: none; }
+.cnn-arrow-head { fill: var(--muted); }
+.cnn-clickable { cursor: pointer; }
+.cnn-clickable:focus { outline: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .cnn-window { transition: x 0.2s ease, y 0.2s ease; }
+}
+
+/* Controls */
+.cnn-controls { display: flex; flex-wrap: wrap; gap: 0.6rem 1.2rem; align-items: center; justify-content: center; margin: 0.75rem 0 0.25rem; }
+.cnn-controls select, .cnn-controls input[type="number"] { font: inherit; min-height: 2rem; padding: 0.15rem 0.3rem; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; }
+.cnn-kernel { display: grid; grid-template-columns: repeat(3, 3.6rem); gap: 3px; }
+.cnn-kernel input { width: 100%; text-align: center; font-family: var(--mono); }
+.cnn-divisor { width: 4rem; }
+.cnn-check { display: inline-flex; align-items: center; gap: 0.35rem; }
+.cnn-check input { width: 1.2rem; height: 1.2rem; }
+.cnn-radio { border: 1px solid var(--border); border-radius: 6px; padding: 0.2rem 0.7rem 0.4rem; display: flex; gap: 0.9rem; }
+.cnn-radio legend { font-size: 0.85rem; color: var(--muted); padding: 0 0.25rem; }
+.cnn-radio label { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 24px; }
+.cnn-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; margin-top: 0.6rem; }
+.cnn-math { font-family: var(--mono); font-size: 0.85rem; overflow-wrap: anywhere; text-align: center; margin: 0.4rem 0; }
+
+/* Pooling */
+.cnn-block-outline { fill: none; stroke: var(--text); stroke-width: 2; pointer-events: none; }
+.cnn-block-outline.is-active { stroke: var(--focus); stroke-width: 4; }
+.cnn-block:focus-visible .cnn-block-outline { stroke: var(--focus); stroke-width: 4; stroke-dasharray: 5 3; }
+.cnn-block-name { fill: var(--muted); font-size: 11px; font-weight: 700; text-anchor: end; }
+.cnn-max-ring { fill: none; stroke: var(--text); stroke-width: 2.5; pointer-events: none; }
+
+/* Hierarchy */
+.cnn-hier-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 0.75rem; }
+.cnn-hier-stage { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+.cnn-hier-name { font-weight: 700; }
+.cnn-hier-svg { width: 100%; max-width: 140px; display: block; }
+.cnn-hier-size { font-family: var(--mono); font-size: 0.85rem; }
+.cnn-hier-sees { font-size: 0.85rem; color: var(--muted); }
+.cnn-face-front { fill: color-mix(in oklab, var(--accent) 30%, var(--surface)); stroke: var(--accent); stroke-width: 1.5; }
+.cnn-face-top { fill: color-mix(in oklab, var(--accent) 18%, var(--surface)); stroke: var(--accent); stroke-width: 1.5; }
+.cnn-face-side { fill: color-mix(in oklab, var(--accent) 45%, var(--surface)); stroke: var(--accent); stroke-width: 1.5; }
+.cnn-tile { fill: var(--surface-2); stroke: var(--border); }
+.cnn-sketch { fill: none; stroke: var(--text); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.cnn-thin-sketch { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-linecap: round; }
+.cnn-fill-sketch { fill: var(--text); }
+.cnn-blob { fill: color-mix(in oklab, var(--status-learning) 70%, var(--surface)); }
+.cnn-rf { fill: color-mix(in oklab, var(--status-learning) 45%, var(--surface)); stroke: var(--status-learning); stroke-width: 1.5; }

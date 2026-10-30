@@ -4,6 +4,7 @@
  */
 import { parseComparePairId } from "../../core/content/lookup.ts";
 import { conceptStatus } from "../../core/srs/labels.ts";
+import { ActivityHeatmap } from "../components/ActivityHeatmap.tsx";
 import { ProgressRing } from "../components/ProgressRing.tsx";
 import { formatFromNow, useDailyQueue } from "../hooks.ts";
 import { href } from "../router.ts";
@@ -60,6 +61,11 @@ export function Dashboard() {
           value={progress.retention30d === null ? "–" : `${Math.round(progress.retention30d * 100)}%`}
           note="mature reviews not forgotten"
         />
+      </section>
+
+      <section aria-labelledby="activity-title">
+        <h2 id="activity-title">Last 90 days</h2>
+        <ActivityHeatmap activity={progress.activity} now={now} />
       </section>
 
       <section aria-labelledby="map-title">

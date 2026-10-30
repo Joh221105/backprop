@@ -19,3 +19,20 @@ export function startOfNextStudyDay(now: Date, dayStartHour = DAY_START_HOUR): D
   next.setDate(next.getDate() + 1);
   return next;
 }
+
+/** The study day a moment belongs to, as a local YYYY-MM-DD key (the day it started). */
+export function studyDayKey(when: Date, dayStartHour = DAY_START_HOUR): string {
+  const start = startOfStudyDay(when, dayStartHour);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;
+}
+
+/** Count events per study day: { "2026-11-02": 14, ... }. */
+export function countByStudyDay(times: Iterable<string | Date>, dayStartHour = DAY_START_HOUR): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const t of times) {
+    const key = studyDayKey(new Date(t), dayStartHour);
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return counts;
+}
