@@ -125,3 +125,20 @@ One line per judgment call. Newest at the bottom of each phase.
 - `information-entropy` is `source: added`: the only "Entropy" note in the learner's notes describes policy entropy (Module 23) and will be used there.
 - One notes correction in Module 3: MLE finds the parameter value that makes the observed data most probable (an estimate), not "the exact parameter".
 - Validator fix: duplicate-option detection now ignores only case, spacing and trailing sentence punctuation, so "-4" and "4" are different options (it previously stripped signs).
+
+## Phase 4: Content batch 2 (Part 2: Machine learning foundations)
+
+- Four modules written in parallel by agents sharing one brief; each edited only its own planned list in `curriculum.yaml`.
+- Core share: Module 4 67%, Module 5 61%, Module 6 60%, Module 7 71%. Hard share 22-35% per module.
+- Module 4 order: `feature-space` into lesson 1; `training` before `hyperparameter`; `classification-vs-regression` right after `supervised-learning`; `generalization` before `train-validation-test-split`.
+- Module 5 order: `convergence` right after `learning-rate`. Module 6: spline and GAM next to linear regression; k-NN opens the kernels lesson; `centroid` before `k-means-clustering`. Module 7: TP/FP/TN/FN before the confusion matrix; `baseline` after `accuracy`; `trichotomic` in lesson 1 as a 3x3 confusion matrix.
+- "Dimension invariant" note lives on `size-invariance` with the PRD correction; `permutation-invariance` is a separate added concept.
+- Terms chosen to avoid auto-link hijacking and clashes: "ML artifacts" (not "Artifacts"), "Baseline model", "Model calibration", "Precision (metric)", "Recall (metric)", "Kernel trick", "Kernel (covariance function)"; everyday words (sensitivity, loss, slope) are accepted recall answers, not aliases.
+- "LR" is an alias of learning rate (the learner's notes use it); logistic/linear regression must not use it.
+- No "average precision"/"AP" alias on the PR curve, leaving room for mAP (Module 17); the Dice coefficient must not reuse F1's aliases.
+- Compare-card ids are alphabetical pair names; later modules must not recreate existing ones (e.g. `compare-numeric-precision-precision-metric`, `compare-kernel-cnn-kernel-trick`).
+- Weight decay is equivalent to L2 only for plain SGD (not momentum, not Adam); AdamW is taught in Module 9.
+- Module 7 uses one made-up disease screen (1,000 people, 50 sick) across all metrics, including the accuracy paradox and the ROC-AUC vs PR-AUC demonstration.
+- Writers proposed extra notes corrections beyond the PRD (BLEU, Gaussian process, relaxation algorithms); the fact-check pass ruled on each under the "wrong vs merely incomplete" rule.
+- Fact-check rulings: the extra corrections on `relaxation-algorithms`, `gaussian-process` and `bleu` were removed (loose wording or overclaim, not wrong, per the PRD's "incomplete" rule); their teaching stays in the explanations. Part 2 keeps only the PRD-required corrections (SVM, ROC-AUC, dimension invariant).
+- Recall `acceptedAnswers` must not accept a different concept's name (removed "ridge"/"lasso" for regularization, "area under the curve" for ROC-AUC).

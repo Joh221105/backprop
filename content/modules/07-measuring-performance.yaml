@@ -1,0 +1,2502 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 7: Measuring performance (Part 2: Machine learning foundations).
+# The learner knows Part 1 (vectors, calculus, probability) and Modules 4-6
+# (what a model, label, classifier, class imbalance and logistic regression are).
+# Lessons: (1) counting hits and misses, (2) precision, recall and the threshold,
+# (3) curves, calibration and benchmarks, (4) scoring generated text.
+#
+# One running example is used across Lessons 1-3: a made-up disease screen of
+# 1,000 people, 50 of them sick (5%). At the default threshold 0.5 the model
+# flags 100 people: TP 40, FP 60, FN 10, TN 890. Thresholds 0.2 and 0.8 give
+# (TP 48, FP 200) and (TP 25, FP 10). All numbers are illustrative.
+
+moduleId: ml-metrics
+
+lessons:
+  - id: ml-metrics-1
+    moduleId: ml-metrics
+    title: "Counting hits and misses"
+    order: 1
+    conceptIds: [true-false-positives-negatives, confusion-matrix, accuracy, baseline, trichotomic]
+  - id: ml-metrics-2
+    moduleId: ml-metrics
+    title: "Precision, recall and the threshold"
+    order: 2
+    conceptIds: [precision-metric, recall-metric, f1-score, decision-threshold]
+  - id: ml-metrics-3
+    moduleId: ml-metrics
+    title: "Curves, calibration and benchmarks"
+    order: 3
+    conceptIds: [roc-curve, roc-auc, pr-curve, calibration, benchmark]
+  - id: ml-metrics-4
+    moduleId: ml-metrics
+    title: "Scoring generated text"
+    order: 4
+    conceptIds: [bleu, rouge, bertscore]
+
+concepts:
+  # ===========================================================================
+  # Lesson 1: Counting hits and misses
+  # ===========================================================================
+  - id: true-false-positives-negatives
+    term: "True and false positives and negatives"
+    aliases: ["true positive", "false positive", "true negative", "false negative", "type I error", "type II error"]
+    lessonId: ml-metrics-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [classification-vs-regression, label]
+    related: [confusion-matrix, precision-metric, recall-metric, decision-threshold]
+    compareWith: []
+    bridges:
+      - conceptId: classification-vs-regression
+        relation: extends
+        sentence: "These four words describe a classifier in the simplest case: two classes, where every prediction is either right or wrong in one of two ways."
+      - conceptId: label
+        relation: extends
+        sentence: "Each outcome compares the model's prediction with the true label: 'true' or 'false' says whether they match, and 'positive' or 'negative' says what the model predicted."
+    definition: "The four possible outcomes when a yes-or-no classifier makes a prediction: a true positive (said yes, really yes), a false positive (said yes, really no), a true negative (said no, really no) and a false negative (said no, really yes)."
+    analogy: "A smoke alarm. It rings during a real fire (true positive), rings because of burnt toast (false positive, a false alarm), stays quiet on a normal day (true negative), or stays quiet during a real fire (false negative, a miss). Every alarm decision lands in exactly one of these four boxes."
+    analogyLimit: "With a smoke alarm a miss is obviously worse than a false alarm. In other tasks the costs flip: blocking a real customer's payment as fraud (a false positive) can be the expensive mistake. And 'positive' only names the class you are watching for; it does not mean good."
+    simpleExplanation: null
+    deepExplanation: |
+      A **binary classifier** answers a yes-or-no question: sick or healthy, spam or not, fraud or
+      not. We pick one class to call **positive**, usually the rarer one we are trying to detect, and
+      call the other **negative**. "Positive" is just a name: a positive cancer test is bad news.
+
+      Comparing each prediction with the true label gives four outcomes:
+
+      | | model says positive | model says negative |
+      | --- | --- | --- |
+      | **really positive** | true positive (TP) | false negative (FN) |
+      | **really negative** | false positive (FP) | true negative (TN) |
+
+      **Reading the names.** The second word is what the model *said*. The first word is whether it
+      was *right*. So a false negative is a "negative" prediction that was false: the model said no,
+      and the answer was really yes.
+
+      **Two kinds of mistake.** A false positive is a false alarm; statisticians call it a **type I
+      error**. A false negative is a miss, a **type II error**. These two mistakes almost never cost
+      the same, and much of this module is about measuring them separately instead of lumping all
+      errors together.
+
+      Every metric in the next lessons (accuracy, precision, recall, F1, the ROC curve) is built from
+      just these four counts.
+    example: |
+      **A disease screen** (made-up numbers, used throughout this module). 1,000 people are screened;
+      50 are really sick and 950 are healthy. The model flags 100 people as sick.
+
+      - Of the 100 flagged, 40 are really sick: **TP = 40**.
+      - The other 60 flagged people are healthy: **FP = 60** (false alarms).
+      - Of the 50 sick people, 10 were not flagged: **FN = 10** (missed cases).
+      - The remaining healthy people were correctly cleared: **TN = 950 − 60 = 890**.
+
+      Check: 40 + 60 + 10 + 890 = 1,000.
+    confusions: "A false positive is not 'a positive that turned out fine'; it is a positive prediction that was wrong. Read the second word as the model's answer and the first as whether it was right. 'Positive' also carries no value judgment: it is simply the class being detected."
+
+  - id: confusion-matrix
+    term: "Confusion matrix"
+    aliases: ["error matrix"]
+    lessonId: ml-metrics-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [true-false-positives-negatives, matrix]
+    related: [accuracy, precision-metric, recall-metric, trichotomic, class-imbalance]
+    compareWith: []
+    bridges:
+      - conceptId: true-false-positives-negatives
+        relation: extends
+        sentence: "The confusion matrix puts the four outcomes you just met into one 2 × 2 table, so every count has a fixed place."
+      - conceptId: matrix
+        relation: extends
+        sentence: "It is a matrix in the Module 1 sense, a grid of numbers in rows and columns, except that its entries are counts and you read it rather than multiply with it."
+    definition: "A table that counts a classifier's predictions against the true labels, with one row per actual class and one column per predicted class. The diagonal holds the correct predictions; every other cell counts one specific kind of mistake."
+    analogy: "An audit of a mail-sorting clerk. Each letter has a true destination, and the clerk drops it into a bin. The auditor tallies, for every true destination, which bin its letters ended up in. A good clerk's tallies pile up where destination and bin match; the other cells show exactly which destinations get mixed up with which."
+    analogyLimit: "The auditor sees every letter, while a confusion matrix only reflects the examples in your test set, so it is only as trustworthy as that sample. And it counts mistakes without weighing them: the table does not know that a missed disease is worse than a false alarm. You bring that judgment."
+    simpleExplanation: null
+    deepExplanation: |
+      For two classes the confusion matrix is a 2 × 2 table:
+
+      | | predicted positive | predicted negative |
+      | --- | --- | --- |
+      | **actual positive** | TP | FN |
+      | **actual negative** | FP | TN |
+
+      **Why "confusion"?** It shows which classes the model confuses with which. The **diagonal**
+      (top-left to bottom-right) counts correct predictions. Everything off the diagonal is an error,
+      and its position tells you which kind.
+
+      **Rows and columns carry meaning.**
+
+      - Each **row sum** is how many examples really belong to that class (here, TP + FN = all real
+        positives).
+      - Each **column sum** is how many examples the model *assigned* to that class (TP + FP = all
+        predicted positives).
+
+      Precision and recall, in the next lesson, are just one cell divided by a column sum or a row
+      sum.
+
+      **Watch the layout.** This module puts actual classes in rows and predictions in columns, as the
+      scikit-learn library does. Some books and tools swap them. Always read the axis labels before
+      reading the numbers.
+
+      **More than two classes.** With $k$ classes the table is $k \times k$. A 10-class digit
+      recognizer gives a 10 × 10 table, and a large count in row "4", column "9" says the model often
+      mistakes 4s for 9s, which is far more useful than one overall error rate.
+
+      **Which data?** Build it on held-out test data, never on the training data. A model that has
+      overfit (Module 4) can look nearly perfect on examples it has memorized.
+    example: |
+      The disease screen (made-up numbers), 1,000 people:
+
+      | | predicted sick | predicted healthy | row sum |
+      | --- | --- | --- | --- |
+      | **actually sick** | 40 | 10 | 50 |
+      | **actually healthy** | 60 | 890 | 950 |
+      | **column sum** | 100 | 900 | 1,000 |
+
+      The diagonal (40 + 890 = 930) is correct. The off-diagonal cells say the model raised 60 false
+      alarms and missed 10 sick people. The row sums show the data is imbalanced: 50 sick against 950
+      healthy.
+    confusions: "Despite the name, this matrix is not used for matrix multiplication; it is a table of counts. Rows versus columns is a convention that differs between tools, so a transposed table swaps the meaning of FP and FN. And it is a summary of one test set at one decision threshold: change the threshold and the counts change."
+    visual:
+      kind: diagram
+      spec: "A 2 × 2 grid with rows labelled 'actually sick' and 'actually healthy' and columns 'predicted sick' and 'predicted healthy'. Cells show TP 40, FN 10, FP 60, TN 890; the diagonal cells are shaded green, the off-diagonal cells red. Row sums (50, 950) and column sums (100, 900) appear in the margins."
+
+  - id: accuracy
+    term: "Accuracy"
+    aliases: ["classification accuracy"]
+    lessonId: ml-metrics-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [confusion-matrix, class-imbalance]
+    related: [baseline, precision-metric, recall-metric, f1-score]
+    compareWith: [f1-score]
+    bridges:
+      - conceptId: confusion-matrix
+        relation: extends
+        sentence: "Accuracy reads the confusion matrix in the simplest possible way: the diagonal divided by the total."
+      - conceptId: class-imbalance
+        relation: contrasts
+        sentence: "Class imbalance (Module 4) is accuracy's weak spot: when one class dominates, a model can score highly while mostly ignoring the rare class."
+    definition: "The fraction of all predictions that are correct: (true positives + true negatives) divided by the total number of examples."
+    analogy: "A weather forecaster in a desert who says 'no rain' every single day. She is right on almost every day, so her accuracy is superb, yet she is useless on the rare day you actually need an umbrella. Accuracy counts every correct call equally, so the common case drowns out the rare one."
+    analogyLimit: "The desert forecaster is obviously cheating. A real model can hide the same failure inside a respectable number, and you only see it by looking at the per-class counts. And when classes are balanced and both mistakes cost about the same, accuracy is a perfectly good measure."
+    simpleExplanation: null
+    deepExplanation: |
+      $$\text{accuracy} = \frac{TP + TN}{TP + TN + FP + FN}$$
+
+      In words: the correct predictions (true positives plus true negatives) divided by all
+      predictions. The **error rate** is its complement, $1 - \text{accuracy}$.
+
+      **Why it is popular.** It is one easy number and it works for any number of classes: add up the
+      confusion matrix's diagonal and divide by the total.
+
+      **The accuracy paradox.** Under class imbalance, a model can raise its accuracy by getting
+      *worse* at the thing you care about. If 95% of examples are negative, the rule "always say
+      negative" scores 95% while catching nothing. A real model that finds most positives but raises
+      some false alarms can score lower. Accuracy is dominated by the big class because every example
+      counts equally.
+
+      **When accuracy is fine.** When the classes are roughly balanced and a false positive costs
+      about the same as a false negative, such as telling cats from dogs in a balanced photo set.
+
+      **When to look further.** Rare positives, unequal costs, or any time you need to know *which*
+      mistakes the model makes. That is what precision and recall (next lesson) are for, and why you
+      should always compare accuracy with a baseline (next).
+
+      Note that "accurate" in everyday speech, and in measurement science, means close to the truth,
+      while "precise" means repeatable. In ML, accuracy and precision are two specific formulas, and
+      they can disagree sharply.
+    example: |
+      **The disease screen** (made-up numbers): TP 40, TN 890, FP 60, FN 10.
+
+      $$\text{accuracy} = \frac{40 + 890}{1000} = \frac{930}{1000} = 93\%$$
+
+      **The lazy rule** "everyone is healthy" gets TP 0, TN 950, FP 0, FN 50:
+
+      $$\text{accuracy} = \frac{0 + 950}{1000} = 95\%$$
+
+      The lazy rule wins on accuracy, yet it catches none of the 50 sick people, while the model
+      catches 40. This is the accuracy paradox in one table.
+    confusions: "High accuracy does not mean a model is good at finding the rare class; under imbalance it can mean the opposite. Accuracy in ML is not the 'accuracy vs precision' of measurement science (closeness to truth vs repeatability): here both are formulas on the confusion matrix. And accuracy says nothing about which kind of mistake a model makes."
+
+  - id: baseline
+    term: "Baseline model"
+    aliases: []
+    lessonId: ml-metrics-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [accuracy, class-imbalance, model]
+    related: [benchmark, variance, linear-regression, logistic-regression, data-leakage]
+    compareWith: [benchmark]
+    bridges:
+      - conceptId: accuracy
+        relation: extends
+        sentence: "A baseline gives a score like accuracy something to be compared against: 93% means little until you know that a do-nothing rule scores 95%."
+      - conceptId: class-imbalance
+        relation: extends
+        sentence: "Under class imbalance, the simplest baseline, always predicting the majority class, can already score very high, which is exactly why you need to know it."
+    definition: "A simple reference model, such as always predicting the most common class, that a real model must beat to be worth using. It turns a raw score into a meaningful comparison."
+    analogy: "A new investment fund should beat simply buying the whole stock market index. The index is a cheap, no-skill strategy, so it sets the bar: a fund that cannot beat it adds cost without adding value, however impressive its returns look on their own."
+    analogyLimit: "Beating the baseline is necessary, not sufficient: a model can edge past it on the headline score and still be too slow, too costly, or wrong on the cases that matter most. And there is no single official baseline; you pick the strongest cheap one you can, not the weakest."
+    simpleExplanation: null
+    deepExplanation: |
+      A score on its own is hard to judge. Is 93% accuracy good? It depends on how hard the task is,
+      and a baseline answers that.
+
+      **Common baselines, from dumbest to strongest:**
+
+      1. **Majority class:** always predict the most common class. Under imbalance this can score
+         very high on accuracy while being useless.
+      2. **Random guessing** in proportion to the classes, or uniformly.
+      3. **Predict the mean** (for regression, where the model outputs a number): its mean squared
+         error equals the variance of the targets (Module 3), so any useful model must get below it.
+      4. **A simple rule or simple model:** a hand-written heuristic, or logistic or linear regression
+         (Module 6) before trying anything fancier.
+      5. **The current system or human performance**, when available.
+
+      **Why bother.**
+
+      - It exposes the accuracy paradox: a model that barely beats "always negative" has learned
+        little.
+      - It catches bugs. A complex model that cannot beat a simple one often means a pipeline error.
+      - A model that beats it by an implausible margin can signal data leakage (Module 4).
+
+      Always report the baseline's score next to the model's, on the same test data and the same
+      metric.
+    example: |
+      **Disease screen** (made-up numbers). The majority-class baseline, "everyone is healthy",
+      scores 95% accuracy and catches 0 of 50 sick people. The model scores 93% accuracy but catches
+      40. Comparing on accuracy alone would pick the baseline; comparing on how many sick people are
+      found shows the model is the only one doing any work.
+
+      **House prices.** A baseline that always predicts the average price of the training houses
+      gives some error. A regression model that only matches that error has learned nothing from the
+      features.
+    confusions: "A baseline is a reference model you build or compute; a benchmark (later this lesson) is a shared dataset and metric that many models are compared on. Beating a weak baseline proves little; choose the strongest simple one. This is also not the 'baseline' of stereo cameras (Module 19), which is the distance between two lenses."
+
+  - id: trichotomic
+    term: "Trichotomic"
+    aliases: ["trichotomous", "trichotomy"]
+    lessonId: ml-metrics-1
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [classification-vs-regression, confusion-matrix]
+    related: [accuracy, precision-metric, recall-metric]
+    compareWith: []
+    bridges:
+      - conceptId: classification-vs-regression
+        relation: special-case-of
+        sentence: "A trichotomic classification is classification with exactly three classes instead of two."
+      - conceptId: confusion-matrix
+        relation: extends
+        sentence: "Its confusion matrix grows from 2 × 2 to 3 × 3, with the three correct counts on the diagonal and six kinds of mistake around it."
+    definition: "Divided into three categories. A trichotomic (or trichotomous) classification sorts each example into exactly one of three classes, where a dichotomic one uses two."
+    analogy: "A traffic light versus a light switch. The switch is dichotomic: on or off. The traffic light is trichotomic: every moment it shows exactly one of three states, red, amber or green."
+    analogyLimit: "A traffic light's states follow a fixed cycle, while the three classes of a trichotomy have no built-in order unless the problem gives them one: negative, neutral, positive are ordered; cat, dog, fox are not."
+    simpleExplanation: null
+    deepExplanation: |
+      The word comes from Greek: *tricha*, "in three", plus *-tomy*, "cutting", as in **dichotomy**,
+      a cut into two. In ML papers you will more often see the same idea called **three-class** or
+      **ternary** classification, a special case of **multiclass** classification.
+
+      **Examples.**
+
+      - Sentiment: negative, neutral or positive.
+      - A screening result: negative, inconclusive or positive.
+      - Traffic signs: stop, yield or other.
+
+      **What changes when you go from two to three classes.**
+
+      - The confusion matrix becomes 3 × 3.
+      - Accuracy still works: the diagonal divided by the total.
+      - There is no longer one natural "positive" class. Measures such as precision and recall (next
+        lesson) are computed for one class at a time, treating that class as positive and the other
+        two together as negative, and then averaged.
+
+      When the three classes are ordered (low, medium, high), mixing up neighbours (medium vs high)
+      is usually less serious than mixing up the extremes (low vs high), and the confusion matrix
+      shows which is happening.
+    example: |
+      A sentiment model is tested on 120 reviews (made-up numbers):
+
+      | | predicted positive | predicted neutral | predicted negative |
+      | --- | --- | --- | --- |
+      | **actually positive** (50) | 40 | 8 | 2 |
+      | **actually neutral** (40) | 6 | 30 | 4 |
+      | **actually negative** (30) | 1 | 5 | 24 |
+
+      Accuracy $= (40 + 30 + 24) / 120 = 94 / 120 \approx 78.3\%$. Most mistakes involve the neutral
+      class, the middle category; only 3 reviews were flipped between the two extremes.
+    confusions: "Trichotomic describes the number of categories (three), not a type of model. It is not 'three binary classifiers', though one way to build a three-class model is to combine several binary ones. And three ordered levels (low, medium, high) are still classification, not regression, because the output is a category."
+    # From source-notes/extra_terms.tsv (term and note joined with ": "). Accurate but brief; expanded above.
+    notesOriginal: |
+      Trichotomic: dividing classification into 3 categories or parts (dichotomy = 2)
+    notesCorrection: null
+
+  # ===========================================================================
+  # Lesson 2: Precision, recall and the threshold
+  # ===========================================================================
+  - id: precision-metric
+    term: "Precision (metric)"
+    aliases: ["positive predictive value", "PPV"]
+    lessonId: ml-metrics-2
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [confusion-matrix, accuracy, conditional-probability]
+    related: [recall-metric, f1-score, pr-curve, mean-average-precision, bleu, numeric-precision, bayes-rule]
+    compareWith: [recall-metric, numeric-precision]
+    bridges:
+      - conceptId: accuracy
+        relation: fixes-flaw-in
+        sentence: "Precision fixes one blind spot of accuracy: it ignores the huge pile of easy true negatives and looks only at the cases the model flagged."
+      - conceptId: conditional-probability
+        relation: special-case-of
+        sentence: "Precision is a conditional probability from Module 3: P(actually positive | predicted positive)."
+    definition: "Of all the examples the model flagged as positive, the fraction that really are positive: TP divided by (TP + FP). It answers 'when the model says yes, how often is it right?'"
+    analogy: "Judge a fishing haul by what is in the net. Of everything you pulled up, how much is the fish you wanted, and how much is old boots and seaweed? Precision looks only inside the net. It says nothing about the fish still swimming in the lake."
+    analogyLimit: "A haul can be sorted by eye once; a model's precision changes with the threshold you choose, so one model has many precisions. And a net that brings up a single fish and nothing else scores perfect precision, which is why precision is never reported on its own."
+    disambiguation: "This is precision as an evaluation metric: the fraction of a model's positive predictions that are correct. Numeric precision (Module 9) is a different idea: how many bits a computer uses to store each number (FP32, FP16, BF16, INT8), trading exact arithmetic for speed and memory. Both also differ from everyday 'precise', which in measurement means repeatable."
+    simpleExplanation: null
+    deepExplanation: |
+      $$\text{precision} = \frac{TP}{TP + FP}$$
+
+      $TP$ counts true positives (flagged and really positive) and $FP$ counts false positives
+      (flagged but really negative). The denominator, $TP + FP$, is everything the model flagged: the
+      "predicted positive" column of the confusion matrix. So precision is one cell divided by its
+      column sum.
+
+      **As a probability.** Precision estimates $P(\text{actually positive} \mid \text{predicted
+      positive})$: given that the model said yes, how likely is the yes to be right?
+
+      **When it matters.** When false alarms are costly: a spam filter that deletes real emails, a
+      fraud system that freezes honest customers' cards, a search engine whose top results are junk.
+
+      **How to game it.** Flag only the single most obvious case. If that one is right, precision is
+      100%, and the model has missed nearly everything. Precision must be read together with recall
+      (next).
+
+      **It depends on how common positives are.** Precision mixes two groups: positives caught and
+      negatives wrongly flagged. If negatives become much more common, the same model produces more
+      false alarms, and precision falls even though the model itself has not changed. This is Bayes'
+      rule (Module 3) in action: a rare condition means most alarms are false unless the test is very
+      selective.
+
+      If the model flags nothing at all, $TP + FP = 0$ and precision is undefined; libraries usually
+      report 0 and warn you.
+    example: |
+      **Disease screen** (made-up numbers): the model flags 100 people, of whom 40 are sick.
+
+      $$\text{precision} = \frac{40}{40 + 60} = 0.40$$
+
+      When this model says "sick", it is right 40% of the time.
+
+      **Same model, more healthy people.** Screen 9,500 healthy people instead of 950 (still 50
+      sick). The model wrongly flags the same share of healthy people, 60 out of every 950, so
+      false positives grow tenfold to 600:
+
+      $$\text{precision} = \frac{40}{40 + 600} = 0.0625$$
+
+      Nothing about the model changed; positives just became rarer.
+    confusions: "Precision is not accuracy: accuracy counts all correct predictions, including the easy true negatives, while precision looks only at predicted positives. It is also easy to swap with recall: precision divides by what the model flagged, recall by what is really positive. And it has nothing to do with numeric precision (FP32, FP16) from Module 9."
+    visual:
+      kind: diagram
+      spec: "A rectangle of dots for all 1,000 people, with a shaded region for the 50 actually sick and a circle for the 100 the model flagged; the overlap holds 40. Two fraction bars beside it: precision = overlap / circle (40/100), recall = overlap / shaded region (40/50). The same picture is shared with the recall page."
+    # From source-notes/computer_vision_glossary.md, section 8 (Precision & Recall): the group heading
+    # and the precision bullet. Accurate.
+    notesOriginal: |
+      *   **Precision & Recall:**
+          *   $\text{Precision} = \frac{\text{TP}}{\text{TP} + \text{FP}}$ (proportion of positive identifications that were correct)
+    notesCorrection: null
+
+  - id: recall-metric
+    term: "Recall (metric)"
+    aliases: ["true positive rate", "TPR"]
+    lessonId: ml-metrics-2
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [confusion-matrix, conditional-probability, precision-metric]
+    related: [f1-score, roc-curve, decision-threshold, recall-at-k, rouge]
+    compareWith: [precision-metric]
+    bridges:
+      - conceptId: precision-metric
+        relation: contrasts
+        sentence: "Recall flips precision's question: instead of 'of the flagged, how many are real?', it asks 'of the real ones, how many were flagged?'"
+      - conceptId: conditional-probability
+        relation: special-case-of
+        sentence: "Recall is P(predicted positive | actually positive): the same two events as precision, conditioned the other way round, and Module 3 showed that P(A | B) and P(B | A) can be very different."
+    definition: "Of all the examples that really are positive, the fraction the model caught: TP divided by (TP + FN). It answers 'of the cases that matter, how many did the model find?'"
+    analogy: "The fishing net again, judged by the lake instead of the haul: of all the fish of that kind living in the lake, how many did you catch? A huge net catches nearly all of them (high recall) but drags up plenty of boots too (low precision)."
+    analogyLimit: "You can never count every fish in a real lake, but in an evaluation the labels tell you exactly how many positives exist. And recall ignores the boots entirely: a model that flags every example gets perfect recall."
+    simpleExplanation: null
+    deepExplanation: |
+      $$\text{recall} = \frac{TP}{TP + FN}$$
+
+      $TP$ counts true positives and $FN$ counts false negatives (real positives the model missed).
+      The denominator, $TP + FN$, is every real positive: the "actual positive" row of the confusion
+      matrix. So recall is one cell divided by its row sum.
+
+      **As a probability.** Recall estimates $P(\text{predicted positive} \mid \text{actually
+      positive})$. Compare precision, $P(\text{actually positive} \mid \text{predicted positive})$:
+      same events, opposite direction.
+
+      **Other names.** Medicine calls it **sensitivity**; the ROC curve (next lesson) calls it the
+      **true positive rate**. The matching measure for negatives, $TN / (TN + FP)$, is called
+      **specificity**: the share of real negatives correctly cleared.
+
+      **When it matters.** When misses are costly: an undetected disease, an undetected fraud, a
+      pedestrian a self-driving car fails to see.
+
+      **How to game it.** Flag everything. Recall becomes 100%, and precision collapses to the share
+      of positives in the data.
+
+      **It ignores the negatives.** Recall uses only the real positives, so it does not change when
+      you add more negatives to the test set. Precision does. That difference becomes important for
+      the ROC curve.
+
+      In this course, "recall" alone can also mean the app's typed-recall questions, and Recall@k
+      (Module 22) is a related retrieval measure: the share of relevant documents found in the top
+      $k$ results.
+    example: |
+      **Disease screen** (made-up numbers): 50 people are really sick and the model caught 40.
+
+      $$\text{recall} = \frac{40}{40 + 10} = 0.80$$
+
+      The model finds 80% of sick people. Its specificity is $890 / 950 \approx 0.937$.
+
+      **Flag everyone.** Recall $= 50/50 = 1.0$, but precision $= 50/1000 = 0.05$: perfect recall,
+      and 95 of every 100 alarms false.
+    confusions: "Recall and precision share a numerator (TP) but divide by different things: recall by all real positives, precision by all predicted positives. High recall alone means little, since flagging everything achieves it. Recall@k in retrieval (Module 22) is a cousin with a different denominator setup, and the app's 'typed recall' questions are about your memory, not a metric."
+    visual:
+      kind: diagram
+      spec: "The same dots picture as on the precision page: 1,000 people, 50 actually sick (shaded), 100 flagged (circle), overlap 40. Here the recall bar is highlighted: overlap / shaded region = 40/50, with the 10 missed sick people outside the circle marked as false negatives."
+    # From source-notes/computer_vision_glossary.md, section 8 (Precision & Recall): the group heading
+    # and the recall bullet. Accurate.
+    notesOriginal: |
+      *   **Precision & Recall:**
+          *   $\text{Recall} = \frac{\text{TP}}{\text{TP} + \text{FN}}$ (proportion of actual positives identified correctly)
+    notesCorrection: null
+
+  - id: f1-score
+    term: "F1 score"
+    aliases: ["F1", "F-measure", "F-score"]
+    lessonId: ml-metrics-2
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [precision-metric, recall-metric, mean]
+    related: [accuracy, dice-coefficient, pr-curve, decision-threshold, bertscore]
+    compareWith: [accuracy]
+    bridges:
+      - conceptId: precision-metric
+        relation: extends
+        sentence: "F1 combines precision with recall into one number, so a model cannot look good by maximizing just one of them."
+      - conceptId: mean
+        relation: contrasts
+        sentence: "F1 is a mean of precision and recall, but the harmonic mean rather than the ordinary average from Module 3, so the lower of the two dominates."
+    definition: "A single score that combines precision and recall using their harmonic mean: 2 × precision × recall / (precision + recall). It is high only when both are high."
+    analogy: "Average speed on a round trip. Drive to a town at 60 km/h and back at 20 km/h over the same distance, and your average speed is 30 km/h, not 40, because you spend three times as long on the slow leg. F1 averages precision and recall the same way, so the weak one drags the result down."
+    analogyLimit: "The round-trip result is forced by physics; using the harmonic mean for precision and recall is a convention chosen because it punishes imbalance. F1 also weights the two equally, which is wrong whenever one kind of mistake costs more than the other."
+    simpleExplanation: null
+    deepExplanation: |
+      $$F_1 = \frac{2 \cdot P \cdot R}{P + R} = \frac{2\,TP}{2\,TP + FP + FN}$$
+
+      Here $P$ is precision and $R$ is recall. The second form, written with confusion-matrix counts,
+      shows that F1 never uses $TN$, the true negatives.
+
+      **Why the harmonic mean?** The ordinary average lets one strong number hide a weak one. A model
+      that flags everyone has recall 1.0 and tiny precision; its ordinary average still looks like a
+      middling 0.5. The harmonic mean is pulled toward the smaller value, so it stays near zero unless
+      both are decent.
+
+      **Why it suits imbalance.** Because it ignores true negatives, a mountain of easy negatives
+      cannot inflate it the way it inflates accuracy. The flip side: if correctly clearing negatives
+      matters to you, F1 does not see it.
+
+      **Unequal costs.** The $F_\beta$ score generalizes F1:
+      $F_\beta = (1 + \beta^2) P R / (\beta^2 P + R)$, where $\beta$ (beta) is a number you choose.
+      $\beta = 2$ treats recall as more important; $\beta = 0.5$ favours precision; $\beta = 1$
+      gives F1.
+
+      **More than two classes.** Compute F1 for each class (treating it as positive), then average:
+      a plain average is called **macro-F1**, while pooling all the counts first is **micro-F1**.
+
+      Like precision and recall, F1 depends on the decision threshold (next). And the Dice coefficient
+      used for segmentation masks (Module 18) is the same formula applied to pixels.
+    example: |
+      **Disease screen** (made-up numbers): precision 0.40, recall 0.80.
+
+      $$F_1 = \frac{2 \times 0.40 \times 0.80}{0.40 + 0.80} = \frac{0.64}{1.20} \approx 0.533$$
+
+      From counts: $2 \times 40 / (80 + 60 + 10) = 80/150 \approx 0.533$. The ordinary average would
+      be 0.60.
+
+      **Flag everyone:** precision 0.05, recall 1.0.
+      $F_1 = 2 \times 0.05 \times 1.0 / 1.05 \approx 0.095$, while the ordinary average would be a
+      flattering 0.525.
+    confusions: "F1 is not the ordinary average of precision and recall; it is always at or below it, and much lower when the two differ. It ignores true negatives, so it is not a replacement for accuracy when negatives matter. And '1' is not a version number: it is the β = 1 case of the F-beta score."
+    visual:
+      kind: formula
+      spec: "F_1 = \\frac{2 \\cdot \\text{precision} \\cdot \\text{recall}}{\\text{precision} + \\text{recall}} = \\frac{2\\,TP}{2\\,TP + FP + FN}"
+
+  - id: decision-threshold
+    term: "Decision threshold"
+    aliases: ["classification threshold"]
+    lessonId: ml-metrics-2
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [logistic-regression, precision-metric, recall-metric]
+    related: [roc-curve, pr-curve, calibration, binary-thresholding, confidence-score, f1-score]
+    compareWith: []
+    bridges:
+      - conceptId: logistic-regression
+        relation: extends
+        sentence: "Logistic regression (Module 6) outputs a probability; the decision threshold is the separate rule that turns that probability into a yes or a no."
+      - conceptId: precision-metric
+        relation: extends
+        sentence: "Moving the threshold is how you trade precision against recall: a stricter threshold flags fewer cases, usually raising precision and lowering recall."
+    definition: "The cut-off score above which a classifier's output counts as a positive prediction. Raising it makes the model flag fewer cases (usually higher precision, lower recall); lowering it does the opposite."
+    analogy: "The sensitivity dial on an airport metal detector. Turn it up and it beeps at belt buckles and coins (more false alarms) but almost never lets a knife through; turn it down and the false alarms stop, but some knives slip past. One dial trades one kind of mistake for the other."
+    analogyLimit: "Turning the dial changes the machine itself. A model's threshold changes nothing inside the model, only how its fixed scores are read. That is why you can choose the threshold after training, using validation data."
+    simpleExplanation: null
+    deepExplanation: |
+      Most classifiers do not output yes or no directly. They output a **score**, often a probability
+      between 0 and 1, such as "0.73 chance of disease". The **decision threshold** $t$ turns the score
+      into a decision:
+
+      $$\text{predict positive if score} \ge t, \text{ otherwise negative}$$
+
+      **0.5 is not sacred.** It is the default because it picks the more likely class when the scores
+      are honest probabilities. But if a miss costs far more than a false alarm, a lower threshold is
+      better, and vice versa.
+
+      **The trade-off.**
+
+      - **Lower threshold:** more examples flagged. Recall rises (or stays the same), false positives
+        rise, and precision usually falls.
+      - **Higher threshold:** fewer flagged. Precision usually rises, recall falls.
+
+      Recall can never go up when you raise the threshold, because you only ever un-flag cases.
+      Precision usually rises but can wobble, since removing a few flags can remove true positives
+      too.
+
+      **How to choose.** Pick the threshold on the **validation set**, never the test set (Module 4),
+      by one of:
+
+      - a target: "recall at least 0.95", then the best precision that allows;
+      - costs: weigh what each false positive and false negative costs and minimize the total;
+      - a single score such as F1.
+
+      The confusion matrix, accuracy, precision, recall and F1 all describe one threshold. The ROC and
+      precision-recall curves in the next lesson describe all thresholds at once.
+    example: |
+      **Disease screen** (made-up numbers), same model, three thresholds:
+
+      | threshold | flagged | TP | FP | FN | precision | recall |
+      | --- | --- | --- | --- | --- | --- | --- |
+      | 0.2 | 248 | 48 | 200 | 2 | 0.19 | 0.96 |
+      | 0.5 | 100 | 40 | 60 | 10 | 0.40 | 0.80 |
+      | 0.8 | 35 | 25 | 10 | 25 | 0.71 | 0.50 |
+
+      For a first-round screen, where a positive only means a cheap follow-up test, 0.2 is sensible:
+      it misses only 2 of 50 sick people. If each positive led straight to risky surgery, 0.8 would
+      be the safer choice.
+    confusions: "The threshold is not part of the trained model; it is a separate choice you can change without retraining. It is also not the binary thresholding of images (Module 14), which turns pixel brightness into black or white, though the idea of a cut-off is the same. And choosing it on the test set leaks information, making the test score too optimistic."
+    visual:
+      kind: interactive
+      spec: "A slider for the threshold from 0 to 1 above two overlapping histograms of model scores (sick in one colour, healthy in another). A vertical line marks the threshold; everything to its right is flagged. A live confusion matrix and live precision, recall and F1 values update as the slider moves."
+
+  # ===========================================================================
+  # Lesson 3: Curves, calibration and benchmarks
+  # ===========================================================================
+  - id: roc-curve
+    term: "ROC curve"
+    aliases: ["ROC", "receiver operating characteristic curve", "receiver operating characteristic"]
+    lessonId: ml-metrics-3
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [decision-threshold, recall-metric, true-false-positives-negatives]
+    related: [roc-auc, calibration, class-imbalance]
+    compareWith: [pr-curve]
+    bridges:
+      - conceptId: decision-threshold
+        relation: extends
+        sentence: "The ROC curve shows every possible threshold at once: each threshold gives one point, and the curve joins them."
+      - conceptId: recall-metric
+        relation: extends
+        sentence: "Its vertical axis is recall, renamed the true positive rate; its horizontal axis is the same idea for the negatives, the false positive rate."
+    definition: "A plot of a classifier's true positive rate (recall) against its false positive rate as the decision threshold sweeps from strict to lenient. The closer the curve hugs the top-left corner, the better the model separates the two classes."
+    analogy: "Turn the airport metal detector's dial slowly from off to maximum. At each setting, record two numbers: the share of real knives it catches and the share of innocent travellers it beeps at. Plot all the settings and you get the detector's full trade-off, without having to pick one setting."
+    analogyLimit: "A dial turns smoothly, but a model tested on a finite set gives a staircase of points. And the plot only shows rates within each group, so it hides how many false alarms you would actually face when innocent travellers vastly outnumber knives."
+    simpleExplanation: |
+      Every threshold gives two numbers: the share of real positives the model catches, and the share
+      of real negatives it wrongly flags. Plot one point per threshold, and the points form a curve
+      from the bottom-left corner (flag nothing) to the top-right corner (flag everything). A model
+      that guesses at random sits on the diagonal between them, while a perfect model shoots straight
+      up to the top-left corner and then across. The more the curve bulges toward the top-left, the
+      better the model tells the classes apart, whichever threshold you later choose.
+    deepExplanation: |
+      **The two axes.**
+
+      $$\text{TPR} = \frac{TP}{TP + FN} \qquad \text{FPR} = \frac{FP}{FP + TN}$$
+
+      The **true positive rate** (TPR) is recall: the share of real positives flagged. The **false
+      positive rate** (FPR) is the share of real negatives wrongly flagged, which is
+      $1 - \text{specificity}$. The curve plots TPR (up) against FPR (across).
+
+      **Building it.** Sort the test examples by score. Start with the threshold above every score:
+      nothing is flagged, so the point is (0, 0). Lower the threshold past one example at a time.
+      Passing a real positive moves the curve up; passing a real negative moves it right. Below every
+      score, everything is flagged: the point (1, 1).
+
+      **Landmarks.**
+
+      - **The diagonal** from (0, 0) to (1, 1) is random guessing: flagging a random 30% of people
+        catches 30% of each group.
+      - **The top-left corner** (0, 1) is perfection: every positive caught, no false alarms.
+      - **Below the diagonal** means worse than random; flipping every prediction would put the curve
+        above it.
+
+      **Each axis lives in one row of the confusion matrix.** TPR uses only the real positives and FPR
+      only the real negatives. So if you add ten times more negatives that look like the old ones,
+      both rates stay the same and the curve does not move. That makes ROC curves comparable across
+      datasets with different class ratios, but it also hides a practical fact: a small FPR applied to
+      a huge number of negatives still means many false alarms. The next two concepts take this up.
+
+      **The name.** ROC analysis came from radar in World War II, where operators had to tell enemy
+      aircraft from noise on their receivers: "receiver operating characteristic" describes how a
+      receiver behaves at each sensitivity setting.
+    example: |
+      **Disease screen** (made-up numbers): 50 sick, 950 healthy.
+
+      | threshold | TP | FP | TPR = TP/50 | FPR = FP/950 |
+      | --- | --- | --- | --- | --- |
+      | above all scores | 0 | 0 | 0 | 0 |
+      | 0.8 | 25 | 10 | 0.50 | 0.011 |
+      | 0.5 | 40 | 60 | 0.80 | 0.063 |
+      | 0.2 | 48 | 200 | 0.96 | 0.211 |
+      | below all scores | 50 | 950 | 1 | 1 |
+
+      The curve climbs steeply: by an FPR of only 0.063 it has reached a TPR of 0.80. It looks
+      excellent. Keep in mind that an FPR of 0.063 here is 60 false alarms against 40 true catches.
+    confusions: "The ROC curve plots TPR against FPR, not precision against recall; that is the precision-recall curve. A point on the curve is one threshold, not one example. And the curve shows how well the model ranks cases, not whether its scores are trustworthy probabilities (that is calibration)."
+    visual:
+      kind: interactive
+      spec: "An ROC plot (FPR across, TPR up, both 0 to 1) with the dashed random diagonal. The disease-screen curve passes through (0.011, 0.50), (0.063, 0.80) and (0.211, 0.96). A threshold slider moves a dot along the curve and updates a small confusion matrix beside it."
+
+  - id: roc-auc
+    term: "ROC-AUC"
+    aliases: ["AUC", "AUROC", "area under the ROC curve"]
+    lessonId: ml-metrics-3
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [roc-curve, accuracy, class-imbalance]
+    related: [pr-curve, calibration, mean-average-precision]
+    compareWith: [roc-curve, pr-curve, calibration]
+    bridges:
+      - conceptId: roc-curve
+        relation: extends
+        sentence: "ROC-AUC squeezes the whole ROC curve into one number: the area underneath it."
+      - conceptId: accuracy
+        relation: fixes-flaw-in
+        sentence: "Unlike accuracy, it does not depend on picking a threshold, and a do-nothing 'always negative' rule scores only 0.5, however imbalanced the data."
+      - conceptId: class-imbalance
+        relation: contrasts
+        sentence: "It is often called robust to class imbalance because the class ratio does not change it; that same blindness can make it look optimistic when positives are rare."
+    definition: "The area under the ROC curve: a single number from 0 to 1 summarizing how well a classifier ranks positives above negatives across all thresholds. 0.5 is random guessing and 1.0 is perfect separation."
+    analogy: "A tournament. Pair every sick person with every healthy person, and let the model 'win' a match when it gives the sick person the higher risk score. ROC-AUC is the fraction of all matches the model wins. A coin-flipping model wins half; a perfect one wins them all."
+    analogyLimit: "Every match counts the same, including easy ones between an obviously sick and an obviously healthy person. And the tournament never asks how many healthy people there are in total, so it cannot tell you how many false alarms come with each catch when healthy people vastly outnumber sick ones."
+    simpleExplanation: |
+      ROC-AUC is the area under the ROC curve, a number from 0 to 1. It equals the chance that the
+      model gives a randomly chosen positive a higher score than a randomly chosen negative. A score of
+      1.0 means positives always rank first, and 0.5 means the ranking is no better than a coin flip.
+      Because it looks at every threshold, it lets you compare models before choosing one. It is not
+      affected by how rare the positives are, which sounds like a strength, but it means the score can
+      look excellent even when most of the model's alarms would be false.
+    deepExplanation: |
+      **The area.** The ROC curve runs inside a 1 × 1 square, so the area under it is between 0 and 1.
+      The random diagonal has area 0.5.
+
+      **The ranking meaning.** Pick one real positive and one real negative at random. Then
+
+      $$\text{AUC} = P(\text{score of the positive} > \text{score of the negative})$$
+
+      with ties counted as half a win. This is the tournament in the analogy, and it is
+      mathematically identical to a classic rank-based statistic (the Mann-Whitney U test). It shows
+      what AUC measures: **ranking**. Any change to the scores that keeps their order, such as
+      squaring them, leaves AUC unchanged. So AUC says nothing about whether a score of 0.9 really
+      means a 90% chance; that is calibration.
+
+      **Why people like it.** One number, no threshold to choose, and a meaningful floor: random
+      ranking gives 0.5 whatever the class ratio, unlike accuracy, where "always negative" can score
+      95%.
+
+      **The catch with rare positives.** Both ROC axes are computed within one class, so AUC ignores
+      the class ratio. With rare positives, that is a weakness. An FPR of 0.06 sounds tiny, but 6% of
+      a very large group of negatives can be far more false alarms than there are positives at all.
+      The ROC curve and its area stay high while precision, what users actually experience, is poor.
+      Most of the area also comes from thresholds no one would use: thresholds that flag a large share
+      of everyone. When positives are rare and you care about the top of the ranking, the area under
+      the precision-recall curve (next) is usually more informative.
+
+      **Below 0.5** means the ranking is systematically backwards; reversing the scores gives
+      $1 - \text{AUC}$.
+    example: |
+      **Counting matches.** A model scores 3 positives (0.9, 0.7, 0.4) and 4 negatives (0.8, 0.3, 0.2,
+      0.1). There are $3 \times 4 = 12$ positive-negative pairs.
+
+      - 0.9 beats all 4 negatives: 4 wins.
+      - 0.7 beats 0.3, 0.2, 0.1: 3 wins.
+      - 0.4 beats 0.3, 0.2, 0.1: 3 wins.
+
+      $\text{AUC} = 10/12 \approx 0.83$.
+
+      **Disease screen** (made-up numbers). Joining the five ROC points from the previous concept
+      with straight lines and adding up the areas underneath gives roughly 0.94. Now screen ten times
+      as many healthy people (9,500), with the same model. TPR and FPR stay the same at every
+      threshold, so AUC stays about 0.94. But at threshold 0.5 there are now 600 false alarms against
+      40 true catches: precision is $40/640 \approx 0.06$.
+    confusions: "AUC is not accuracy and not a probability that the model is right; it is the probability that a random positive outranks a random negative. 'Unaffected by class imbalance' is not the same as 'reliable under class imbalance': it stays high because it ignores the thing that gets worse. And a high AUC says nothing about calibration: scores can rank perfectly and still be poor probabilities."
+    visual:
+      kind: diagram
+      spec: "The disease-screen ROC curve with the area beneath it shaded and labelled 'AUC ≈ 0.94', and the random diagonal's triangle outlined and labelled '0.5'. Beside it, the 3-positive, 4-negative toy example as a 3 × 4 grid of match results, 10 of 12 cells ticked."
+    # From source-notes/tech_and_ml_notes.md. The third bullet is misleading (PRD Accuracy corrections).
+    notesOriginal: |
+      ROC-AUC: metric of how a binary classification model is performing
+      - judges how well the model separates the "yes" cases from the "no" cases across all possible decision thresholds
+      - robus against imbalanced dataset
+    notesCorrection: "ROC-AUC is not really robust to imbalanced data. It ignores the class ratio, which can make it look optimistic when positives are rare: a small false positive rate can still mean far more false alarms than true catches. PR-AUC (the area under the precision-recall curve) is usually more informative there."
+
+  - id: pr-curve
+    term: "Precision-recall curve"
+    aliases: ["PR curve", "PR-AUC", "area under the precision-recall curve", "AUPRC"]
+    lessonId: ml-metrics-3
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [precision-metric, recall-metric, decision-threshold, roc-curve, roc-auc]
+    related: [mean-average-precision, f1-score, class-imbalance]
+    compareWith: [roc-curve, roc-auc]
+    bridges:
+      - conceptId: roc-curve
+        relation: contrasts
+        sentence: "Like the ROC curve it sweeps the threshold, but it plots precision against recall, so false alarms are measured against the model's own positive predictions instead of against all negatives."
+      - conceptId: roc-auc
+        relation: fixes-flaw-in
+        sentence: "Its area, PR-AUC, fixes ROC-AUC's blind spot with rare positives: when false alarms swamp the true catches, precision drops and so does the score."
+    definition: "A plot of precision against recall as the decision threshold sweeps; the area under it (PR-AUC) summarizes it in one number. It is usually more informative than the ROC curve when positives are rare."
+    analogy: "Widen the fishing net one step at a time, and at each size record two things: what share of the lake's fish you now have (recall) and what share of the haul is fish rather than junk (precision). In a lake with few fish and lots of junk, widening the net soon fills the haul with junk, and this record shows it plainly."
+    analogyLimit: "Nets do not come in neat sizes, and neither do the curve's points: the curve is jagged, and different tools estimate its area in slightly different ways, so PR-AUC numbers from different software may not match exactly."
+    simpleExplanation: |
+      Each threshold gives a precision and a recall; plot one point per threshold and you get the
+      precision-recall curve, with the perfect model at the top-right corner. A model that guesses at
+      random has a precision equal to the share of positives in the data, so if only 5% are positive,
+      the random floor is 0.05, not 0.5. When positives are rare, false alarms quickly swamp the true
+      catches, precision sinks, and this curve shows it, while the ROC curve can still look excellent.
+      Its area, PR-AUC, is a one-number summary that rewards models whose top-ranked cases are mostly
+      real positives.
+    deepExplanation: |
+      **Axes.** Recall, $TP/(TP + FN)$, runs across; precision, $TP/(TP + FP)$, runs up. Lowering the
+      threshold moves you right (more recall) and usually down (less precision).
+
+      **The random floor.** A model with no skill flags positives and negatives at the same rate, so
+      its precision equals the **prevalence**, the share of positives in the data. With 5% positives,
+      a horizontal line at 0.05 is "no skill". Compare ROC, whose floor is always 0.5. A PR curve
+      therefore shows directly how far above chance the model's alarms are.
+
+      **Why it reacts to class ratio.** Precision counts false positives against true positives. Add
+      many more negatives and the false positives grow while the true positives do not, so the curve
+      drops. This is the opposite of the ROC curve, and it is the point: the PR curve reflects what
+      users experience when they act on the model's alarms. The flip side is that PR-AUC values are
+      only comparable between datasets with similar prevalence.
+
+      **Shape.** Unlike ROC, the curve need not move steadily: precision can jump up and down as the
+      threshold passes individual examples, giving a sawtooth.
+
+      **Area.** PR-AUC is usually estimated by **average precision** (AP):
+
+      $$\text{AP} = \sum_n (R_n - R_{n-1})\, P_n$$
+
+      Go through the thresholds from strict to lenient. At each one, $R_n$ and $P_n$ are the recall and
+      precision there, and $R_{n-1}$ is the recall at the previous threshold (0 before the first).
+      Each recall step is weighted by the precision reached at that step. Object detection's mAP
+      (Module 17) averages AP over all object classes.
+    example: |
+      **Disease screen** (made-up numbers), 5% positives:
+
+      | threshold | recall | precision |
+      | --- | --- | --- |
+      | 0.8 | 0.50 | $25/35 \approx 0.71$ |
+      | 0.5 | 0.80 | $40/100 = 0.40$ |
+      | 0.2 | 0.96 | $48/248 \approx 0.19$ |
+
+      AP from just these three points: $0.50 \times 0.71 + 0.30 \times 0.40 + 0.16 \times 0.19 \approx
+      0.51$, against a random floor of 0.05.
+
+      **Ten times more healthy people** (9,500, still 50 sick). False positives grow tenfold: precision
+      becomes $25/125 = 0.20$, $40/640 \approx 0.06$ and $48/2048 \approx 0.02$. AP falls to about
+      0.12, while ROC-AUC stays at about 0.94. The PR curve tells you the alarms became mostly false;
+      the ROC curve does not.
+    confusions: "The PR curve is not the ROC curve with renamed axes: precision depends on the class ratio and false positive rate does not. Its random baseline is the share of positives, not 0.5, so a PR-AUC of 0.3 can be very good on a rare-positive task. And average precision (AP) is a way of estimating PR-AUC, not the plain average of the precision values."
+    visual:
+      kind: diagram
+      spec: "Two side-by-side panels. Left: the ROC curves for the 950-healthy and 9,500-healthy versions of the screen, drawn as one identical curve. Right: their precision-recall curves, the 9,500 version far lower, with horizontal dashed no-skill lines at 0.05 and at about 0.005. Caption: 'same model, same ROC, very different precision'."
+
+  - id: calibration
+    term: "Model calibration"
+    aliases: ["probability calibration"]
+    lessonId: ml-metrics-3
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [conditional-probability, decision-threshold, roc-auc]
+    related: [logistic-regression, uncertainty-estimation, softmax, confidence-score, mean-squared-error]
+    compareWith: [roc-auc]
+    bridges:
+      - conceptId: conditional-probability
+        relation: extends
+        sentence: "Calibration is a conditional probability check: among all cases where the model said 80%, the probability of really being positive should be 80%."
+      - conceptId: roc-auc
+        relation: contrasts
+        sentence: "ROC-AUC only cares about the order of the scores; calibration cares whether the numbers themselves are right, and a model can be perfect at one and poor at the other."
+    definition: "How well a model's predicted probabilities match how often things actually happen. A well-calibrated model's '80%' predictions come true about 80% of the time."
+    analogy: "A weather forecaster is well calibrated if, of all the days she said '70% chance of rain', it rained on about 70% of them, and of all her '10%' days, about 10% were rainy. You check her not day by day but by grouping days by what she said."
+    analogyLimit: "A forecaster has years of days to check; a model needs plenty of test examples in each confidence band, or the check is mostly noise. And calibration is not usefulness: a forecaster who says '30%' every day in a city where it rains on 30% of days is perfectly calibrated and tells you nothing."
+    simpleExplanation: |
+      Many models output a number between 0 and 1 that looks like a probability. Calibration asks
+      whether you can trust it as one: gather all the cases where the model said about 80% and check
+      whether about 80% of them really were positive. A model can rank cases very well and still be
+      badly calibrated, for example by saying 99% when it should say 70%. Calibration matters whenever
+      the number itself is used, such as a doctor weighing a patient's risk or a threshold chosen from
+      the costs of each mistake.
+    deepExplanation: |
+      **Definition.** Write $\hat{p}$ ("p hat") for the model's predicted probability of the positive
+      class and $Y$ for the true label (1 for positive). The model is perfectly calibrated when
+
+      $$P(Y = 1 \mid \hat{p} = p) = p \quad \text{for every } p$$
+
+      In words: among all cases given score $p$, the share that are really positive is $p$.
+
+      **Checking it: the reliability diagram.** Sort test predictions into bins (0 to 0.1, 0.1 to
+      0.2, and so on). For each bin, plot the average predicted probability (across) against the share
+      that were really positive (up). A calibrated model lies on the diagonal. Points **below** it mean
+      **overconfident** (says 80%, right 50% of the time); points above mean underconfident. The
+      **expected calibration error** (ECE) summarizes the gaps: the average distance from the
+      diagonal, weighted by how many predictions fall in each bin.
+
+      **Ranking is not calibration.** Squaring every score keeps their order, so ROC-AUC is unchanged,
+      but the probabilities change completely. Ranking metrics cannot see calibration, and you need to
+      check it separately.
+
+      **Fixing it.** You can recalibrate a trained model on validation data without retraining it, by
+      learning a mapping from old scores to new ones that keeps their order:
+
+      - **Platt scaling:** fit a small logistic regression (Module 6) that takes the score as input.
+      - **Isotonic regression:** fit a stepwise, never-decreasing function.
+      - **Temperature scaling:** divide a network's raw outputs by one learned number before the
+        softmax (Module 8).
+
+      **Why it matters.** Large neural networks are often overconfident. If a threshold is chosen from
+      costs ("act when risk exceeds 10%"), or probabilities are shown to people, miscalibration
+      directly causes wrong decisions. The **Brier score**, the mean squared difference between the
+      predicted probability and the 0-or-1 outcome, rewards good calibration and good ranking together.
+    example: |
+      **Disease screen** (made-up numbers). Group the test patients by score:
+
+      | score band | patients | actually sick | share sick | verdict |
+      | --- | --- | --- | --- | --- |
+      | about 0.1 | 200 | 20 | 10% | well calibrated |
+      | about 0.8 | 100 | 50 | 50% | overconfident |
+
+      When this model says 80%, the truth is closer to a coin flip. A doctor who trusted the 80% would
+      overstate the risk to these patients.
+
+      **Order-preserving change.** Square every score: 0.8 becomes 0.64 and 0.1 becomes 0.01. The
+      ranking, and so ROC-AUC, is identical. But the 0.8 band now reads 0.64, nearer its true 50%,
+      while the 0.1 band now reads 0.01, far from its true 10%. Same ranking, different calibration.
+    confusions: "A confident model is not a calibrated one: saying 99% often is overconfidence unless 99% of those cases are right. High ROC-AUC or accuracy does not imply good calibration, since both ignore whether the numbers are honest probabilities. And calibration of a model is unrelated to camera calibration (Module 15), which measures a camera's lens and position."
+    visual:
+      kind: diagram
+      spec: "A reliability diagram: predicted probability across, observed share of positives up, both 0 to 1. A dashed diagonal marks perfect calibration. Bars for each score bin; the 0.1 bin sits on the diagonal and the 0.8 bin falls well below it at 0.5, shaded and labelled 'overconfident'."
+
+  - id: benchmark
+    term: "Benchmark"
+    aliases: ["benchmark dataset"]
+    lessonId: ml-metrics-3
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [train-validation-test-split, baseline]
+    related: [imagenet, accuracy, data-leakage, overfitting, bleu]
+    compareWith: [baseline]
+    bridges:
+      - conceptId: train-validation-test-split
+        relation: extends
+        sentence: "A benchmark is a test set made public and shared: everyone evaluates on the same held-out data with the same metric."
+      - conceptId: baseline
+        relation: contrasts
+        sentence: "A baseline is one simple model to beat; a benchmark is the shared arena, the data, metric and rules, in which many models are compared."
+    definition: "A standard, shared dataset plus an agreed metric that lets different models be compared fairly on the same task. Results are often collected on a public leaderboard."
+    analogy: "A standardized national exam. Every student answers the same questions and is marked the same way, so scores can be compared across schools. And just as schools can start 'teaching to the test', research can tune models to one benchmark until high scores stop meaning real skill."
+    analogyLimit: "Exam questions stay secret until the day; benchmark test sets are usually public for years, so models can be tuned on them, on purpose or by accident, for example when test examples end up in a model's training data. A high benchmark score therefore says less than a fresh exam would."
+    simpleExplanation: null
+    deepExplanation: |
+      **The problem it solves.** If team A tests its model on its own photos and team B on theirs,
+      their scores cannot be compared: one set may simply be easier. A benchmark fixes the comparison
+      by fixing everything except the model.
+
+      **What a benchmark specifies.**
+
+      1. A dataset, usually with a fixed train, validation and test split.
+      2. A metric, such as accuracy, F1, mAP or BLEU.
+      3. Rules, such as what extra training data is allowed.
+
+      ImageNet (Module 16) is the classic image-classification benchmark. Translation benchmarks score
+      systems with BLEU (next lesson).
+
+      **How benchmarks go wrong.**
+
+      - **Overfitting to the test set.** Each time researchers try an idea and keep it because the
+        test score went up, a little information about the test set leaks into the design. Over years
+        of reuse, the field as a whole can overfit the benchmark.
+      - **Contamination.** Models trained on huge scraped datasets may have seen the test questions
+        during training: a form of data leakage (Module 4).
+      - **Saturation.** When top models score near the maximum, the benchmark stops telling them
+        apart.
+      - **Mismatch.** A benchmark is a proxy. Winning on it does not guarantee doing well on your own
+        data. As Goodhart's law puts it: when a measure becomes a target, it ceases to be a good
+        measure.
+
+      The same word is used for hardware: a speed benchmark runs a fixed workload so different
+      machines can be compared.
+    example: |
+      Two teams build spam filters (made-up numbers). Team A reports 98% accuracy on 500 emails from
+      its own inbox; team B reports 94% on 500 from theirs. Team A's inbox might simply contain more
+      obvious spam, so the numbers cannot be compared.
+
+      Run both filters on one public benchmark with the same test emails and the same metric, and the
+      comparison becomes fair. Report a baseline on the same benchmark too, so readers know what
+      "doing nothing clever" scores there.
+    confusions: "A benchmark is a shared dataset and metric; a baseline is a reference model scored on it. A top benchmark score is not proof of real-world performance, because benchmarks can be overfit, contaminated or unrepresentative. And a benchmark's test set is still a test set: tuning on it makes its scores optimistic."
+
+  # ===========================================================================
+  # Lesson 4: Scoring generated text
+  # ===========================================================================
+  - id: bleu
+    term: "BLEU score"
+    aliases: ["BLEU", "Bilingual Evaluation Understudy"]
+    lessonId: ml-metrics-4
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [precision-metric, benchmark, logarithm]
+    related: [rouge, bertscore, llm-as-judge, perplexity, tokenization]
+    compareWith: [rouge, bertscore]
+    bridges:
+      - conceptId: precision-metric
+        relation: extends
+        sentence: "BLEU is precision applied to text: of the word sequences in the machine's output, what fraction also appear in a human reference translation?"
+      - conceptId: benchmark
+        relation: extends
+        sentence: "It is the metric that machine-translation benchmarks have long used to compare systems on the same test sentences."
+    definition: "A score from 0 to 1 (often shown as 0 to 100) for how closely a machine translation matches one or more human reference translations, based on how many of its short word sequences also appear in the references. A penalty stops very short outputs from scoring well."
+    analogy: "Checking a student's translation against an answer key by highlighting every word, and every run of two, three or four words, that also appears in the key. More and longer highlighted runs mean a closer match. Because only what the student wrote gets highlighted, writing three safe words could highlight everything, so the marker also deducts for answers much shorter than the key."
+    analogyLimit: "A human marker would accept a correct translation phrased differently from the key; BLEU gives no credit for a synonym or a correct but reordered sentence. It measures word overlap with the references, not meaning or fluency directly."
+    simpleExplanation: |
+      BLEU compares a machine translation with one or more human translations of the same sentence.
+      It counts how many of the output's single words, word pairs, word triples and runs of four words
+      also appear in a human version: a precision over word sequences. Matching longer sequences
+      rewards getting the word order right, not just the words. Two rules stop cheating: a word is only
+      counted as many times as it appears in the reference, and outputs shorter than the reference are
+      penalized. BLEU was designed to score a whole test set; on single sentences it is unreliable.
+    deepExplanation: |
+      **n-grams.** An **n-gram** is a run of $n$ consecutive words. "the cat sat" contains three
+      1-grams (unigrams), two 2-grams (bigrams: "the cat", "cat sat") and one 3-gram. Every word
+      counts, including small ones like "the": BLEU does not pick out keywords.
+
+      **Clipped (modified) precision.** For each $n$ from 1 to 4:
+
+      $$p_n = \frac{\text{matched } n\text{-grams in the output, each clipped}}{\text{all } n\text{-grams in the output}}$$
+
+      "Clipped" means an n-gram counts at most as many times as it appears in the reference (with
+      several references, the most times it appears in any one). Without clipping, the output "the the
+      the the" would score perfect unigram precision.
+
+      **Combining the four.** BLEU takes their **geometric mean**: multiply the four and take the
+      fourth root, $(p_1 p_2 p_3 p_4)^{1/4}$, equivalently $\exp\big(\tfrac{1}{4}\sum_n \log p_n\big)$
+      using the logarithm from Module 3. A geometric mean is dragged down hard by any small value, and
+      it is exactly 0 if any $p_n$ is 0.
+
+      **Brevity penalty.** Precision ignores missing words, so short outputs would win. With $c$ the
+      output length and $r$ the reference length (in words):
+
+      $$\text{BP} = \begin{cases} 1 & \text{if } c > r \\ e^{\,1 - r/c} & \text{if } c \le r \end{cases}$$
+
+      Here $e \approx 2.718$. The shorter the output, the smaller BP.
+
+      $$\text{BLEU} = \text{BP} \times (p_1 p_2 p_3 p_4)^{1/4}$$
+
+      **Whole test sets.** In standard use, the matched and total n-gram counts, and the lengths, are
+      summed over every sentence in the test set before dividing. A single sentence often has no
+      matching 4-gram, making its BLEU 0, so sentence-level BLEU needs a "smoothing" fix.
+
+      **Origin and limits.** BLEU was introduced by IBM researchers in 2002 as a cheap stand-in
+      ("understudy") for human judges. It cannot recognize synonyms or paraphrases, and it is only as
+      good as its references; scores are comparable only with the same references and the same
+      splitting of text into words.
+    example: |
+      **Reference:** "the cat sat on the mat" (6 words). **Output:** "the cat on the mat" (5 words).
+
+      - Unigrams: the, cat, on, the, mat all appear ("the" twice in both): $p_1 = 5/5 = 1.0$.
+      - Bigrams: "the cat", "cat on", "on the", "the mat"; all but "cat on" appear: $p_2 = 3/4 = 0.75$.
+      - Trigrams: only "on the mat" of 3 appears: $p_3 = 1/3$.
+      - 4-grams: neither "the cat on the" nor "cat on the mat" appears: $p_4 = 0$.
+
+      Full BLEU-4 is therefore 0 for this sentence, which is why BLEU is computed over whole test sets.
+      Using only unigrams and bigrams (BLEU-2): $\sqrt{1.0 \times 0.75} \approx 0.866$, and
+      $\text{BP} = e^{1 - 6/5} = e^{-0.2} \approx 0.819$, giving about $0.71$.
+
+      **The two-word trick.** Output "the cat": $p_1 = p_2 = 1$, perfect n-gram precision, but $\text{BP} = e^{1 - 6/2} = e^{-2}
+      \approx 0.14$.
+    confusions: "BLEU is precision-based, the mirror of ROUGE, which is recall-based. It is not a measure of meaning: a perfect paraphrase can score low and a fluent-looking word salad of reference phrases can score well. And scores from different references or different word-splitting setups are not comparable, so a BLEU number is meaningful mainly next to other systems on the same benchmark."
+    visual:
+      kind: diagram
+      spec: "The output 'the cat on the mat' above the reference 'the cat sat on the mat', with matching unigrams, bigrams and trigrams highlighted in three colours and the p1, p2, p3, p4 fractions listed beside them. A small curve below shows the brevity penalty e^(1 - r/c) rising from near 0 to 1 as output length approaches the reference length."
+    # From source-notes/tech_and_ml_notes.md. "Keyword" and "100% accuracy" are loose wording (the note
+    # itself says precision-based and words/phrases); the explanation teaches n-grams and n-gram
+    # precision, so no correction callout.
+    notesOriginal: |
+      BLEU (Bilingual Evaluation Understudy) Score: precision-based keyword matching metric primarily used to evaluate Machine Translation
+      - Evaluates how many of the machine translation words/phrases matches the human translation
+      - Problem: the machine translation can output a 2-word phrase, if that happens to be in the human translation, 100% accuracy
+        - Brevity Penalty: penalize if AI output is shorter than human translation
+    notesCorrection: null
+
+  - id: rouge
+    term: "ROUGE"
+    aliases: ["ROUGE score", "Recall-Oriented Understudy for Gisting Evaluation"]
+    lessonId: ml-metrics-4
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [bleu, recall-metric]
+    related: [bertscore, llm-as-judge, f1-score]
+    compareWith: [bleu]
+    bridges:
+      - conceptId: recall-metric
+        relation: extends
+        sentence: "ROUGE is recall applied to text: of the word sequences in the human reference summary, what fraction does the machine's summary include?"
+      - conceptId: bleu
+        relation: contrasts
+        sentence: "BLEU asks how much of the output appears in the reference (precision); ROUGE asks how much of the reference appears in the output (recall)."
+    definition: "A family of scores for automatic summaries that measure how much of a human-written reference summary the machine's summary covers, by counting overlapping words and word sequences. It is recall-oriented, the mirror image of BLEU."
+    analogy: "Grading a summary against the teacher's checklist of key phrases: what fraction of the checklist shows up in the student's summary? Covering more of the checklist raises the grade; extra sentences the checklist does not mention are not directly penalized."
+    analogyLimit: "A teacher recognizes a key point however it is phrased; ROUGE only counts matching words, so a good paraphrase scores low. And because pure recall ignores padding, a long summary that mentions everything can score well, which is why F1 versions of ROUGE are commonly reported."
+    simpleExplanation: null
+    deepExplanation: |
+      ROUGE was introduced in 2004 for judging automatic summaries, where the main worry is whether
+      the summary **covers** the important content of a human reference summary.
+
+      **ROUGE-N** counts n-gram overlap (an n-gram is a run of $n$ consecutive words, as in BLEU):
+
+      $$\text{ROUGE-N} = \frac{\text{reference } n\text{-grams also found in the output}}{\text{all } n\text{-grams in the reference}}$$
+
+      The denominator is the *reference*, which is what makes it recall. ROUGE-1 uses single words,
+      ROUGE-2 word pairs.
+
+      **ROUGE-L** uses the **longest common subsequence**: the longest list of words that appear in
+      both texts in the same order, though not necessarily side by side. It rewards keeping the
+      reference's sentence structure without demanding exact adjacent pairs.
+
+      **Precision and F1 versions.** Swap the denominator to the output's n-grams and you get a ROUGE
+      precision; combine both with the harmonic mean and you get a ROUGE F1, which most libraries
+      report today. Recall alone can be gamed by long outputs.
+
+      **Limits.** Like BLEU, it rewards exact word matches only, so synonyms and paraphrases score
+      poorly, and it is only as good as the reference summaries.
+    example: |
+      **Reference summary:** "police arrested two suspects downtown" (5 words).
+      **Output:** "two suspects were arrested by police" (6 words).
+
+      - **ROUGE-1:** police, arrested, two and suspects appear in the output: recall $= 4/5 = 0.80$
+        (precision $4/6 \approx 0.67$, F1 $\approx 0.73$).
+      - **ROUGE-2:** of the 4 reference pairs, only "two suspects" appears: recall $= 1/4 = 0.25$.
+      - **ROUGE-L:** the longest in-order run shared by both is "two suspects" (police and arrested
+        come in the opposite order), so recall $= 2/5 = 0.40$.
+
+      The output says the same thing, yet the scores fall as soon as order matters.
+    confusions: "ROUGE is not BLEU with a new name: BLEU divides by the output's n-grams (precision), ROUGE by the reference's (recall), and each was built for a different task, translation versus summarization. ROUGE-L's subsequence need not be adjacent words. And a high ROUGE score does not mean the summary is accurate or fluent, only that it reuses the reference's words."
+    # From source-notes/tech_and_ml_notes.md. Accurate but brief; expanded above.
+    notesOriginal: |
+      ROUGE: recall-focused and primarily used to evaluate Text Summarization
+      - Compares AI summarization to human summarization
+    notesCorrection: null
+
+  - id: bertscore
+    term: "BERTScore"
+    aliases: ["BERT score"]
+    lessonId: ml-metrics-4
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [cosine-similarity, bleu, rouge, f1-score]
+    related: [embedding, token, transformer, encoder-vs-decoder-models, pretraining, llm-as-judge, embedding-space]
+    compareWith: [bleu]
+    bridges:
+      - conceptId: cosine-similarity
+        relation: extends
+        sentence: "BERTScore compares words with cosine similarity from Module 1, applied to the vectors a language model produces for each word."
+      - conceptId: bleu
+        relation: fixes-flaw-in
+        sentence: "It fixes BLEU's and ROUGE's blindness to synonyms: 'film' and 'movie' share no letters, but their vectors point in nearly the same direction."
+      - conceptId: f1-score
+        relation: extends
+        sentence: "Like F1, it reports a precision, a recall and their harmonic mean, only with soft similarity scores in place of exact matches."
+    definition: "A text-similarity score that compares a generated text with a reference by meaning rather than exact wording. Each word is turned into a vector by a pretrained language model, and words are matched by cosine similarity."
+    analogy: "Instead of a strict answer key, a bilingual examiner pairs each word of the student's answer with the closest-meaning word in the model answer and gives partial credit for near-synonyms: 'film' for 'movie' earns almost full marks, an unrelated word almost none."
+    analogyLimit: "The examiner understands meaning; BERTScore only measures how close vectors are, and vectors can be close for words related the wrong way: opposites such as 'hot' and 'cold' appear in similar sentences and get similar vectors. Its numbers also depend on which language model is used, so scores from different setups cannot be compared."
+    simpleExplanation: |
+      BLEU and ROUGE only reward exact word matches, so a correct synonym earns nothing. BERTScore
+      first passes both texts through a pretrained language model, a large neural network trained on
+      huge amounts of text, which turns every word into a vector that reflects its meaning in that
+      sentence. It then pairs each word with the most similar word in the other text, using cosine
+      similarity. Averaging these best-match similarities gives a precision, a recall and an F1 score,
+      so 'film' can match 'movie' and earn nearly full credit.
+    deepExplanation: |
+      **Turning words into vectors.** A **language model** is a neural network (Module 8) trained on
+      large amounts of text to predict missing or next words. Along the way it learns to represent
+      each word as a vector of hundreds of numbers, an **embedding** (Module 10). BERT, released by
+      Google in 2018, is such a model; Module 11 explains how it works. Its vectors are
+      **contextual**: "bank" gets different vectors in "river bank" and "bank loan". Text is first cut
+      into **tokens**, which are words or pieces of words.
+
+      **Greedy matching.** Let the reference have token vectors $x_1, \dots, x_m$ and the generated
+      text have $\hat{y}_1, \dots, \hat{y}_k$ (the hat marks the generated side). Then
+
+      $$R = \frac{1}{m}\sum_{i=1}^{m} \max_j \cos(x_i, \hat{y}_j) \qquad P = \frac{1}{k}\sum_{j=1}^{k} \max_i \cos(x_i, \hat{y}_j)$$
+
+      For recall $R$, each reference token finds its most similar generated token ($\max_j$ means
+      "the largest over all $j$"), and the similarities are averaged. Precision $P$ does the same from
+      the generated side. Then $F = 2PR/(P + R)$, as in F1. Here $\cos$ is cosine similarity from
+      Module 1.
+
+      **Refinements.** Rare words can be weighted more heavily than common ones such as "the" (an
+      option called IDF weighting). Raw cosine similarities between contextual vectors tend to bunch
+      in a narrow, high range, so implementations offer a rescaling that spreads scores out and makes
+      them easier to read.
+
+      **Strengths and limits.** It credits paraphrases and synonyms, and it was introduced in 2019 to
+      track human judgments better than n-gram metrics. But it needs a large model to run, its numbers
+      depend on which model and settings are used, and it can miss errors that change meaning while
+      keeping vectors close, such as a dropped "not" or a swapped number.
+    example: |
+      **Reference:** "the movie was fantastic". **Output:** "the film was great".
+
+      **Exact matching:** only "the" and "was" match, so unigram precision is $2/4 = 0.5$.
+
+      **BERTScore** with made-up cosine similarities for each word's best match:
+
+      | output word | best reference match | similarity |
+      | --- | --- | --- |
+      | the | the | 0.95 |
+      | film | movie | 0.88 |
+      | was | was | 0.96 |
+      | great | fantastic | 0.83 |
+
+      $P = (0.95 + 0.88 + 0.96 + 0.83)/4 = 3.62/4 = 0.905$. Here each reference word's best match is
+      the same pair seen from the other side, so $R = 0.905$ and $F = 0.905$. Synonyms now earn most of
+      the credit instead of none.
+    confusions: "BERTScore does not compare whole-sentence vectors; it matches token by token and averages. It measures similarity of meaning to a reference, not truth: an output that confidently says the opposite can still score well if its words sit near the reference's. And it is not an LLM judging quality (LLM as judge, Module 21); no text is generated, only vectors compared."
+    visual:
+      kind: diagram
+      spec: "A grid with the output words (the, film, was, great) as rows and the reference words (the, movie, was, fantastic) as columns, each cell shaded by cosine similarity. The best match in each row is circled; the row maxima are averaged into P and the column maxima into R."
+    # From source-notes/tech_and_ml_notes.md (trailing space trimmed). Accurate but brief; expanded above.
+    notesOriginal: |
+      BERTScore: evaluation metric that favors AI semantic meaning
+      - passes both AI text and the human reference text through a pretrained language model (like BERT) to get their contextual embeddings. It then calculates the cosine similarity between the vectors of the words
+      - BLEU and ROUGE are focused on the exact wording, so if ai uses a synoym, it will receive a bad score
+    notesCorrection: null
+
+flashcards:
+  # --- true-false-positives-negatives -----------------------------------------
+  - id: true-false-positives-negatives-t2m
+    kind: term_to_meaning
+    conceptId: true-false-positives-negatives
+    front: "True and false positives and negatives"
+    back: |
+      The four outcomes of a yes-or-no prediction: TP (said yes, really yes), FP (said yes, really
+      no: a false alarm), TN (said no, really no) and FN (said no, really yes: a miss).
+
+      *Analogy:* a smoke alarm ringing for a fire, ringing for burnt toast, staying quiet on a normal
+      day, or staying quiet during a real fire.
+  - id: true-false-positives-negatives-m2t
+    kind: meaning_to_term
+    conceptId: true-false-positives-negatives
+    front: "A spam filter lets a real spam email into the inbox. This is one of the four possible outcomes of a yes-or-no prediction. Which one, and what are the four called together?"
+    back: "A false negative (the filter said 'not spam' and was wrong). Together: true and false positives and negatives."
+  - id: true-false-positives-negatives-cloze
+    kind: cloze
+    conceptId: true-false-positives-negatives
+    front: "In 'false positive', the word _____ says what the model predicted, and the word 'false' says whether it was right."
+    back: "positive (a false positive is a positive prediction that was wrong: a false alarm)"
+
+  # --- confusion-matrix -------------------------------------------------------
+  - id: confusion-matrix-t2m
+    kind: term_to_meaning
+    conceptId: confusion-matrix
+    front: "Confusion matrix"
+    back: |
+      A table counting predictions against true labels: one row per actual class, one column per
+      predicted class. The diagonal holds correct predictions; each off-diagonal cell is one kind of
+      mistake.
+
+      *Analogy:* an auditor's tally of which bin each letter landed in, by true destination.
+  - id: confusion-matrix-m2t
+    kind: meaning_to_term
+    conceptId: confusion-matrix
+    front: "A digit recognizer's results are laid out in a 10 × 10 table of counts, rows for the true digit and columns for the predicted digit; a big number in row 4, column 9 shows it often mistakes 4s for 9s. What is this table called?"
+    back: "Confusion matrix"
+  - id: confusion-matrix-cloze
+    kind: cloze
+    conceptId: confusion-matrix
+    front: "In a confusion matrix with actual classes as rows, each row sum is the number of examples that _____ belong to that class, and each column sum is the number the model assigned to it."
+    back: "really (actually) belong to that class"
+
+  # --- accuracy ---------------------------------------------------------------
+  - id: accuracy-t2m
+    kind: term_to_meaning
+    conceptId: accuracy
+    front: "Accuracy"
+    back: |
+      The fraction of all predictions that are correct: (TP + TN) / total. Misleading under class
+      imbalance, where always predicting the majority class can score very high.
+
+      *Analogy:* a desert forecaster who always says 'no rain' and is almost always right, yet useless.
+  - id: accuracy-m2t
+    kind: meaning_to_term
+    conceptId: accuracy
+    front: "A fraud model is right on 990 of 1,000 transactions, counting both the frauds it caught and the honest payments it cleared. What is the name of this 99% figure, which can be high even if the model catches no fraud at all?"
+    back: "Accuracy"
+  - id: compare-accuracy-f1-score
+    kind: compare
+    pairIds: [accuracy, f1-score]
+    front: "Accuracy vs F1 score: what is the difference?"
+    back: |
+      **Accuracy** counts all correct predictions, including true negatives, so a pile of easy
+      negatives can inflate it under imbalance. **F1** is the harmonic mean of precision and recall;
+      it ignores true negatives and is high only if the model both finds positives and avoids false
+      alarms.
+
+  # --- baseline ---------------------------------------------------------------
+  - id: baseline-t2m
+    kind: term_to_meaning
+    conceptId: baseline
+    front: "Baseline model"
+    back: |
+      A simple reference model, such as always predicting the majority class or predicting the mean,
+      that a real model must beat to be worth using.
+
+      *Analogy:* an investment fund should beat simply buying the whole market index.
+  - id: baseline-m2t
+    kind: meaning_to_term
+    conceptId: baseline
+    front: "Before celebrating a 93% accuracy, you check that the rule 'always predict the most common class' scores 95% on the same test set. What is that simple reference rule called?"
+    back: "Baseline model (here, the majority-class baseline)"
+  - id: compare-baseline-benchmark
+    kind: compare
+    pairIds: [baseline, benchmark]
+    front: "Baseline vs benchmark: what is the difference?"
+    back: |
+      A **baseline** is a simple reference *model* (majority class, predict the mean, logistic
+      regression) that your model must beat. A **benchmark** is a shared *dataset plus metric* on
+      which many models, baselines included, are compared fairly.
+
+  # --- trichotomic ------------------------------------------------------------
+  - id: trichotomic-t2m
+    kind: term_to_meaning
+    conceptId: trichotomic
+    front: "Trichotomic"
+    back: |
+      Divided into three categories. A trichotomic classification sorts each example into exactly one
+      of three classes (a dichotomic one uses two). In ML usually called three-class or ternary.
+
+      *Analogy:* a traffic light (red, amber, green) versus an on-off switch.
+  - id: trichotomic-m2t
+    kind: meaning_to_term
+    conceptId: trichotomic
+    front: "A sentiment model labels every review as negative, neutral or positive, exactly one of three categories. Which word, the three-way counterpart of 'dichotomic', describes this split?"
+    back: "Trichotomic (trichotomous)"
+
+  # --- precision-metric -------------------------------------------------------
+  - id: precision-metric-t2m
+    kind: term_to_meaning
+    conceptId: precision-metric
+    front: "Precision (metric)"
+    back: |
+      Of everything the model flagged as positive, the fraction that really is positive:
+      $TP / (TP + FP)$. "When the model says yes, how often is it right?"
+
+      *Analogy:* how much of the fishing haul is the fish you wanted, not boots.
+  - id: precision-metric-m2t
+    kind: meaning_to_term
+    conceptId: precision-metric
+    front: "A spam filter moves 200 emails to the spam folder, and 180 of them really are spam. Which metric is 180/200 = 0.90?"
+    back: "Precision (metric)"
+  - id: precision-metric-cloze
+    kind: cloze
+    conceptId: precision-metric
+    front: "Precision divides true positives by the number of _____, so it can be gamed by flagging only the single most obvious case."
+    back: "predicted positives (TP + FP: everything the model flagged)"
+  - id: compare-numeric-precision-precision-metric
+    kind: compare
+    pairIds: [numeric-precision, precision-metric]
+    front: "Precision (metric) vs numeric precision (FP32, FP16, INT8): what is the difference?"
+    back: |
+      **Precision (metric)** evaluates a classifier: TP / (TP + FP), the share of its positive
+      predictions that are right. **Numeric precision** (Module 9) is how many bits store each number
+      (FP32, FP16, BF16, INT8); fewer bits make computation faster and smaller but less exact. Same
+      word, unrelated ideas.
+  - id: compare-precision-metric-recall-metric
+    kind: compare
+    pairIds: [precision-metric, recall-metric]
+    front: "Precision vs recall: what is the difference?"
+    back: |
+      Both have TP on top. **Precision** divides by everything the model *flagged* (TP + FP): "of my
+      alarms, how many were real?" **Recall** divides by everything *really positive* (TP + FN): "of
+      the real cases, how many did I catch?" Flag more and recall rises while precision usually falls.
+
+  # --- recall-metric ----------------------------------------------------------
+  - id: recall-metric-t2m
+    kind: term_to_meaning
+    conceptId: recall-metric
+    front: "Recall (metric)"
+    back: |
+      Of all the examples that really are positive, the fraction the model caught: $TP / (TP + FN)$.
+      Also called sensitivity or the true positive rate.
+
+      *Analogy:* what share of all the lake's fish ended up in your net.
+  - id: recall-metric-m2t
+    kind: meaning_to_term
+    conceptId: recall-metric
+    front: "A screening test is given to 50 people who really have a disease, and it flags 45 of them. Which metric is 45/50 = 0.90, known in medicine as 'sensitivity'?"
+    back: "Recall (metric)"
+  - id: recall-metric-cloze
+    kind: cloze
+    conceptId: recall-metric
+    front: "A model that flags every single example as positive gets a recall of exactly _____."
+    back: "1 (100%), which is why recall must be read together with precision"
+
+  # --- f1-score ---------------------------------------------------------------
+  - id: f1-score-t2m
+    kind: term_to_meaning
+    conceptId: f1-score
+    front: "F1 score"
+    back: |
+      The harmonic mean of precision and recall: $2PR / (P + R)$, or $2TP / (2TP + FP + FN)$. High
+      only when both are high; ignores true negatives.
+
+      *Analogy:* round-trip average speed (60 there, 20 back gives 30, not 40).
+  - id: f1-score-m2t
+    kind: meaning_to_term
+    conceptId: f1-score
+    front: "A model has precision 0.40 and recall 0.80. Which single score combining the two comes out at about 0.53 rather than their ordinary average of 0.60?"
+    back: "F1 score"
+  - id: f1-score-cloze
+    kind: cloze
+    conceptId: f1-score
+    front: "F1 uses the _____ mean of precision and recall, which is pulled toward the smaller of the two."
+    back: "harmonic"
+
+  # --- decision-threshold -----------------------------------------------------
+  - id: decision-threshold-t2m
+    kind: term_to_meaning
+    conceptId: decision-threshold
+    front: "Decision threshold"
+    back: |
+      The cut-off score above which an output counts as a positive prediction. Lower it to flag more
+      (recall up, precision usually down); raise it to flag fewer.
+
+      *Analogy:* the sensitivity dial on an airport metal detector.
+  - id: decision-threshold-m2t
+    kind: meaning_to_term
+    conceptId: decision-threshold
+    front: "A fraud model outputs a risk score from 0 to 1, and the team decides that any score of 0.3 or more triggers a manual review. What is this 0.3 called?"
+    back: "Decision threshold"
+  - id: decision-threshold-cloze
+    kind: cloze
+    conceptId: decision-threshold
+    front: "Raising the decision threshold can never _____ recall, because it only ever un-flags cases."
+    back: "increase (raise)"
+
+  # --- roc-curve --------------------------------------------------------------
+  - id: roc-curve-t2m
+    kind: term_to_meaning
+    conceptId: roc-curve
+    front: "ROC curve"
+    back: |
+      A plot of true positive rate (recall) against false positive rate, one point per threshold, from
+      (0, 0) to (1, 1). The random-guess line is the diagonal; better models bulge to the top-left.
+
+      *Analogy:* recording a metal detector's catch rate and false-alarm rate at every dial setting.
+  - id: roc-curve-m2t
+    kind: meaning_to_term
+    conceptId: roc-curve
+    front: "Sweep a classifier's threshold from strict to lenient and plot, for each setting, the share of real positives caught (up) against the share of real negatives wrongly flagged (across). What is this plot called?"
+    back: "ROC curve (receiver operating characteristic curve)"
+  - id: compare-pr-curve-roc-curve
+    kind: compare
+    pairIds: [pr-curve, roc-curve]
+    front: "ROC curve vs precision-recall curve: what is the difference?"
+    back: |
+      The **ROC curve** plots recall against the false positive rate; both are computed within one
+      class, so it ignores the class ratio and its random line is the diagonal. The **PR curve** plots
+      precision against recall; precision reacts to how rare positives are, so it exposes false alarms
+      swamping true catches. Its random line sits at the share of positives.
+  - id: compare-roc-auc-roc-curve
+    kind: compare
+    pairIds: [roc-auc, roc-curve]
+    front: "ROC curve vs ROC-AUC: what is the difference?"
+    back: |
+      The **ROC curve** is the whole picture: one (FPR, TPR) point per threshold. **ROC-AUC** is one
+      number, the area under that curve (0.5 random, 1.0 perfect). Two different curves can share
+      an AUC, and you still need the curve to choose a threshold.
+
+  # --- roc-auc ----------------------------------------------------------------
+  - id: roc-auc-t2m
+    kind: term_to_meaning
+    conceptId: roc-auc
+    front: "ROC-AUC"
+    back: |
+      The area under the ROC curve, from 0 to 1: the chance that a random positive gets a higher score
+      than a random negative. 0.5 is random, 1.0 perfect. Ignores the class ratio, so it can look
+      optimistic when positives are rare.
+
+      *Analogy:* the share of sick-versus-healthy matches the model wins.
+  - id: roc-auc-m2t
+    kind: meaning_to_term
+    conceptId: roc-auc
+    front: "Which one-number summary of a classifier equals the probability that a randomly chosen positive example is scored higher than a randomly chosen negative one, with 0.5 meaning random ranking?"
+    back: "ROC-AUC (AUC, AUROC)"
+  - id: roc-auc-cloze
+    kind: cloze
+    conceptId: roc-auc
+    front: "ROC-AUC is unchanged by the class ratio, so when positives are rare, the area under the _____ curve is usually more informative."
+    back: "precision-recall (PR-AUC)"
+  - id: compare-pr-curve-roc-auc
+    kind: compare
+    pairIds: [pr-curve, roc-auc]
+    front: "ROC-AUC vs PR-AUC: which should you trust when positives are rare, and why?"
+    back: |
+      **ROC-AUC** ignores the class ratio, so it stays high even when false alarms vastly outnumber
+      true catches. **PR-AUC** uses precision, which drops as false alarms pile up, and its random
+      floor is the share of positives. With rare positives, PR-AUC is usually the more informative one.
+  - id: compare-calibration-roc-auc
+    kind: compare
+    pairIds: [calibration, roc-auc]
+    front: "ROC-AUC vs calibration: what is the difference?"
+    back: |
+      **ROC-AUC** measures *ranking*: do positives get higher scores than negatives? Any order-keeping
+      change to the scores leaves it unchanged. **Calibration** measures whether the *numbers* are
+      honest probabilities: do the '80%' cases come true 80% of the time? A model can be excellent at
+      one and poor at the other.
+
+  # --- pr-curve ---------------------------------------------------------------
+  - id: pr-curve-t2m
+    kind: term_to_meaning
+    conceptId: pr-curve
+    front: "Precision-recall curve (PR-AUC)"
+    back: |
+      Precision plotted against recall as the threshold sweeps; its area (PR-AUC, often estimated by
+      average precision) summarizes it. The random floor is the share of positives. Usually more
+      informative than ROC when positives are rare.
+
+      *Analogy:* widening a net step by step, tracking how much of the lake's fish you have and how
+      much of the haul is junk.
+  - id: pr-curve-m2t
+    kind: meaning_to_term
+    conceptId: pr-curve
+    front: "In a fraud dataset with 1% fraud, a team plots, for every threshold, the share of flagged transactions that are really fraud against the share of all frauds caught. A no-skill model would sit on a flat line at 0.01. What is this plot?"
+    back: "Precision-recall curve"
+
+  # --- calibration ------------------------------------------------------------
+  - id: calibration-t2m
+    kind: term_to_meaning
+    conceptId: calibration
+    front: "Model calibration"
+    back: |
+      How well predicted probabilities match real frequencies: of all cases given 80%, about 80%
+      should be positive. Checked with a reliability diagram; fixed with Platt, isotonic or
+      temperature scaling.
+
+      *Analogy:* a forecaster whose '70% rain' days really are rainy 70% of the time.
+  - id: calibration-m2t
+    kind: meaning_to_term
+    conceptId: calibration
+    front: "Among all the X-rays a model scored at about 0.9, only 60% actually show the disease. Which property is the model lacking: the match between its stated probabilities and real frequencies?"
+    back: "Calibration (the model is overconfident)"
+
+  # --- benchmark --------------------------------------------------------------
+  - id: benchmark-t2m
+    kind: term_to_meaning
+    conceptId: benchmark
+    front: "Benchmark"
+    back: |
+      A standard shared dataset plus an agreed metric, so different models can be compared fairly on
+      the same task, often on a public leaderboard. Can be overfit or leaked into training data.
+
+      *Analogy:* a standardized national exam, including the risk of teaching to the test.
+  - id: benchmark-m2t
+    kind: meaning_to_term
+    conceptId: benchmark
+    front: "Hundreds of image-classification papers report their score on the same public test images with the same metric, so their numbers can be compared directly. What is such a shared dataset-plus-metric called?"
+    back: "Benchmark"
+
+  # --- bleu -------------------------------------------------------------------
+  - id: bleu-t2m
+    kind: term_to_meaning
+    conceptId: bleu
+    front: "BLEU score"
+    back: |
+      A machine-translation score: clipped precision of 1- to 4-word sequences against human
+      reference translations, combined by a geometric mean and multiplied by a brevity penalty for
+      short outputs. Designed for whole test sets.
+
+      *Analogy:* highlighting every phrase of a translation that also appears in the answer key.
+  - id: bleu-m2t
+    kind: meaning_to_term
+    conceptId: bleu
+    front: "Which translation metric, introduced in 2002, measures what fraction of the output's word sequences also appear in human reference translations, and penalizes outputs shorter than the reference?"
+    back: "BLEU score"
+  - id: bleu-cloze
+    kind: cloze
+    conceptId: bleu
+    front: "BLEU multiplies the geometric mean of its n-gram precisions by a _____, so that a very short output whose few words all match cannot score highly."
+    back: "brevity penalty"
+  - id: compare-bleu-rouge
+    kind: compare
+    pairIds: [bleu, rouge]
+    front: "BLEU vs ROUGE: what is the difference?"
+    back: |
+      **BLEU** is precision-oriented: what share of the *output's* n-grams appear in the reference?
+      Built for translation, with a brevity penalty. **ROUGE** is recall-oriented: what share of the
+      *reference's* n-grams appear in the output? Built for summarization. Both count exact word
+      matches only.
+  - id: compare-bertscore-bleu
+    kind: compare
+    pairIds: [bertscore, bleu]
+    front: "BLEU vs BERTScore: what is the difference?"
+    back: |
+      **BLEU** counts exact n-gram matches, so 'film' earns nothing against 'movie'. **BERTScore**
+      turns each word into a contextual vector with a pretrained language model and matches words by
+      cosine similarity, so synonyms earn partial or near-full credit. BLEU is cheap and transparent;
+      BERTScore needs a large model and depends on which one.
+
+  # --- rouge ------------------------------------------------------------------
+  - id: rouge-t2m
+    kind: term_to_meaning
+    conceptId: rouge
+    front: "ROUGE"
+    back: |
+      A family of summarization scores measuring how much of a human reference summary the output
+      covers: ROUGE-N (n-gram recall), ROUGE-L (longest common subsequence). F1 versions are common.
+
+      *Analogy:* what share of the teacher's checklist of key phrases appears in the summary.
+  - id: rouge-m2t
+    kind: meaning_to_term
+    conceptId: rouge
+    front: "Which family of summarization metrics divides the number of reference-summary word sequences found in the machine summary by the total number in the reference, making it recall-oriented?"
+    back: "ROUGE"
+
+  # --- bertscore --------------------------------------------------------------
+  - id: bertscore-t2m
+    kind: term_to_meaning
+    conceptId: bertscore
+    front: "BERTScore"
+    back: |
+      A text-similarity score by meaning: a pretrained language model turns each token into a
+      contextual vector, each token is matched to its most similar token in the other text by cosine
+      similarity, and the matches give a precision, recall and F1.
+
+      *Analogy:* an examiner who gives partial credit for near-synonyms.
+  - id: bertscore-m2t
+    kind: meaning_to_term
+    conceptId: bertscore
+    front: "Which generated-text metric gives 'the film was great' a high score against 'the movie was fantastic' by matching each word to its closest-meaning word using vectors from a pretrained language model?"
+    back: "BERTScore"
+
+questions:
+  # ===========================================================================
+  # true-false-positives-negatives (glossary)
+  # ===========================================================================
+  - id: true-false-positives-negatives-mcq-1
+    type: mcq
+    conceptIds: [true-false-positives-negatives]
+    quickCheck: true
+    prompt: "A fraud detector, with 'fraud' as the positive class, approves a payment that later turns out to be fraud. Which outcome is this?"
+    options:
+      - text: "True positive"
+        explanation: "A true positive would mean the detector flagged the payment as fraud and it really was fraud. Here it approved it."
+      - text: "False positive"
+        explanation: "A false positive is a false alarm: flagging an honest payment as fraud. Here the detector raised no alarm at all."
+      - text: "False negative"
+        explanation: "Correct. The detector said 'negative' (not fraud) and was wrong: a miss, also called a type II error."
+      - text: "True negative"
+        explanation: "A true negative would be approving an honest payment. This payment was fraud, so approving it was a mistake."
+    correctIndex: 2
+  - id: true-false-positives-negatives-recall
+    type: recall_term
+    conceptIds: [true-false-positives-negatives]
+    prompt: "What are the four possible outcomes of a yes-or-no prediction called together, the outcomes that record what the model said and whether it was right (abbreviated TP, FP, TN and FN)?"
+    acceptedAnswers: ["true positives false positives true negatives false negatives", "true positive false positive true negative false negative", "TP FP TN FN", "true and false positives and negatives"]
+
+  # ===========================================================================
+  # confusion-matrix
+  # ===========================================================================
+  - id: confusion-matrix-mcq-1
+    type: mcq
+    conceptIds: [confusion-matrix]
+    quickCheck: true
+    prompt: "In a confusion matrix with actual classes as rows and predicted classes as columns, what do the cells on the diagonal count?"
+    options:
+      - text: "The examples the model got wrong"
+        explanation: "Mistakes sit off the diagonal, where the actual class and the predicted class differ."
+      - text: "The examples the model predicted correctly"
+        explanation: "Correct. On the diagonal the actual class and the predicted class are the same, so those predictions were right."
+      - text: "The total number of examples in each class"
+        explanation: "Class totals are the row sums, which add the correct and the incorrect cells in a row."
+      - text: "The model's confidence scores for each class"
+        explanation: "A confusion matrix holds counts of predictions, not scores. Scores are turned into predictions by a threshold first."
+    correctIndex: 1
+  - id: confusion-matrix-mcq-2
+    type: mcq
+    conceptIds: [confusion-matrix]
+    prompt: "A confusion matrix for a disease model reads, with actual classes as rows: sick row (40, 10), healthy row (60, 890), columns predicted sick then predicted healthy. How many people does the model flag as sick?"
+    options:
+      - text: "50"
+        explanation: "50 is the row sum for 'actually sick' (40 + 10): how many people are really sick, not how many were flagged."
+      - text: "40"
+        explanation: "40 is only the true positives. The flagged group also includes the 60 healthy people wrongly flagged."
+      - text: "60"
+        explanation: "60 is only the false positives. Flagged people also include the 40 sick ones correctly caught."
+      - text: "100"
+        explanation: "Correct. Flagged people are the 'predicted sick' column: 40 true positives plus 60 false positives."
+    correctIndex: 3
+  - id: confusion-matrix-recall
+    type: recall_term
+    conceptIds: [confusion-matrix]
+    prompt: "What is the table called that counts a classifier's predictions against the true labels, with correct predictions on its diagonal and each kind of mistake in its own off-diagonal cell?"
+    acceptedAnswers: ["confusion matrices", "error matrix"]
+  - id: confusion-matrix-scenario
+    type: scenario
+    conceptIds: [confusion-matrix]
+    prompt: "A five-class plant classifier scores 82% accuracy. The team wants to know whether its errors are spread evenly or concentrated, for example two similar species constantly mixed up. What should they look at?"
+    options:
+      - text: "The 5 × 5 confusion matrix, to see which actual classes are predicted as which"
+        explanation: "Correct. Large off-diagonal cells show exactly which pairs of species are being confused, which one accuracy number cannot."
+      - text: "The accuracy computed again on a bigger test set"
+        explanation: "More data would make the 82% more reliable, but it would still be one number that hides which classes are confused."
+      - text: "The training loss curve"
+        explanation: "The loss curve shows how training went over time, not which classes are mistaken for which on test data."
+      - text: "A single precision score for the whole model"
+        explanation: "Precision for one class, or one averaged number, still hides the pattern of which class is mistaken for which."
+    correctIndex: 0
+  - id: confusion-matrix-explain
+    type: explain
+    conceptIds: [confusion-matrix]
+    prompt: "Explain what a confusion matrix is, how to read its cells, rows and columns, and why it tells you more than a single accuracy number."
+    modelAnswer: "A confusion matrix is a table of counts comparing predictions with true labels: one row per actual class and one column per predicted class. The diagonal holds correct predictions, and each off-diagonal cell counts one specific kind of mistake, such as false positives versus false negatives. Row sums give how many examples really belong to each class, and column sums give how many the model assigned to each class. Unlike one accuracy number, it shows which mistakes the model makes, which matters when mistakes have different costs or when classes are imbalanced, and metrics like precision and recall are computed from its cells."
+    rubric:
+      - "Says rows are actual classes and columns are predicted classes (or notes the convention can be swapped)"
+      - "Says the diagonal counts correct predictions and off-diagonal cells count specific mistakes"
+      - "Explains that row sums are true class counts and column sums are predicted counts"
+      - "Says it reveals which kinds of mistake occur (e.g. FP vs FN, or which classes are confused), which accuracy hides"
+
+  # ===========================================================================
+  # accuracy
+  # ===========================================================================
+  - id: accuracy-mcq-1
+    type: mcq
+    conceptIds: [accuracy]
+    quickCheck: true
+    prompt: "A model makes 200 predictions: TP 30, TN 140, FP 20, FN 10. What is its accuracy?"
+    options:
+      - text: "60%"
+        explanation: "30/50 is the share of flagged cases that are right (precision), not the share of all predictions that are right."
+      - text: "75%"
+        explanation: "30/40 is the share of real positives caught (recall). Accuracy counts all correct predictions."
+      - text: "85%"
+        explanation: "Correct. (30 + 140) / 200 = 170/200 = 85%: true positives plus true negatives, over everything."
+      - text: "70%"
+        explanation: "140/200 counts only the true negatives. Accuracy adds the true positives too."
+    correctIndex: 2
+  - id: accuracy-mcq-2
+    type: mcq
+    conceptIds: [accuracy]
+    prompt: "In a dataset where 99% of transactions are honest, why is 99% accuracy not evidence of a good fraud detector?"
+    options:
+      - text: "Because accuracy can never exceed 95% on real data"
+        explanation: "Accuracy can reach 100%. The problem is what a high number means here, not a ceiling on it."
+      - text: "Because accuracy only counts the fraud cases"
+        explanation: "The opposite: accuracy counts every prediction equally, which is why the honest majority dominates it."
+      - text: "Because 99% accuracy means the model must be overfitting"
+        explanation: "Overfitting is about doing much better on training data than on new data. A lazy rule can get 99% here without any training."
+      - text: "Because the rule 'everything is honest' already scores 99% while catching no fraud"
+        explanation: "Correct. Under class imbalance the majority class dominates accuracy, so a model can look excellent while ignoring the rare class entirely."
+    correctIndex: 3
+  - id: accuracy-recall
+    type: recall_term
+    conceptIds: [accuracy]
+    prompt: "What metric is the number of correct predictions (true positives plus true negatives) divided by the total number of predictions?"
+    acceptedAnswers: ["classification accuracy"]
+  - id: accuracy-scenario
+    type: scenario
+    conceptIds: [accuracy]
+    prompt: "A balanced dataset holds 5,000 photos of cats and 5,000 of dogs, and mistaking a cat for a dog costs the same as the reverse. A teammate asks whether accuracy is a reasonable headline metric. What is the best answer?"
+    options:
+      - text: "No: accuracy is always misleading, so use only recall"
+        explanation: "Accuracy misleads under imbalance or unequal costs. Neither applies here, and recall alone ignores false alarms."
+      - text: "Yes: the classes are balanced and both mistakes cost the same, so accuracy reflects performance fairly"
+        explanation: "Correct. Accuracy's weaknesses come from a dominant class or unequal costs; with neither, it is a sensible summary."
+      - text: "No: accuracy only works for exactly two classes"
+        explanation: "Accuracy works for any number of classes: the diagonal of the confusion matrix divided by the total."
+      - text: "Yes, but only if the accuracy is measured on the training data"
+        explanation: "Training-data accuracy is optimistic, since the model may have memorized those photos. Measure on held-out test data."
+    correctIndex: 1
+  - id: accuracy-explain
+    type: explain
+    conceptIds: [accuracy]
+    prompt: "Explain what accuracy measures, describe the accuracy paradox with an example, and say when accuracy is still a good choice."
+    modelAnswer: "Accuracy is the share of all predictions that are correct: true positives plus true negatives, divided by the total. Because every example counts equally, the biggest class dominates. That causes the accuracy paradox: in a screen where 95% of people are healthy, the useless rule 'everyone is healthy' scores 95%, higher than a real model that catches most sick people but raises some false alarms and scores 93%. Accuracy is still a good choice when the classes are roughly balanced and both kinds of mistake cost about the same."
+    rubric:
+      - "Defines accuracy as (TP + TN) divided by all predictions"
+      - "Explains that each example counts equally, so the majority class dominates under imbalance"
+      - "Gives an accuracy-paradox example where always predicting the majority class beats or matches a useful model"
+      - "Says accuracy is fine when classes are balanced and mistake costs are similar"
+
+  # ===========================================================================
+  # baseline (glossary)
+  # ===========================================================================
+  - id: baseline-mcq-1
+    type: mcq
+    conceptIds: [baseline]
+    quickCheck: true
+    prompt: "A new churn model reaches 88% accuracy. 88% of customers in the test set did not churn. What does a majority-class baseline tell you?"
+    options:
+      - text: "That the model is excellent, since 88% is well above 50%"
+        explanation: "50% is the wrong yardstick here. The relevant comparison is what a no-skill rule scores on this data."
+      - text: "That the model needs more training epochs"
+        explanation: "The baseline compares performance; it does not diagnose how training was run."
+      - text: "That 'always predict no churn' also scores 88%, so the model has shown no skill yet on accuracy"
+        explanation: "Correct. The majority-class baseline scores the share of the majority class. Matching it means the model may be predicting 'no churn' for everyone."
+      - text: "That the test set must be leaking into training"
+        explanation: "Leakage shows up as implausibly good scores. Merely matching the baseline suggests the opposite problem: no real learning."
+    correctIndex: 2
+  - id: baseline-recall
+    type: recall_term
+    conceptIds: [baseline]
+    prompt: "What do we call a simple reference model, such as always predicting the most common class or always predicting the average, that a real model must beat to be worth using?"
+    acceptedAnswers: ["baseline", "a baseline", "baselines", "majority class baseline", "baseline models"]
+
+  # ===========================================================================
+  # trichotomic (glossary)
+  # ===========================================================================
+  - id: trichotomic-mcq-1
+    type: mcq
+    conceptIds: [trichotomic]
+    quickCheck: true
+    prompt: "Which task is a trichotomic classification?"
+    options:
+      - text: "Predicting tomorrow's temperature in degrees"
+        explanation: "A temperature is a number on a continuous scale, so this is regression, not classification into three categories."
+      - text: "Labelling emails as spam or not spam"
+        explanation: "Two categories make this dichotomic (binary), not trichotomic."
+      - text: "Sorting animal photos into 10 species"
+        explanation: "Ten categories make this multiclass with ten classes, not exactly three."
+      - text: "Labelling each lab result as negative, inconclusive or positive"
+        explanation: "Correct. Every example falls into exactly one of three categories: a trichotomic, or three-class, classification."
+    correctIndex: 3
+  - id: trichotomic-recall
+    type: recall_term
+    conceptIds: [trichotomic]
+    prompt: "Which word describes a split into exactly three categories, the three-way counterpart of 'dichotomic'?"
+    acceptedAnswers: ["trichotomous", "trichotomy", "trichotomic classification"]
+
+  # ===========================================================================
+  # precision-metric
+  # ===========================================================================
+  - id: precision-metric-mcq-1
+    type: mcq
+    conceptIds: [precision-metric]
+    quickCheck: true
+    prompt: "A model flags 50 photos as containing a cat. 35 of them really contain a cat, and 35 other cat photos were not flagged. What is its precision?"
+    options:
+      - text: "0.70"
+        explanation: "Correct. Precision is TP / (TP + FP) = 35 / 50 = 0.70: of the 50 flagged photos, 35 were right."
+      - text: "0.30"
+        explanation: "15 / 50 is the share of flagged photos that were wrong. Precision is the share that were right."
+      - text: "0.50"
+        explanation: "35 / 70 is the share of the 70 real cat photos (35 caught plus 35 missed) that were found. That is recall, not precision."
+      - text: "0.35"
+        explanation: "This divides 35 by 100, a total that does not appear in the problem. Precision divides by the 50 flagged photos."
+    correctIndex: 0
+  - id: precision-metric-mcq-2
+    type: mcq
+    conceptIds: [precision-metric]
+    prompt: "In Module 3's notation, which conditional probability does precision estimate?"
+    options:
+      - text: "P(predicted positive | actually positive)"
+        explanation: "This conditions on the real positives and asks how many were flagged. That is recall."
+      - text: "P(actually positive | predicted positive)"
+        explanation: "Correct. Given that the model said yes, how likely is the example to really be positive? That is precision, TP / (TP + FP)."
+      - text: "P(actually positive)"
+        explanation: "This is the share of positives in the data (the prevalence), which does not involve the model at all."
+      - text: "P(predicted positive | actually negative)"
+        explanation: "This is the false positive rate, FP / (FP + TN), used on the ROC curve."
+    correctIndex: 1
+  - id: precision-metric-recall
+    type: recall_term
+    conceptIds: [precision-metric]
+    prompt: "Which metric divides true positives by everything the model flagged as positive (TP + FP), answering 'when the model says yes, how often is it right?'"
+    acceptedAnswers: ["precision", "positive predictive value", "PPV"]
+  - id: precision-metric-scenario
+    type: scenario
+    conceptIds: [precision-metric]
+    prompt: "An email app auto-deletes anything its spam model flags, with no spam folder to check. Users furiously complain when a real email vanishes, but barely notice an occasional spam getting through. Which metric should the team prioritize?"
+    options:
+      - text: "Recall, so that nearly every spam email is caught"
+        explanation: "Chasing recall means flagging more aggressively, which deletes more real emails, exactly what users hate."
+      - text: "Accuracy, since it counts every email"
+        explanation: "Accuracy lumps both mistakes together. With most email genuine, it can stay high even while some real emails are deleted."
+      - text: "Precision, so that almost everything flagged really is spam"
+        explanation: "Correct. Here false positives (real emails deleted) are the costly mistake, and precision is the share of flagged emails that really are spam."
+      - text: "The number of emails processed per second"
+        explanation: "Speed matters for engineering, but it says nothing about which mistakes the filter makes."
+    correctIndex: 2
+  - id: precision-metric-explain
+    type: explain
+    conceptIds: [precision-metric]
+    prompt: "Explain what precision measures, how to compute it, when it is the metric to care about, and why it should not be reported alone."
+    modelAnswer: "Precision is the share of a model's positive predictions that are really positive: true positives divided by true positives plus false positives, the 'predicted positive' column of the confusion matrix. It answers 'when the model says yes, how often is it right?', and it matters most when false alarms are costly, such as a spam filter deleting real emails. It should not be reported alone because a model can make it very high by flagging only a few obvious cases while missing most positives, so it must be read with recall. It also drops when positives become rarer, even if the model is unchanged."
+    rubric:
+      - "Defines precision as TP / (TP + FP), the share of flagged cases that are really positive"
+      - "Gives a situation where false positives are the costly error (e.g. deleting real email, freezing honest cards)"
+      - "Explains it can be gamed by flagging very few cases, so it must be paired with recall"
+      - "Notes that precision depends on how common positives are (more negatives means more false alarms)"
+
+  # ===========================================================================
+  # recall-metric
+  # ===========================================================================
+  - id: recall-metric-mcq-1
+    type: mcq
+    conceptIds: [recall-metric]
+    quickCheck: true
+    prompt: "Of 80 people who really have a disease, a test flags 60. It also flags 40 healthy people. What is its recall?"
+    options:
+      - text: "0.60"
+        explanation: "60 / 100 divides by everyone flagged (60 sick plus 40 healthy). That is precision, not recall."
+      - text: "0.25"
+        explanation: "20 / 80 is the share of sick people missed. Recall is the share caught."
+      - text: "0.40"
+        explanation: "0.40 comes from the 40 healthy people flagged, who do not enter recall at all."
+      - text: "0.75"
+        explanation: "Correct. Recall is TP / (TP + FN) = 60 / 80 = 0.75: three quarters of the sick people were caught."
+    correctIndex: 3
+  - id: recall-metric-mcq-2
+    type: mcq
+    conceptIds: [recall-metric]
+    prompt: "A test set has 100 positives and 900 negatives. You add 9,000 more negatives that look like the old ones, and rerun the same model at the same threshold. What happens to recall?"
+    options:
+      - text: "It falls about tenfold, because negatives became ten times more common"
+        explanation: "That describes precision, which counts false alarms against true catches. Recall never looks at the negatives."
+      - text: "It stays about the same, because recall uses only the real positives"
+        explanation: "Correct. Recall is TP / (TP + FN), computed within the positive row of the confusion matrix, so adding negatives does not change it."
+      - text: "It rises, because the model sees more examples"
+        explanation: "The model is not retrained, and recall depends only on how many of the 100 positives are caught."
+      - text: "It becomes undefined"
+        explanation: "Recall is undefined only when there are no real positives. There are still 100."
+    correctIndex: 1
+  - id: recall-metric-recall
+    type: recall_term
+    conceptIds: [recall-metric]
+    prompt: "Which metric divides true positives by all the examples that really are positive (TP + FN), answering 'of the cases that matter, how many did the model find?'"
+    acceptedAnswers: ["recall", "sensitivity", "true positive rate", "TPR", "hit rate"]
+  - id: recall-metric-scenario
+    type: scenario
+    conceptIds: [recall-metric]
+    prompt: "A first-round cancer screen sends anyone it flags for a cheap, harmless follow-up test. A missed cancer can be fatal. Which metric matters most for the screen?"
+    options:
+      - text: "Recall, so that as few real cancers as possible are missed"
+        explanation: "Correct. Misses (false negatives) are the costly error here, and false alarms only cost a cheap follow-up, so you want the share of real cancers caught to be high."
+      - text: "Precision, so that almost everyone flagged really has cancer"
+        explanation: "High precision would mean flagging cautiously, which misses more cancers. False alarms here only cost a cheap test."
+      - text: "Accuracy, because it summarizes everything"
+        explanation: "Cancers are rare in a screened population, so accuracy is dominated by the healthy majority and can hide missed cancers."
+      - text: "Specificity, the share of healthy people correctly cleared"
+        explanation: "Specificity protects against false alarms, the cheaper mistake here. The priority is not missing real cases."
+    correctIndex: 0
+  - id: recall-metric-explain
+    type: explain
+    conceptIds: [recall-metric]
+    prompt: "Explain what recall measures, how it differs from precision, when it is the metric to prioritize, and how it can be gamed."
+    modelAnswer: "Recall is the share of real positives that the model catches: true positives divided by true positives plus false negatives, the 'actually positive' row of the confusion matrix. Precision has the same numerator but divides by everything the model flagged, so precision asks how many alarms are real while recall asks how many real cases raised an alarm. Recall matters when misses are costly, such as an undetected disease. It can be gamed by flagging everything, which gives perfect recall and terrible precision, so the two are read together."
+    rubric:
+      - "Defines recall as TP / (TP + FN), the share of real positives caught"
+      - "Contrasts it with precision: same numerator, but divides by real positives instead of predicted positives"
+      - "Gives a situation where false negatives (misses) are the costly error"
+      - "Notes that flagging everything gives perfect recall, so it must be paired with precision"
+
+  # ===========================================================================
+  # f1-score
+  # ===========================================================================
+  - id: f1-score-mcq-1
+    type: mcq
+    conceptIds: [f1-score]
+    quickCheck: true
+    prompt: "Model A has precision 0.9 and recall 0.1. Model B has precision 0.5 and recall 0.5. Which has the higher F1 score?"
+    options:
+      - text: "Model A, because its precision is so high"
+        explanation: "F1 is dragged toward the lower value. A's F1 is 2 × 0.9 × 0.1 / 1.0 = 0.18."
+      - text: "They tie, because both pairs average to 0.5"
+        explanation: "Their ordinary averages tie, but F1 uses the harmonic mean, which punishes imbalance between the two."
+      - text: "Model B, because F1 is high only when precision and recall are both decent"
+        explanation: "Correct. B's F1 is 0.5, while A's is only 0.18: the harmonic mean is pulled toward A's tiny recall."
+      - text: "It cannot be compared without the number of true negatives"
+        explanation: "F1 never uses true negatives; precision and recall are all it needs."
+    correctIndex: 2
+  - id: f1-score-mcq-2
+    type: mcq
+    conceptIds: [f1-score]
+    prompt: "F1 is a mean of precision and recall, but not the ordinary average from Module 3. What does using the harmonic mean change?"
+    options:
+      - text: "It always gives the same result as the ordinary average"
+        explanation: "They agree only when precision equals recall. Otherwise the harmonic mean is smaller."
+      - text: "It lets the larger of the two values dominate"
+        explanation: "The reverse is true: the harmonic mean is pulled toward the smaller value."
+      - text: "It makes the score depend on the number of true negatives"
+        explanation: "Neither mean involves true negatives; F1 is built only from TP, FP and FN."
+      - text: "It is pulled toward the smaller value, so one weak number cannot be hidden by a strong one"
+        explanation: "Correct. With precision 0.05 and recall 1.0 the ordinary average is 0.525, but F1 is about 0.095."
+    correctIndex: 3
+  - id: f1-score-recall
+    type: recall_term
+    conceptIds: [f1-score]
+    prompt: "Which single score is the harmonic mean of precision and recall, 2PR / (P + R)?"
+    acceptedAnswers: ["F1", "F-measure", "F-score", "F1-score", "F one score"]
+  - id: f1-score-scenario
+    type: scenario
+    conceptIds: [f1-score]
+    prompt: "A team compares two defect detectors on a dataset where 2% of parts are defective. Missing defects and raising false alarms matter roughly equally, and they want one number to rank the detectors. Which should they use?"
+    options:
+      - text: "F1 score, which balances precision and recall and ignores the mass of easy non-defective parts"
+        explanation: "Correct. F1 needs both precision and recall to be good, and true negatives, which dominate here, cannot inflate it."
+      - text: "Accuracy, since it is one number"
+        explanation: "With 98% non-defective parts, 'nothing is defective' scores 98% accuracy, so accuracy cannot rank the detectors meaningfully."
+      - text: "Recall alone"
+        explanation: "Recall ignores false alarms, which the team cares about equally; flagging every part would win."
+      - text: "Precision alone"
+        explanation: "Precision ignores misses; flagging only the single most obvious defect could win."
+    correctIndex: 0
+  - id: f1-score-explain
+    type: explain
+    conceptIds: [f1-score]
+    prompt: "Explain what the F1 score is, why it uses the harmonic mean, and one limitation to keep in mind."
+    modelAnswer: "F1 combines precision and recall into one number: 2 × precision × recall / (precision + recall), which also equals 2TP / (2TP + FP + FN). It uses the harmonic mean because that is pulled toward the smaller value, so a model cannot score well by maximizing one of the two and neglecting the other: precision 0.05 with recall 1.0 gives an F1 under 0.1, while the ordinary average would be over 0.5. Limitations: it weights precision and recall equally, which is wrong when one mistake costs more (the F-beta score adjusts this), it ignores true negatives, and it depends on the chosen threshold."
+    rubric:
+      - "Gives F1 as the harmonic mean of precision and recall (2PR / (P + R))"
+      - "Explains that the harmonic mean is dominated by the lower value, so both must be high"
+      - "Illustrates with numbers or a case where the ordinary average would mislead"
+      - "Names a limitation: equal weighting of precision and recall, ignoring true negatives, or dependence on the threshold"
+
+  # ===========================================================================
+  # decision-threshold
+  # ===========================================================================
+  - id: decision-threshold-mcq-1
+    type: mcq
+    conceptIds: [decision-threshold]
+    quickCheck: true
+    prompt: "A classifier flags a case when its score is at least the threshold. What usually happens if you lower the threshold from 0.5 to 0.2?"
+    options:
+      - text: "Fewer cases are flagged, so precision rises and recall falls"
+        explanation: "That is what raising the threshold does. Lowering it lets more scores clear the bar."
+      - text: "More cases are flagged, so recall rises and precision usually falls"
+        explanation: "Correct. More real positives are caught, but more false alarms come with them."
+      - text: "Nothing changes until the model is retrained"
+        explanation: "The threshold is applied after the model scores each case, so changing it changes predictions immediately, without retraining."
+      - text: "Accuracy is guaranteed to improve"
+        explanation: "Accuracy can go up or down. In a rare-positive screen, the extra false alarms often lower it."
+    correctIndex: 1
+  - id: decision-threshold-mcq-2
+    type: mcq
+    conceptIds: [decision-threshold]
+    prompt: "Logistic regression (Module 6) outputs a probability, such as 0.73. How does the decision threshold relate to that output?"
+    options:
+      - text: "The threshold is one of the weights learned during training"
+        explanation: "The weights produce the probability. The threshold is a separate rule chosen afterwards, usually on validation data."
+      - text: "The threshold replaces the probability, so the model no longer outputs one"
+        explanation: "The probability is still there; the threshold only decides how to act on it."
+      - text: "The threshold is a separate rule that turns the probability into a yes or no, and it can be changed without retraining"
+        explanation: "Correct. 'Predict positive if the probability is at least t' sits on top of the trained model, so t can be tuned to the costs of each mistake."
+      - text: "The threshold must always be exactly 0.5 for logistic regression"
+        explanation: "0.5 is only a default. A lower or higher threshold is better whenever one kind of mistake costs more."
+    correctIndex: 2
+  - id: decision-threshold-recall
+    type: recall_term
+    conceptIds: [decision-threshold]
+    prompt: "What is the cut-off called that turns a classifier's score into a yes-or-no prediction, so that every score at or above it counts as positive?"
+    acceptedAnswers: ["threshold", "classification threshold", "cutoff", "cut-off", "probability threshold"]
+  - id: decision-threshold-scenario
+    type: scenario
+    conceptIds: [decision-threshold]
+    prompt: "A bank's fraud model runs at threshold 0.5 and misses too much fraud. Investigating a flagged transaction is cheap, and a missed fraud is very expensive. Retraining is not possible this quarter. What should the team do?"
+    options:
+      - text: "Raise the threshold to 0.8 so that only very suspicious transactions are flagged"
+        explanation: "A higher threshold flags fewer transactions, so even more fraud would be missed."
+      - text: "Keep 0.5, because it is the correct threshold for probabilities"
+        explanation: "0.5 is a default, not a rule. With misses far costlier than investigations, a lower threshold fits better."
+      - text: "Report accuracy instead, which will look better"
+        explanation: "Changing the reported metric does not catch more fraud; it only hides the problem."
+      - text: "Lower the threshold, chosen on validation data, to catch more fraud at the cost of more cheap investigations"
+        explanation: "Correct. Lowering the threshold raises recall without retraining. Choosing it on validation data keeps the test set honest."
+    correctIndex: 3
+  - id: decision-threshold-explain
+    type: explain
+    conceptIds: [decision-threshold]
+    prompt: "Explain what a decision threshold is, how moving it trades precision against recall, and how you should choose one."
+    modelAnswer: "Most classifiers output a score such as a probability, and the decision threshold is the cut-off above which the score counts as a positive prediction. Lowering it flags more cases, so recall rises (it can never fall) while false positives increase and precision usually falls; raising it does the reverse. The default of 0.5 is not special. You should choose the threshold on validation data, not the test set, based on the costs of each mistake or a target such as 'recall at least 95%'. The threshold is separate from the model, so it can be changed without retraining."
+    rubric:
+      - "Defines the threshold as the cut-off that turns a score into a positive or negative prediction"
+      - "Explains that lowering it raises recall and usually lowers precision (and raising it does the opposite)"
+      - "Says 0.5 is only a default and the choice should reflect the costs of false positives versus false negatives"
+      - "Says to choose it on validation data (not the test set), without retraining the model"
+
+  # ===========================================================================
+  # roc-curve
+  # ===========================================================================
+  - id: roc-curve-mcq-1
+    type: mcq
+    conceptIds: [roc-curve]
+    quickCheck: true
+    prompt: "On an ROC curve, where does a model that guesses at random lie?"
+    options:
+      - text: "In the top-left corner"
+        explanation: "The top-left corner, every positive caught with no false alarms, is where a perfect model goes."
+      - text: "Along a horizontal line at the share of positives"
+        explanation: "That is the random line on a precision-recall curve, not on an ROC curve."
+      - text: "On the diagonal from the bottom-left corner to the top-right corner"
+        explanation: "Correct. A random model flags the same share of positives and negatives, so its true positive rate equals its false positive rate."
+      - text: "In the bottom-right corner"
+        explanation: "The bottom-right would mean flagging every negative and no positive: perfectly backwards, not random."
+    correctIndex: 2
+  - id: roc-curve-mcq-2
+    type: mcq
+    conceptIds: [roc-curve]
+    prompt: "How are the two axes of an ROC curve computed from the confusion matrix?"
+    options:
+      - text: "Up: TP / (TP + FN), the true positive rate. Across: FP / (FP + TN), the false positive rate"
+        explanation: "Correct. Each axis uses one row of the confusion matrix: real positives for the vertical axis, real negatives for the horizontal one."
+      - text: "Up: TP / (TP + FP), precision. Across: TP / (TP + FN), recall"
+        explanation: "Precision against recall is the precision-recall curve. The ROC curve uses the false positive rate instead of precision."
+      - text: "Up: accuracy. Across: the threshold"
+        explanation: "The threshold is not an axis; each threshold becomes one point on the curve. Accuracy is not plotted."
+      - text: "Up: TN / (TN + FP). Across: FN / (FN + TP)"
+        explanation: "These are specificity and the miss rate. The ROC curve plots the true positive rate against the false positive rate."
+    correctIndex: 0
+  - id: roc-curve-recall
+    type: recall_term
+    conceptIds: [roc-curve]
+    prompt: "What is the plot called that shows a classifier's true positive rate against its false positive rate, one point for every possible threshold?"
+    acceptedAnswers: ["ROC", "receiver operating characteristic", "receiver operating characteristic curve", "ROC plot"]
+  - id: roc-curve-scenario
+    type: scenario
+    conceptIds: [roc-curve]
+    prompt: "Two credit-risk models are being compared, but the bank has not yet decided how strict its approval threshold will be. The team wants to see how each model trades catching risky borrowers against wrongly flagging safe ones, at every possible threshold. What should they plot?"
+    options:
+      - text: "Each model's accuracy at threshold 0.5"
+        explanation: "That shows one threshold only, and accuracy hides which kind of mistake is made."
+      - text: "Each model's ROC curve"
+        explanation: "Correct. An ROC curve shows the true positive rate against the false positive rate for every threshold, so the trade-offs can be compared before a threshold is fixed."
+      - text: "Each model's confusion matrix at threshold 0.5"
+        explanation: "A confusion matrix describes a single threshold, and the threshold has not been chosen yet."
+      - text: "Each model's training loss over time"
+        explanation: "The loss curve describes training progress, not the error trade-off on test data."
+    correctIndex: 1
+  - id: roc-curve-explain
+    type: explain
+    conceptIds: [roc-curve]
+    prompt: "Explain how an ROC curve is built, what its axes, corners and diagonal mean, and why it is unaffected by the class ratio."
+    modelAnswer: "An ROC curve is built by sweeping the decision threshold from strict to lenient and, at each threshold, plotting the true positive rate TP / (TP + FN), which is recall, against the false positive rate FP / (FP + TN). It runs from (0, 0), where nothing is flagged, to (1, 1), where everything is flagged. The diagonal is random guessing, and the closer the curve gets to the top-left corner, the better the model separates the classes. Because the true positive rate uses only the real positives and the false positive rate only the real negatives, adding more negatives of the same kind leaves the curve unchanged; that also means it hides how many false alarms you would get when negatives vastly outnumber positives."
+    rubric:
+      - "Says each point is one threshold, found by sweeping the threshold"
+      - "Names the axes: true positive rate (recall) against false positive rate, FP / (FP + TN)"
+      - "Explains the diagonal as random guessing and the top-left corner as perfect"
+      - "Explains that each rate is computed within one class, so the class ratio does not move the curve (and hides false-alarm counts)"
+
+  # ===========================================================================
+  # roc-auc
+  # ===========================================================================
+  - id: roc-auc-mcq-1
+    type: mcq
+    conceptIds: [roc-auc]
+    quickCheck: true
+    prompt: "A classifier has a ROC-AUC of 0.80. What does that mean?"
+    options:
+      - text: "It is correct on 80% of examples"
+        explanation: "That would be accuracy. AUC is about ranking, not about the share of correct predictions at any threshold."
+      - text: "80% of its alarms are real positives"
+        explanation: "That would be precision at some threshold. AUC does not fix a threshold."
+      - text: "It catches 80% of the positives"
+        explanation: "That would be recall at some threshold. AUC summarizes all thresholds at once."
+      - text: "A randomly chosen positive gets a higher score than a randomly chosen negative 80% of the time"
+        explanation: "Correct. AUC is the probability that the model ranks a random positive above a random negative."
+    correctIndex: 3
+  - id: roc-auc-mcq-2
+    type: mcq
+    conceptIds: [roc-auc]
+    prompt: "A note says ROC-AUC is 'robust against imbalanced datasets'. On a fraud task with 0.1% fraud, a model has ROC-AUC 0.97. What is the most accurate reading?"
+    options:
+      - text: "The model is excellent: AUC is unaffected by imbalance, so 0.97 means few problems in practice"
+        explanation: "AUC is unaffected by the class ratio because it ignores it. A tiny false positive rate on a huge number of honest transactions can still mean most alarms are false."
+      - text: "The ranking is good, but AUC ignores the class ratio, so most flagged transactions may still be honest; check precision or PR-AUC"
+        explanation: "Correct. With rare positives, AUC can look optimistic. PR-AUC and precision show how many of the alarms are real."
+      - text: "AUC cannot be computed when one class is below 1%"
+        explanation: "AUC can be computed as long as both classes are present; the issue is what it hides, not whether it exists."
+      - text: "0.97 proves the model is well calibrated"
+        explanation: "AUC only measures ranking. Calibration, whether the scores are honest probabilities, has to be checked separately."
+    correctIndex: 1
+  - id: roc-auc-recall
+    type: recall_term
+    conceptIds: [roc-auc]
+    prompt: "What is the name of the single number from 0 to 1, with 0.5 meaning random, that measures the area under a curve of true positive rate against false positive rate?"
+    acceptedAnswers: ["AUC", "AUROC", "ROC AUC", "area under the ROC curve"]
+  - id: roc-auc-scenario
+    type: scenario
+    conceptIds: [roc-auc]
+    prompt: "Researchers want to compare three disease-risk models across hospitals whose disease rates vary from 10% to 40%, before any hospital picks a threshold. They care about how well each model ranks sick patients above healthy ones. Which single number fits best?"
+    options:
+      - text: "ROC-AUC, which summarizes ranking quality over all thresholds and does not shift with the class ratio"
+        explanation: "Correct. Here the goal is comparing ranking ability across different disease rates with no threshold chosen, which is exactly what ROC-AUC measures. Positives are not rare, so its optimism problem is mild."
+      - text: "Accuracy at threshold 0.5"
+        explanation: "No threshold has been picked, and accuracy shifts with each hospital's disease rate, so it would not compare fairly."
+      - text: "Precision at threshold 0.5"
+        explanation: "Precision depends on both the threshold and the disease rate, which varies from hospital to hospital."
+      - text: "The number of patients each model flags"
+        explanation: "How many are flagged depends on the threshold and says nothing about whether the right patients are ranked highest."
+    correctIndex: 0
+  - id: roc-auc-explain
+    type: explain
+    conceptIds: [roc-auc]
+    prompt: "Explain what ROC-AUC measures, including its ranking interpretation, and why it can look optimistic when positives are rare."
+    modelAnswer: "ROC-AUC is the area under the ROC curve, between 0 and 1, where 0.5 is random and 1.0 is perfect. It equals the probability that a randomly chosen positive gets a higher score than a randomly chosen negative, so it measures how well the model ranks positives above negatives across all thresholds, without choosing one. Because both ROC axes are computed within one class, it ignores the class ratio. When positives are rare, a small false positive rate applied to a huge number of negatives can still mean far more false alarms than true catches, yet the AUC stays high. PR-AUC, which uses precision, is usually more informative there."
+    rubric:
+      - "Defines it as the area under the ROC curve, with 0.5 random and 1.0 perfect"
+      - "Gives the ranking interpretation: probability a random positive scores above a random negative"
+      - "Explains that it ignores the class ratio because each axis uses only one class"
+      - "Explains that with rare positives a small false positive rate still means many false alarms, so PR-AUC is usually more informative"
+
+  # ===========================================================================
+  # pr-curve
+  # ===========================================================================
+  - id: pr-curve-mcq-1
+    type: mcq
+    conceptIds: [pr-curve]
+    quickCheck: true
+    prompt: "In a dataset where 5% of examples are positive, where does a no-skill (random) model sit on a precision-recall curve?"
+    options:
+      - text: "On the diagonal from the bottom-left to the top-right"
+        explanation: "The diagonal is the random line on an ROC curve. On a precision-recall curve, a random model's precision is flat."
+      - text: "On a horizontal line at precision 0.5"
+        explanation: "0.5 would be right only if half the examples were positive. A random model's precision equals the share of positives."
+      - text: "In the top-right corner"
+        explanation: "The top-right corner, perfect precision and perfect recall, is where a perfect model goes."
+      - text: "On a horizontal line at precision 0.05"
+        explanation: "Correct. Flagging at random, the flagged group has the same mix as the data, so precision is the share of positives: 5%."
+    correctIndex: 3
+  - id: pr-curve-mcq-2
+    type: mcq
+    conceptIds: [pr-curve]
+    prompt: "The same model is tested on two versions of a dataset: one with 950 negatives and one with 9,500 similar negatives, 50 positives in each. How do the curves compare?"
+    options:
+      - text: "The ROC curve stays the same, while the precision-recall curve drops"
+        explanation: "Correct. True and false positive rates do not depend on the class ratio, but precision falls as false alarms grow tenfold relative to true catches."
+      - text: "Both curves stay the same"
+        explanation: "The ROC curve does, but precision counts false positives against true positives, so it falls when negatives are ten times more common."
+      - text: "The precision-recall curve stays the same, while the ROC curve drops"
+        explanation: "This is the reverse: it is the ROC curve that ignores the class ratio."
+      - text: "Both curves drop by the same amount"
+        explanation: "The ROC curve does not move at all, because each of its axes is computed within one class."
+    correctIndex: 0
+  - id: pr-curve-recall
+    type: recall_term
+    conceptIds: [pr-curve]
+    prompt: "What is the plot called that shows, for every threshold, the share of flagged cases that are real against the share of real cases flagged, and whose area is usually more informative than ROC-AUC when positives are rare?"
+    acceptedAnswers: ["PR curve", "precision recall curve", "PR-AUC", "precision-recall plot", "PR plot"]
+  - id: pr-curve-scenario
+    type: scenario
+    conceptIds: [pr-curve]
+    prompt: "A security team's intrusion detector sees about 1 attack per 10,000 network events. Analysts can only investigate a few alerts a day, so they care most about whether the top alerts are real attacks. Which evaluation should they rely on?"
+    options:
+      - text: "ROC-AUC, because it is unaffected by the class ratio"
+        explanation: "Being unaffected by the ratio is the problem here: with attacks this rare, ROC-AUC can be near perfect while most alerts are false."
+      - text: "Accuracy, because it counts all events"
+        explanation: "Saying 'no attack' for every event already scores 99.99% accuracy, so accuracy cannot tell good detectors from useless ones."
+      - text: "The precision-recall curve and its area, PR-AUC"
+        explanation: "Correct. With extremely rare positives and limited analyst time, precision, the share of alerts that are real, is what matters, and the PR curve shows it at every threshold."
+      - text: "The ROC curve plotted on a log scale"
+        explanation: "Changing the axis scale does not add the missing information: the ROC curve still never compares false alarms with true catches."
+    correctIndex: 2
+  - id: pr-curve-explain
+    type: explain
+    conceptIds: [pr-curve]
+    prompt: "Explain what a precision-recall curve shows, what its random baseline is, and why it is often preferred over the ROC curve when positives are rare."
+    modelAnswer: "A precision-recall curve plots precision against recall as the threshold sweeps, and its area, PR-AUC, is usually estimated by average precision. A random model's precision equals the share of positives in the data, so the no-skill line is horizontal at that value, for example 0.05 when 5% are positive, instead of the ROC curve's 0.5. Precision counts false alarms against true catches, so when negatives are far more common, false alarms pile up and the curve drops, which reflects what users experience when they act on alerts. The ROC curve ignores the class ratio and can look excellent in the same situation, so PR curves are usually more informative when positives are rare, though PR-AUC values are only comparable across datasets with similar class ratios."
+    rubric:
+      - "Says it plots precision against recall across thresholds, with PR-AUC (or average precision) as its area"
+      - "States the random baseline equals the share of positives, not 0.5"
+      - "Explains precision falls when false alarms outnumber true catches, so the curve reacts to the class ratio"
+      - "Contrasts with ROC, which ignores the class ratio and can look optimistic with rare positives"
+
+  # ===========================================================================
+  # calibration
+  # ===========================================================================
+  - id: calibration-mcq-1
+    type: mcq
+    conceptIds: [calibration]
+    quickCheck: true
+    prompt: "A weather model is well calibrated. On all the days it says '30% chance of rain', what should you observe?"
+    options:
+      - text: "It never rains on those days, since 30% is below 50%"
+        explanation: "A 30% forecast is not a prediction of 'no rain'. If it never rained, the 30% would be overstating the chance."
+      - text: "It rains on about 30% of those days"
+        explanation: "Correct. Calibration means stated probabilities match real frequencies when you group predictions by what was said."
+      - text: "It rains for about 30% of the hours on each of those days"
+        explanation: "The forecast is about whether it rains on the day, and calibration is checked across many such days."
+      - text: "The model is right on 30% of all days"
+        explanation: "That would be an accuracy figure. Calibration compares each stated probability with how often the event happened."
+    correctIndex: 1
+  - id: calibration-mcq-2
+    type: mcq
+    conceptIds: [calibration]
+    prompt: "You square every score a model outputs (0.8 becomes 0.64, 0.1 becomes 0.01). What happens to its ROC-AUC and its calibration?"
+    options:
+      - text: "Both stay exactly the same"
+        explanation: "ROC-AUC stays the same, but the scores themselves change, so whether they match real frequencies changes too."
+      - text: "Both change"
+        explanation: "Squaring keeps the scores in the same order, and ROC-AUC depends only on that order, so it cannot change."
+      - text: "ROC-AUC changes, calibration stays the same"
+        explanation: "This is the reverse: the ranking is untouched, while the probability values are not."
+      - text: "ROC-AUC stays the same, because the order is unchanged, but calibration changes, because the numbers changed"
+        explanation: "Correct. AUC measures ranking only; calibration asks whether the numbers are honest probabilities, so the two must be checked separately."
+    correctIndex: 3
+  - id: calibration-recall
+    type: recall_term
+    conceptIds: [calibration]
+    prompt: "What is the name for how well a model's predicted probabilities match real frequencies, so that cases scored at 80% turn out positive about 80% of the time?"
+    acceptedAnswers: ["calibration", "probability calibration", "calibrated", "well calibrated"]
+  - id: calibration-scenario
+    type: scenario
+    conceptIds: [calibration]
+    prompt: "A hospital will start a costly treatment for any patient whose predicted risk exceeds 20%, so the risk numbers themselves drive decisions. The model has excellent ROC-AUC. What else must be checked before deployment?"
+    options:
+      - text: "Nothing: excellent ROC-AUC guarantees the risk numbers are right"
+        explanation: "ROC-AUC only checks ranking. A model can rank perfectly while saying 40% for patients whose true risk is 10%."
+      - text: "Its accuracy at threshold 0.5"
+        explanation: "The hospital's rule uses 20%, and accuracy at 0.5 says nothing about whether a stated 20% risk is honest."
+      - text: "Its calibration, for example with a reliability diagram on validation data"
+        explanation: "Correct. Because a fixed probability (20%) triggers treatment, the predicted risks must match real frequencies, which is calibration."
+      - text: "How fast it computes a prediction"
+        explanation: "Speed matters for deployment, but it cannot reveal whether the risk numbers are trustworthy."
+    correctIndex: 2
+  - id: calibration-explain
+    type: explain
+    conceptIds: [calibration]
+    prompt: "Explain what calibration means, how you would check it, why it is different from ROC-AUC, and how a miscalibrated model can be fixed."
+    modelAnswer: "A model is calibrated when its predicted probabilities match real frequencies: among all cases scored around 80%, about 80% are really positive. You check it with a reliability diagram: group predictions into score bins and compare each bin's average predicted probability with the share that were actually positive; points below the diagonal mean overconfidence. It is different from ROC-AUC because AUC depends only on the order of the scores, so a model can rank perfectly and still have badly wrong probabilities. It can be fixed after training, on validation data, with an order-preserving recalibration such as Platt scaling, isotonic regression or temperature scaling."
+    rubric:
+      - "Defines calibration: predicted probabilities match observed frequencies (80% predictions come true about 80% of the time)"
+      - "Describes checking with a reliability diagram or binning predictions and comparing with outcomes"
+      - "Explains that ROC-AUC measures only ranking, so good AUC does not imply good calibration"
+      - "Names a fix applied after training, such as Platt scaling, isotonic regression or temperature scaling"
+
+  # ===========================================================================
+  # benchmark (glossary)
+  # ===========================================================================
+  - id: benchmark-mcq-1
+    type: mcq
+    conceptIds: [benchmark]
+    quickCheck: true
+    prompt: "A model tops a famous benchmark's leaderboard, but performs poorly on a company's own data. Which explanation fits best?"
+    options:
+      - text: "Benchmarks are tested on training data, so their scores mean nothing"
+        explanation: "Benchmarks use held-out test sets. Their scores do mean something, just less than they seem."
+      - text: "The benchmark must have used the wrong metric"
+        explanation: "The metric may be fine. The gap comes from what the benchmark data represents and how it has been used."
+      - text: "Leaderboard scores are always inflated by exactly the size of the test set"
+        explanation: "There is no such fixed rule. The inflation, when it happens, comes from reuse, contamination or mismatch."
+      - text: "Benchmarks are proxies: years of tuning on the same public test set, or a mismatch with the company's data, can make scores overstate real-world performance"
+        explanation: "Correct. Overfitting to a reused benchmark, test data leaking into training, and differences from real data all make benchmark scores optimistic."
+    correctIndex: 3
+  - id: benchmark-recall
+    type: recall_term
+    conceptIds: [benchmark]
+    prompt: "What do we call a standard, shared dataset plus an agreed metric that lets different models be compared fairly on the same task, often with a public leaderboard?"
+    acceptedAnswers: ["benchmarks", "benchmark dataset"]
+
+  # ===========================================================================
+  # bleu
+  # ===========================================================================
+  - id: bleu-mcq-1
+    type: mcq
+    conceptIds: [bleu]
+    quickCheck: true
+    prompt: "Why does BLEU include a brevity penalty?"
+    options:
+      - text: "Because its n-gram counts are precisions, so a very short output whose few words all match would otherwise score near perfectly"
+        explanation: "Correct. Precision ignores what the output left out, so without the penalty a two-word output that happens to match could score 100%."
+      - text: "Because longer translations are always worse"
+        explanation: "The penalty applies only to outputs shorter than the reference; it does not punish length."
+      - text: "Because BLEU measures recall, which favours short outputs"
+        explanation: "BLEU is precision-based. Recall would naturally punish short outputs, which is why ROUGE has no such penalty."
+      - text: "Because it stops the output from repeating the same word"
+        explanation: "Repetition is handled by clipping: each word counts only as often as it appears in the reference."
+    correctIndex: 0
+  - id: bleu-mcq-2
+    type: mcq
+    conceptIds: [bleu]
+    prompt: "BLEU builds on precision from earlier in this module. What exactly is it the precision of?"
+    options:
+      - text: "The share of the reference's words that appear in the output"
+        explanation: "Dividing by the reference's words would be recall, which is ROUGE's approach."
+      - text: "The share of the output's n-grams (runs of 1 to 4 words) that also appear in a reference translation, with repeats clipped"
+        explanation: "Correct. Like TP / (TP + FP), it divides the matched items by everything the system produced: the output's n-grams."
+      - text: "The share of sentences translated without any error"
+        explanation: "BLEU never judges sentences as right or wrong; it counts overlapping word sequences."
+      - text: "The share of words whose meaning matches, judged by word vectors"
+        explanation: "That describes BERTScore. BLEU only counts exact matches."
+    correctIndex: 1
+  - id: bleu-recall
+    type: recall_term
+    conceptIds: [bleu]
+    prompt: "Which machine-translation metric combines clipped precisions of 1- to 4-word sequences with a geometric mean and multiplies by a brevity penalty?"
+    acceptedAnswers: ["BLEU", "Bilingual Evaluation Understudy", "BLEU-4"]
+  - id: bleu-scenario
+    type: scenario
+    conceptIds: [bleu]
+    prompt: "A team building an English-to-French translator wants a cheap, automatic score to track progress after every training run on a fixed test set that comes with human reference translations. Which metric fits this classic use best?"
+    options:
+      - text: "ROUGE recall"
+        explanation: "ROUGE was designed for summaries, where covering the reference's content is the main worry; translation has traditionally used BLEU."
+      - text: "ROC-AUC"
+        explanation: "ROC-AUC evaluates yes-or-no classifiers that output scores, not generated sentences."
+      - text: "BLEU, computed over the whole test set"
+        explanation: "Correct. BLEU was designed for exactly this: comparing translations with references across a test set, cheaply and repeatably."
+      - text: "Accuracy of exact sentence matches"
+        explanation: "Exact whole-sentence matches would be almost always zero, since many correct translations differ in wording."
+    correctIndex: 2
+  - id: bleu-explain
+    type: explain
+    conceptIds: [bleu]
+    prompt: "Explain how BLEU scores a machine translation, including n-gram precision, clipping, and the brevity penalty, and name one limitation."
+    modelAnswer: "BLEU compares a machine translation with human reference translations. For n from 1 to 4 it counts what fraction of the output's n-grams (runs of n consecutive words) also appear in a reference, which is a precision. Clipping means each n-gram counts at most as often as it appears in the reference, so repeating 'the' cannot inflate the score. The four precisions are combined with a geometric mean, and the result is multiplied by a brevity penalty that shrinks the score when the output is shorter than the reference, since precision alone would reward very short outputs. A key limitation is that it only rewards exact word matches, so correct synonyms or paraphrases score low; it is also unreliable on single sentences and meant for whole test sets."
+    rubric:
+      - "Explains n-gram precision: the share of the output's 1- to 4-word sequences found in the reference"
+      - "Explains clipping: an n-gram counts at most as many times as it appears in the reference"
+      - "Explains the brevity penalty for outputs shorter than the reference, and why precision needs it"
+      - "Names a limitation: no credit for synonyms or paraphrases, or unreliable on single sentences"
+
+  # ===========================================================================
+  # rouge (glossary)
+  # ===========================================================================
+  - id: rouge-mcq-1
+    type: mcq
+    conceptIds: [rouge]
+    quickCheck: true
+    prompt: "A reference summary has 10 words. A machine summary contains 8 of them, plus 12 other words. What is its ROUGE-1 recall?"
+    options:
+      - text: "0.40"
+        explanation: "8/20 divides by the machine summary's 20 words. That is ROUGE-1 precision, not recall."
+      - text: "0.20"
+        explanation: "2/10 is the share of reference words missed. Recall is the share covered."
+      - text: "0.67"
+        explanation: "8/12 divides by the 12 unmatched words, which is not part of any ROUGE score. ROUGE-1 recall divides the matched words by the reference's 10 words."
+      - text: "0.80"
+        explanation: "Correct. ROUGE-1 recall divides matched words by the reference's words: 8/10 = 0.80. The extra words do not lower recall."
+    correctIndex: 3
+  - id: rouge-recall
+    type: recall_term
+    conceptIds: [rouge]
+    prompt: "Which family of summarization metrics measures what fraction of a human reference summary's words and word sequences appear in the machine's summary, including an -N version for n-grams and an -L version for the longest common subsequence?"
+    acceptedAnswers: ["ROUGE score", "ROUGE-N", "ROUGE-L", "ROUGE-1", "Recall-Oriented Understudy for Gisting Evaluation"]
+
+  # ===========================================================================
+  # bertscore
+  # ===========================================================================
+  - id: bertscore-mcq-1
+    type: mcq
+    conceptIds: [bertscore]
+    quickCheck: true
+    prompt: "Reference: 'the movie was fantastic'. Output: 'the film was great'. Why does BERTScore rate this output much more highly than BLEU does?"
+    options:
+      - text: "BERTScore counts word pairs instead of single words"
+        explanation: "Counting word pairs would make things worse here: none of the output word pairs matches the reference exactly. BERTScore's advantage is comparing meaning."
+      - text: "BERTScore compares word vectors from a language model, so synonyms like 'film' and 'movie' count as close matches"
+        explanation: "Correct. BLEU only credits exact matches ('the', 'was'), while BERTScore's vectors for synonyms are very similar."
+      - text: "BERTScore ignores the reference and judges fluency alone"
+        explanation: "BERTScore always compares with a reference; it just matches words by meaning instead of spelling."
+      - text: "BERTScore gives a bonus for shorter outputs"
+        explanation: "Both texts have four words here, and BERTScore has no shortness bonus."
+    correctIndex: 1
+  - id: bertscore-mcq-2
+    type: mcq
+    conceptIds: [bertscore]
+    prompt: "BERTScore uses cosine similarity from Module 1. What does it compare with it?"
+    options:
+      - text: "The vector for each token in one text with the vector for each token in the other, keeping each token's best match"
+        explanation: "Correct. Each token is matched to its most similar token on the other side by cosine similarity, and those best scores are averaged into precision and recall."
+      - text: "The lengths of the two texts"
+        explanation: "Cosine similarity compares directions of vectors, not lengths, and BERTScore compares token vectors, not text lengths."
+      - text: "The counts of shared n-grams in the two texts"
+        explanation: "Counting shared n-grams is what BLEU and ROUGE do. BERTScore compares vectors instead."
+      - text: "One vector for the whole output with one vector for the whole reference"
+        explanation: "BERTScore works token by token, not with a single vector per text."
+    correctIndex: 0
+  - id: bertscore-recall
+    type: recall_term
+    conceptIds: [bertscore]
+    prompt: "Which text-evaluation metric uses a pretrained language model to turn each token into a contextual vector, then matches tokens between output and reference by cosine similarity to compute a precision, recall and F1?"
+    acceptedAnswers: ["BERT score", "BERT-score"]
+  - id: bertscore-scenario
+    type: scenario
+    conceptIds: [bertscore]
+    prompt: "A team's question-answering system often gives correct answers worded differently from the reference answers ('physician' for 'doctor', 'purchased' for 'bought'), and its BLEU and ROUGE scores look unfairly low. Which automatic metric addresses this most directly?"
+    options:
+      - text: "A higher-order BLEU, using up to 6-word sequences"
+        explanation: "Longer sequences need even more exact wording, so paraphrases would score worse, not better."
+      - text: "ROUGE-L, which uses the longest common subsequence"
+        explanation: "ROUGE-L is more flexible about gaps, but 'physician' still does not match 'doctor' at all."
+      - text: "Accuracy of exact answer matches"
+        explanation: "Exact matching is even stricter than BLEU: every rewording counts as wrong."
+      - text: "BERTScore, which matches words by meaning using vectors from a pretrained language model"
+        explanation: "Correct. Synonyms get similar vectors, so reworded but correct answers earn most of the credit."
+    correctIndex: 3
+  - id: bertscore-explain
+    type: explain
+    conceptIds: [bertscore]
+    prompt: "Explain how BERTScore works, what problem with BLEU and ROUGE it fixes, and one of its limitations."
+    modelAnswer: "BERTScore passes both the generated text and the reference through a pretrained language model, which turns every token into a contextual vector reflecting its meaning in that sentence. Each token in one text is matched to its most similar token in the other using cosine similarity. Averaging the best matches from the output side gives precision, from the reference side gives recall, and their harmonic mean gives F1. It fixes BLEU's and ROUGE's reliance on exact word matches, so synonyms and paraphrases such as 'film' for 'movie' earn credit. Limitations: it needs a large model, its scores depend on which model and settings are used, and it can miss meaning-changing errors such as a dropped 'not', because the vectors stay close."
+    rubric:
+      - "Says a pretrained language model turns each token into a contextual vector (embedding)"
+      - "Explains greedy matching of each token to its most similar token by cosine similarity"
+      - "Says the matches are averaged into precision and recall and combined into F1"
+      - "Explains it credits synonyms and paraphrases that exact-match metrics like BLEU and ROUGE miss"
+      - "Names a limitation: model-dependent scores, cost, or missing meaning-changing errors like negation"

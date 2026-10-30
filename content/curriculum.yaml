@@ -56,36 +56,36 @@ modules:
     partId: part-2-ml
     order: 4
     title: "What is machine learning"
-    planned: [model, feature, label, dataset, parameters, hyperparameter, training, inference, ml-artifacts,
-      supervised-learning, unsupervised-learning, self-supervised-learning, reinforcement-learning-preview,
-      classification-vs-regression, feature-space, train-validation-test-split, data-slice, generalization,
-      overfitting, underfitting, bias-variance-tradeoff, data-leakage, class-imbalance, curse-of-dimensionality,
-      inductive-bias, size-invariance, permutation-invariance]
+    planned: [model, feature, label, dataset, feature-space, parameters, training, hyperparameter, inference,
+      ml-artifacts, supervised-learning, classification-vs-regression, unsupervised-learning,
+      self-supervised-learning, reinforcement-learning-preview, generalization, train-validation-test-split,
+      data-slice, overfitting, underfitting, bias-variance-tradeoff, data-leakage, class-imbalance,
+      curse-of-dimensionality, inductive-bias, size-invariance, permutation-invariance]
 
   - id: ml-learning
     partId: part-2-ml
     order: 5
     title: "How models learn"
-    planned: [loss-function, mean-squared-error, cross-entropy, gradient-descent, learning-rate, batch, mini-batch,
-      epoch, stochastic-gradient-descent, optimizer, convergence, regularization, weight-decay, early-stopping,
+    planned: [loss-function, mean-squared-error, cross-entropy, gradient-descent, learning-rate, convergence, batch,
+      mini-batch, epoch, stochastic-gradient-descent, optimizer, regularization, weight-decay, early-stopping,
       cross-validation, lr-annealing, simulated-annealing, relaxation-algorithms]
 
   - id: ml-classical
     partId: part-2-ml
     order: 6
     title: "Classical ML models"
-    planned: [linear-regression, logistic-regression, k-nearest-neighbors, decision-tree, ensemble-learning, bagging,
-      random-forest, boosting, xgboost, support-vector-machine, kernel-trick, kernel-covariance, gaussian-process,
-      spline, generalized-additive-model, k-means-clustering, centroid, inertia, principal-component-analysis,
-      hyperparameter-search]
+    planned: [linear-regression, logistic-regression, spline, generalized-additive-model, decision-tree,
+      ensemble-learning, bagging, random-forest, boosting, xgboost, k-nearest-neighbors, support-vector-machine,
+      kernel-trick, kernel-covariance, gaussian-process, centroid, k-means-clustering, inertia,
+      principal-component-analysis, hyperparameter-search]
 
   - id: ml-metrics
     partId: part-2-ml
     order: 7
     title: "Measuring performance"
-    planned: [baseline, confusion-matrix, true-false-positives-negatives, accuracy, precision-metric, recall-metric,
-      f1-score, decision-threshold, roc-curve, roc-auc, pr-curve, calibration, benchmark, bleu, rouge, bertscore,
-      trichotomic]
+    planned: [true-false-positives-negatives, confusion-matrix, accuracy, baseline, trichotomic, precision-metric,
+      recall-metric, f1-score, decision-threshold, roc-curve, roc-auc, pr-curve, calibration, benchmark, bleu, rouge,
+      bertscore]
 
   # ---------------------------------------------------------------------------
   # Part 3: Deep learning

@@ -1,0 +1,2594 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 5: How models learn (Part 2: Machine learning foundations).
+# The learner knows calculus slopes and gradients (Module 2), probability, MLE,
+# entropy and KL divergence (Module 3), and what a model, its parameters,
+# training and overfitting are (Module 4).
+# Anchor analogy: the hiker on a foggy hill (content/analogies.json) for gradient
+# descent, learning rate, SGD, optimizers and learning-rate annealing.
+# Running example from Module 2: one weight w, one training example (x = 2, right
+# answer 8), squared error L(w) = (2w - 8)^2 with slope L'(w) = 8w - 32.
+# Lessons: (1) scoring mistakes; (2) walking downhill; (3) a few examples at a
+# time; (4) keeping models from memorizing; (5) cooling schedules and other
+# search tricks (the "Annealing" collision pair lives here, side by side).
+
+moduleId: ml-learning
+
+lessons:
+  - id: ml-learning-1
+    moduleId: ml-learning
+    title: "Scoring mistakes: loss functions"
+    order: 1
+    conceptIds: [loss-function, mean-squared-error, cross-entropy]
+  - id: ml-learning-2
+    moduleId: ml-learning
+    title: "Walking downhill: gradient descent"
+    order: 2
+    conceptIds: [gradient-descent, learning-rate, convergence]
+  - id: ml-learning-3
+    moduleId: ml-learning
+    title: "Learning from a few examples at a time"
+    order: 3
+    conceptIds: [batch, mini-batch, epoch, stochastic-gradient-descent, optimizer]
+  - id: ml-learning-4
+    moduleId: ml-learning
+    title: "Keeping models from memorizing"
+    order: 4
+    conceptIds: [regularization, weight-decay, early-stopping, cross-validation]
+  - id: ml-learning-5
+    moduleId: ml-learning
+    title: "Cooling schedules and other search tricks"
+    order: 5
+    conceptIds: [lr-annealing, simulated-annealing, relaxation-algorithms]
+
+concepts:
+  # ===========================================================================
+  # Lesson 1: Scoring mistakes: loss functions
+  # ===========================================================================
+  - id: loss-function
+    term: "Loss function"
+    aliases: ["cost function"]
+    lessonId: ml-learning-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [function, mean, model, parameters, training]
+    related: [gradient-descent, accuracy, maximum-likelihood-estimation, regularization, focal-loss, contrastive-loss]
+    compareWith: [accuracy, optimizer]
+    bridges:
+      - conceptId: function
+        relation: special-case-of
+        sentence: "A loss is a function in the Module 2 sense: with the training data held fixed, each setting of the weights goes in and exactly one number comes out."
+      - conceptId: mean
+        relation: extends
+        sentence: "The loss over a dataset is usually the mean of one small penalty per example, so a single bad example cannot be hidden, only averaged in."
+      - conceptId: training
+        relation: extends
+        sentence: "Training adjusts a model's parameters to do better; the loss function is what defines 'better', as one number to push down."
+    definition: "A function that scores how wrong a model's predictions are, as one number where lower is better. Training means adjusting the model's parameters to make this number small."
+    analogy: "In the foggy-hill picture, the loss function is the landscape itself. Every possible setting of the weights is a spot on the map, and the loss is the altitude there. Training is the hike down to low ground."
+    analogyLimit: "A real landscape has two directions to walk in; a model's loss landscape has one direction per weight, often millions. And you choose the loss function, so you are also choosing the landscape: a different loss reshapes the hills for the same model and data."
+    simpleExplanation: null
+    deepExplanation: |
+      A model makes predictions. To improve it, a computer needs one number that says how badly it is
+      doing right now. That number is the **loss**, and the rule that computes it is the **loss function**.
+
+      **How it is built.**
+
+      1. For each training example, compare the prediction with the right answer (the label) and
+         compute a small penalty: 0 for a perfect prediction, larger for worse ones.
+      2. Average the penalties over the examples. That average is the loss.
+
+      In symbols, $L(\mathbf{w}) = \frac{1}{n} \sum_{i=1}^{n} \ell(\hat{y}_i, y_i)$. Here $\mathbf{w}$ is the
+      vector of the model's weights, $n$ is the number of examples, $\hat{y}_i$ ("y hat") is the model's
+      prediction for example $i$, $y_i$ is the right answer, and $\ell$ is the per-example penalty.
+
+      **Why one number.** With the data fixed, the loss depends only on the weights. That makes it a
+      function of the weights, so Module 2's tools apply: its gradient says how to change every
+      weight to make it smaller. That is the next lesson.
+
+      **Choosing one.** The loss must match the task. Predicting a number (a price) usually uses
+      **mean squared error**. Predicting a class (cat or dog) usually uses **cross-entropy**. Both are
+      next in this lesson, and both are maximum likelihood estimation from Module 3 in disguise.
+
+      **Loss vs what you care about.** You often care about something like accuracy, the fraction of
+      correct answers. But accuracy jumps in steps as predictions flip, so its slope is zero almost
+      everywhere and gives no direction. A smooth loss is a stand-in that a gradient can follow.
+    example: |
+      A model predicts flat rents in hundreds (made-up numbers). Use the squared miss as the
+      per-example penalty:
+
+      | Flat | Prediction | Right answer | Penalty (miss²) |
+      | --- | --- | --- | --- |
+      | A | 12 | 10 | 4 |
+      | B | 15 | 15 | 0 |
+      | C | 9 | 12 | 9 |
+
+      The loss is the mean penalty: $(4 + 0 + 9) / 3 \approx 4.33$. After some training, new weights
+      predict 11, 15 and 11. The penalties become 1, 0 and 1, and the loss falls to about 0.67. Lower
+      loss: the new weights are better on this data.
+    confusions: "The loss is not the same as the metric you report: a model is trained on a smooth loss such as cross-entropy but judged on, say, accuracy. A low training loss does not prove a good model, because it may be memorizing (overfitting). 'Loss' and 'cost' mean the same thing in most texts; some authors use 'loss' for one example and 'cost' for the average."
+    visual:
+      kind: diagram
+      spec: "A loss landscape over two weights drawn as a contour map, with one point labelled 'current weights, loss = 4.33' high on a slope and another near the bottom labelled 'better weights, loss = 0.67'."
+
+  - id: mean-squared-error
+    term: "Mean squared error (MSE)"
+    aliases: ["MSE", "mean squared error", "L2 loss", "squared error loss"]
+    lessonId: ml-learning-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [loss-function, mean, variance, gaussian-distribution, maximum-likelihood-estimation]
+    related: [linear-regression, outlier, convex-function, classification-vs-regression]
+    compareWith: [cross-entropy]
+    bridges:
+      - conceptId: loss-function
+        relation: special-case-of
+        sentence: "MSE is the most common loss function for predicting numbers: square each miss, then average."
+      - conceptId: maximum-likelihood-estimation
+        relation: special-case-of
+        sentence: "Minimizing MSE is maximum likelihood estimation when the model's errors are assumed to follow a Gaussian bell curve, as Module 3 promised."
+      - conceptId: variance
+        relation: extends
+        sentence: "If a model ignored its input and always predicted the mean, its MSE would be exactly the variance of the answers, which makes variance the baseline any real model must beat."
+    definition: "A loss for predicting numbers: square each prediction's miss and average the squares. Big misses count far more than small ones."
+    analogy: "A speeding fine that grows with the square of how far over the limit you drive: 1 km/h over costs 1, 3 over costs 9, 10 over costs 100. Averaged over all drivers, it says how badly the road is behaving, and a few reckless drivers dominate the total."
+    analogyLimit: "Fines only punish going over the limit; MSE punishes misses in both directions equally, since a negative miss squared is positive. And real fines are set by law, while MSE's squaring has a statistical reason: it is what the Gaussian error assumption implies."
+    simpleExplanation: null
+    deepExplanation: |
+      $$\text{MSE} = \frac{1}{n} \sum_{i=1}^{n} (\hat{y}_i - y_i)^2$$
+
+      $n$ is the number of examples, $\hat{y}_i$ the prediction for example $i$, and $y_i$ the right
+      answer. Each miss $\hat{y}_i - y_i$ is squared, then the squares are averaged.
+
+      **Why square?**
+
+      - Squaring makes every miss positive, so misses in opposite directions cannot cancel.
+      - It punishes big misses much more than small ones: a miss of 4 costs 16 times a miss of 1.
+      - It is smooth, with slope $2(\hat{y}_i - y_i)$ for each prediction. The slope shrinks as the
+        miss shrinks, so steps naturally get gentler near a good fit.
+
+      **The statistical reason.** Module 3's maximum likelihood estimation said: pick the weights that
+      make the observed answers most probable. Suppose each answer equals the prediction plus Gaussian
+      noise with a fixed spread $\sigma$. The probability of one answer is then proportional to
+      $e^{-(y_i - \hat{y}_i)^2 / (2\sigma^2)}$, so its negative log is $\frac{(y_i - \hat{y}_i)^2}{2\sigma^2}$
+      plus a constant. Summed over examples, minimizing that is minimizing the squared errors. MSE is
+      MLE under Gaussian noise.
+
+      **The mean connection.** If a model always predicts one constant $c$, the MSE is smallest at
+      $c$ = the mean of the answers, and its value there is their variance.
+
+      **Downsides.** Because big misses dominate, a few outliers can drag the whole model toward them.
+      The **mean absolute error** (average of $|\hat{y}_i - y_i|$) is more robust to outliers. MSE's
+      units are squared (rent²), so people often report its square root, the **RMSE**, in the
+      original units.
+    example: |
+      Predictions 3, 5 and 8 for right answers 2, 5 and 10. The misses are 1, 0 and −2; the squares
+      are 1, 0 and 4.
+
+      $$\text{MSE} = \frac{1 + 0 + 4}{3} \approx 1.67, \qquad \text{RMSE} = \sqrt{1.67} \approx 1.29$$
+
+      The mean absolute error is $(1 + 0 + 2)/3 = 1$. Now change the last right answer to 18, an
+      outlier, so that miss becomes −10. The MSE jumps to $(1 + 0 + 100)/3 \approx 33.7$, while the
+      mean absolute error only rises to $11/3 \approx 3.67$.
+    confusions: "MSE is for predicting numbers; for predicting classes, cross-entropy is the standard choice. 'L2 loss' (squared error) is not 'L2 regularization' (a penalty on the size of the weights), although both square things. MSE is in squared units; RMSE is its square root, back in the original units."
+    visual:
+      kind: formula
+      spec: '\text{MSE} = \frac{1}{n} \sum_{i=1}^{n} (\hat{y}_i - y_i)^2'
+
+  - id: cross-entropy
+    term: "Cross-entropy"
+    aliases: ["cross-entropy loss", "log loss", "categorical cross-entropy"]
+    lessonId: ml-learning-1
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [loss-function, maximum-likelihood-estimation, information-entropy, kl-divergence, logarithm]
+    related: [softmax, logits, logistic-regression, focal-loss, perplexity, next-token-prediction, calibration]
+    compareWith: [mean-squared-error, kl-divergence]
+    bridges:
+      - conceptId: maximum-likelihood-estimation
+        relation: special-case-of
+        sentence: "Cross-entropy loss is the negative log-likelihood from Module 3 applied to a classifier: minimizing it is maximum likelihood estimation."
+      - conceptId: information-entropy
+        relation: extends
+        sentence: "Entropy averaged the surprise of a distribution's own outcomes; cross-entropy averages the surprise of the true outcomes when they are scored with the model's probabilities instead."
+      - conceptId: kl-divergence
+        relation: extends
+        sentence: "Cross-entropy equals the KL divergence from the true labels to the model plus a constant, so pushing cross-entropy down pushes the model's distribution toward the truth."
+    definition: "The standard loss for classification: minus the log of the probability the model gave to the correct class, averaged over examples. It barely punishes confident right answers and punishes confident wrong answers severely."
+    analogy: "A weather forecaster paid by how unsurprised you are. Say '90% rain' and it rains: a tiny penalty. Say '50%': a medium one. Say '1% rain' and it pours: a huge penalty. Hedging costs a little; being confidently wrong costs a lot."
+    analogyLimit: "A forecaster's penalty might be capped; cross-entropy has no cap, and a probability of exactly 0 on the true answer gives an infinite loss. And the score only looks at the probability placed on what actually happened, though raising that probability necessarily lowers the others, since they must add to 1."
+    simpleExplanation: |
+      A classifier answers with a probability for each class, such as 70% cat, 20% dog, 10% fox.
+      Cross-entropy looks only at the probability given to the right answer and asks how surprised
+      the model was by the truth. If it gave the truth a high probability, the loss is near zero. If
+      it gave the truth a tiny probability, the loss is large, and it keeps growing the more confident
+      the wrong answer was. Training lowers this loss by pushing up the probability of correct answers.
+    deepExplanation: |
+      **For one example** whose correct class is $c$, with the model giving probability $p_c$ to it:
+
+      $$\ell = -\ln p_c$$
+
+      $\ln$ is the natural log from Module 3. $p_c = 1$ gives 0; $p_c = 0.5$ gives 0.69; $p_c = 0.01$
+      gives 4.6; as $p_c$ approaches 0 the loss grows without limit. The training loss is the mean of
+      $\ell$ over examples.
+
+      **The general form.** Write the true label as a distribution $y$ that puts 1 on the correct
+      class and 0 elsewhere (a **one-hot** vector), and the model's prediction as $p$. Then
+
+      $$H(y, p) = -\sum_{k} y_k \ln p_k$$
+
+      where $k$ runs over the classes. This is Module 3's cross-entropy $H(P, Q)$, with the truth as
+      $P$ and the model as $Q$. Only the correct class has $y_k = 1$, so the sum collapses to $-\ln p_c$.
+      With two classes it is usually written $-[\,y \ln p + (1 - y)\ln(1 - p)\,]$, where $p$ is the
+      probability of class 1 and $y$ is 0 or 1 (**binary cross-entropy**).
+
+      **Why this loss?**
+
+      - **It is MLE.** The probability of all the training labels is the product of the $p_c$'s. Its
+        negative log, divided by $n$, is exactly the mean cross-entropy.
+      - **It is KL divergence plus a constant.** $H(y, p) = H(y) + D_{\mathrm{KL}}(y \,\|\, p)$, and
+        the labels' own entropy $H(y)$ does not depend on the model.
+      - **Strong gradients when wrong.** Classifiers usually turn raw scores into probabilities with
+        a function called **softmax** (Module 8). With softmax, the gradient of the cross-entropy with
+        respect to each raw score is simply $p_k - y_k$: predicted minus target. A confidently wrong
+        model gets a large push, not a vanishing one.
+
+      **Edge cases.** A predicted probability of exactly 0 for the true class gives $-\ln 0$, infinite,
+      so software computes the loss from the raw scores directly to stay stable. A model that guesses
+      uniformly over $K$ classes has loss $\ln K$ (2.30 for 10 classes), a handy sanity check for
+      an untrained network's first loss value.
+    example: |
+      A three-class model (cat, dog, fox) outputs probabilities $(0.7, 0.2, 0.1)$.
+
+      - If the image is a cat: $-\ln 0.7 \approx 0.36$.
+      - If it is a dog: $-\ln 0.2 \approx 1.61$.
+      - If it is a fox: $-\ln 0.1 \approx 2.30$.
+      - A model that gave the true class only 0.01: $-\ln 0.01 \approx 4.61$.
+
+      Compare with a squared-error penalty on the true class's probability, $(1 - p_c)^2$: at
+      $p_c = 0.01$ it is only $0.98$, and it can never exceed 1. Cross-entropy keeps climbing,
+      which is why it pushes hard on confident mistakes.
+
+      A guess of $(1/3, 1/3, 1/3)$ scores $\ln 3 \approx 1.10$ whatever the true class.
+    confusions: "Cross-entropy is not KL divergence: they differ by the entropy of the true labels, a constant for a fixed dataset, so minimizing either gives the same model. It is not the same as entropy, which involves only one distribution. And a low cross-entropy is not the same as high accuracy: two models can both be right on every example while one is far more confident."
+    visual:
+      kind: diagram
+      spec: "The curve −ln p for p from 0.01 to 1, falling from about 4.6 to 0, with points marked at p = 0.7 (0.36), 0.2 (1.61) and 0.1 (2.30). A second, flatter curve (1 − p)² on the same axes shows that squared error never exceeds 1."
+    # From source-notes/tech_and_ml_notes.md. Correct; expanded above.
+    notesOriginal: |
+      Cross entropy: loss function for classification, punishes for being confidently wrong and rewards high probability on correct class
+    notesCorrection: null
+
+  # ===========================================================================
+  # Lesson 2: Walking downhill: gradient descent
+  # ===========================================================================
+  - id: gradient-descent
+    term: "Gradient descent"
+    aliases: ["GD", "steepest descent"]
+    lessonId: ml-learning-2
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [gradient, derivative, loss-function, local-vs-global-minimum, convex-function]
+    related: [backpropagation, momentum, adam, linear-regression, pixel-normalization]
+    compareWith: [stochastic-gradient-descent, simulated-annealing]
+    bridges:
+      - conceptId: gradient
+        relation: extends
+        sentence: "Module 2's gradient points uphill on the loss; gradient descent turns that fact into an algorithm by stepping the weights the opposite way, again and again."
+      - conceptId: loss-function
+        relation: extends
+        sentence: "The loss function draws the landscape; gradient descent is the method for walking down it."
+      - conceptId: local-vs-global-minimum
+        relation: extends
+        sentence: "Because it only feels the slope underfoot, gradient descent stops at whatever low point it reaches first, which on a bumpy loss may be a local rather than the global minimum."
+    definition: "The basic method for training models: compute the gradient of the loss, take a small step in the opposite direction, and repeat until the loss stops falling."
+    analogy: "A hiker on a foggy hill wants to reach the valley but can see only the ground at their feet. At each spot they feel which way the ground slopes most steeply downward, take one stride that way, and feel again. Stride after stride, they work their way down without ever seeing the whole hill."
+    analogyLimit: "A hiker walks on a surface with two directions; gradient descent walks in a space with one direction per weight, often millions. The hiker can also stumble on a cliff or stop in a hollow and climb out; gradient descent has no view and no plan, so it settles in whatever low point the slope leads to."
+    simpleExplanation: |
+      Training means finding weights that make the loss small. Gradient descent does this one small
+      step at a time. At the current weights, it measures the slope of the loss in every direction,
+      which is the gradient. Then it nudges every weight a little in the downhill direction, and
+      measures again. Repeating this many times walks the weights down to a low point, where the
+      ground is flat and the loss stops falling.
+    deepExplanation: |
+      **The update rule.** Put all the weights in a vector $\mathbf{w}$. One step is
+
+      $$\mathbf{w} \leftarrow \mathbf{w} - \eta \, \nabla L(\mathbf{w})$$
+
+      $\nabla L(\mathbf{w})$ is the gradient of the loss at the current weights (Module 2): one partial
+      derivative per weight, pointing uphill. $\eta$ (eta) is the **learning rate**, a small positive
+      number that sets the step size (next concept). $\leftarrow$ means "replace with". The minus sign
+      turns uphill into downhill.
+
+      **The loop.**
+
+      1. Start from some weights, usually random.
+      2. Compute the loss on the training data.
+      3. Compute its gradient. For neural networks this is done by **backpropagation** (Module 8),
+         the chain rule applied efficiently.
+      4. Update every weight with the rule above.
+      5. Repeat until the loss stops improving (convergence, later this lesson).
+
+      **Why small steps?** The gradient describes the slope only right here. Module 2 showed that
+      $L(\mathbf{w} + \Delta) \approx L(\mathbf{w}) + \nabla L \cdot \Delta$ for a small change $\Delta$.
+      Choosing $\Delta = -\eta \nabla L$ makes the change about $-\eta \lVert \nabla L \rVert^2$, which is
+      negative, so the loss falls, as long as the step is small enough for the approximation to hold.
+      Note also that steps shrink by themselves near the bottom, because the gradient shrinks.
+
+      **Edge cases.**
+
+      - **Local minimums and saddle points.** Where the gradient is zero, steps stop, whether or not
+        that point is the global minimum. On a convex loss every minimum is global, so gradient
+        descent with a small enough learning rate reaches the lowest value.
+      - **Plateaus.** Nearly flat regions have tiny gradients, so progress crawls.
+      - **Ravines.** If the loss curves steeply in one direction and gently in another, steps zigzag
+        across the steep walls while creeping along the floor. Rescaling inputs to similar ranges,
+        momentum and Adam (Module 9) all help.
+      - **Cost.** The exact gradient needs every training example. On millions of examples, one step
+        is slow, which is why stochastic gradient descent (next lesson) uses small random batches.
+    example: |
+      Module 2's running example: one weight, $L(w) = (2w - 8)^2$, slope $L'(w) = 8w - 32$, lowest
+      point at $w = 4$. Start at $w = 0$ with learning rate $\eta = 0.05$:
+
+      | Step | $w$ | Slope $8w - 32$ | Update | Loss |
+      | --- | --- | --- | --- | --- |
+      | 0 | 0 | −32 | $0 - 0.05(-32) = 1.6$ | 64 |
+      | 1 | 1.6 | −19.2 | $1.6 + 0.96 = 2.56$ | 23.04 |
+      | 2 | 2.56 | −11.52 | $2.56 + 0.576 = 3.136$ | 8.29 |
+      | 3 | 3.136 | −6.912 | $3.136 + 0.3456 = 3.4816$ | 2.99 |
+
+      Each step closes 40% of the remaining gap to 4 (distance 4, 2.4, 1.44, 0.864, ...), and the
+      steps shrink as the slope flattens. After 10 steps $w \approx 3.976$ and the loss is about 0.002.
+    confusions: "Gradient descent is the walking method, not the slope calculation: backpropagation computes the gradient, gradient descent uses it. It moves against the gradient, not along it. It does not guarantee the global minimum except on convex losses. In everyday use 'gradient descent' often means the stochastic, mini-batch version; strictly, plain gradient descent uses the whole training set for every step."
+    visual:
+      kind: interactive
+      spec: "A 2D contour map of a bowl-shaped loss over two weights, plus a second map with two dips. The learner clicks to place a starting point and adjusts a learning-rate slider; pressing Step draws the next gradient step as an arrow (with the gradient shown as a short uphill arrow). A side panel plots the loss against step number. Large learning rates visibly zigzag or fly off; on the two-dip map, different starts end in different dips."
+
+  - id: learning-rate
+    term: "Learning rate"
+    aliases: ["step size", "LR"]
+    lessonId: ml-learning-2
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [gradient-descent, hyperparameter, logarithm]
+    related: [lr-annealing, learning-rate-schedule, lr-warmup, adam, hyperparameter-search, cosine-decay]
+    compareWith: [gradient]
+    bridges:
+      - conceptId: gradient-descent
+        relation: extends
+        sentence: "The learning rate is the η in gradient descent's update rule: the number that turns a gradient into an actual step."
+      - conceptId: hyperparameter
+        relation: special-case-of
+        sentence: "It is a hyperparameter in the Module 4 sense: you set it before training, and training does not learn it."
+      - conceptId: logarithm
+        relation: extends
+        sentence: "Good values range over many powers of ten, so learning rates are searched on Module 3's log scale: 0.1, 0.01, 0.001, not 0.1, 0.2, 0.3."
+    definition: "The number that sets how big a step gradient descent takes: the gradient is multiplied by it before being subtracted from the weights. Too small and training crawls; too large and it overshoots or blows up."
+    analogy: "The hiker's stride length. Tiny shuffling steps are safe but take all day. Giant leaps cover ground fast, but near the valley floor a leap carries the hiker right across to the far slope, possibly higher than where they started."
+    analogyLimit: "A hiker's stride is the same whatever the slope; in gradient descent the actual step is the learning rate times the gradient, so steps are automatically longer on steep ground and shorter on gentle ground. And a hiker who overshoots can see it; training only notices because the loss goes up."
+    simpleExplanation: |
+      The gradient says which way is downhill and how steep it is. The learning rate says how far to
+      move in that direction each step. If it is too small, the model learns correctly but painfully
+      slowly. If it is too large, each step jumps past the low point, so the loss bounces around or
+      even grows until training falls apart. Picking a good learning rate is often the most important
+      single setting when training a model.
+    deepExplanation: |
+      In the update $\mathbf{w} \leftarrow \mathbf{w} - \eta \nabla L(\mathbf{w})$, the step's length is
+      $\eta \lVert \nabla L \rVert$: the learning rate times the gradient's length.
+
+      **Three regimes**, seen on the running example $L(w) = (2w - 8)^2$ with slope $8w - 32$. One
+      step moves the gap to the minimum, $w - 4$, to
+
+      $$w_{\text{new}} - 4 = (1 - 8\eta)(w - 4)$$
+
+      so each step multiplies the gap by $(1 - 8\eta)$.
+
+      - **Too small** ($\eta = 0.01$, factor 0.92): the gap shrinks only 8% per step. Safe, slow.
+      - **Good** ($\eta = 0.05$, factor 0.6): steady progress. At $\eta = 0.125$ the factor is 0,
+        and one step lands exactly on 4.
+      - **Too large** ($\eta = 0.2$, factor −0.6): each step jumps over the minimum to the other
+        side, but closer, so it still settles while zigzagging. At $\eta = 0.25$ (factor −1) it
+        bounces between the same two points forever. Above that, for instance $\eta = 0.3$
+        (factor −1.4), every jump lands further away and the loss explodes. In real training this
+        shows up as a loss that shoots up and then becomes NaN ("not a number").
+
+      **What sets the limit.** The 8 in that formula is the loss's **curvature**, how fast its
+      slope changes (the second derivative from Module 2). Sharply curved losses need smaller
+      learning rates. A model's loss curves differently in different directions, and the sharpest
+      direction sets the safe limit for all of them, which is one motivation for per-weight
+      step sizes in Adam (Module 9).
+
+      **Choosing it.** There is no formula in general. Try values spaced on a log scale and watch
+      the loss curve. Typical starting points (illustrative) are around 0.1 for plain SGD (the everyday, faster form of gradient descent, next lesson) on some
+      vision models and 0.001 for Adam (a popular optimizer, Module 9), whose default is 0.001. The best value also depends on the
+      batch size (how many examples each step uses, next lesson) and the model.
+
+      **Changing it during training.** Large steps help early; small steps help near the end. Lowering
+      the rate over time is learning-rate annealing (Lesson 5), and Module 9 covers schedules such as
+      warm-up and cosine decay.
+    example: |
+      Running example, starting at $w = 0$ (the minimum is at $w = 4$), four steps each:
+
+      | $\eta$ | $w$ after steps 1, 2, 3, 4 | What happens |
+      | --- | --- | --- |
+      | 0.01 | 0.32, 0.61, 0.89, 1.13 | crawls (still only 2.26 after 10 steps) |
+      | 0.05 | 1.6, 2.56, 3.14, 3.48 | smooth approach |
+      | 0.2 | 6.4, 2.56, 4.86, 3.48 | zigzags across 4 but settles |
+      | 0.25 | 8, 0, 8, 0 | bounces forever, loss stuck at 64 |
+      | 0.3 | 9.6, −3.84, 14.98, −11.37 | diverges, loss 125, 246, 482, 945 |
+
+      Same slopes, same starting point: only the learning rate changed.
+    confusions: "The learning rate is not the step length by itself: the step is the learning rate times the gradient, so the same rate gives big steps on steep ground and small ones on flat ground. A higher rate is not 'faster learning' past a point: it overshoots and diverges. It is a hyperparameter you set, not a parameter the model learns."
+    visual:
+      kind: interactive
+      spec: "The parabola L(w) = (2w − 8)² with a learning-rate slider from 0.001 to 0.3 on a log scale. Pressing Play animates the steps from w = 0 as dots joined by arrows, showing a crawl at 0.01, a smooth slide at 0.05, a zigzag at 0.2, endless bouncing at 0.25 and divergence at 0.3. A small chart below plots loss against step."
+
+  - id: convergence
+    term: "Convergence"
+    aliases: ["training convergence"]
+    lessonId: ml-learning-2
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [gradient-descent, learning-rate, local-vs-global-minimum]
+    related: [early-stopping, lr-annealing, training-validation-curves, overfitting]
+    compareWith: [local-vs-global-minimum]
+    bridges:
+      - conceptId: gradient-descent
+        relation: extends
+        sentence: "Gradient descent's steps shrink as the ground flattens; convergence is the point where they have shrunk so much that more steps change nothing that matters."
+      - conceptId: local-vs-global-minimum
+        relation: contrasts
+        sentence: "Converging means settling somewhere, not settling at the best place: a run can converge to a local minimum or a flat saddle region."
+    definition: "The point in training where further steps no longer meaningfully change the loss or the weights: the process has settled. A run that never settles, or whose loss grows, has failed to converge or has diverged."
+    analogy: "The hiker's altimeter stops changing. On flat ground each stride moves them almost nowhere downhill, so after many strides with no real drop, they conclude they have arrived somewhere and stop."
+    analogyLimit: "Arriving somewhere is not arriving at the lowest valley: the hiker may be in a small hollow or on a broad flat ledge. And with noisy steps (next lesson) training never fully stops moving; it jitters around a low area unless the step size is lowered."
+    simpleExplanation: null
+    deepExplanation: |
+      As gradient descent nears a low point, the gradient shrinks, so the steps shrink, so the loss
+      changes less and less. Training has **converged** when those changes become negligible.
+
+      **How people decide.** There is no single rule. Common checks:
+
+      - the loss improves by less than a small tolerance (say 0.001) over several steps or epochs;
+      - the gradient's length is close to zero;
+      - the validation loss has stopped improving, the basis of early stopping (Lesson 4).
+
+      **The opposite: divergence.** If the learning rate is too large, the loss oscillates or grows
+      without limit. Watching the loss curve is the first diagnostic in any training run.
+
+      **Converged does not mean done well.**
+
+      - It may have settled in a local minimum, a saddle region or a plateau, not the global minimum.
+      - A model can converge on training data while overfitting badly, so the validation loss
+        matters more than the training loss.
+      - With stochastic gradient descent (next lesson), each step uses a random sample, so the loss
+        jitters around a low level rather than freezing. Lowering the learning rate over time
+        (Lesson 5) lets it settle more tightly.
+
+      **In theory**, mathematicians say an algorithm "converges" if its values approach a limit as
+      the number of steps grows. On a convex loss, gradient descent with a small enough learning rate
+      provably converges to a minimum. Deep networks have no such guarantee, so practitioners judge
+      convergence by watching curves.
+    example: |
+      A training log (made-up numbers): loss after epochs 1 to 8 is 2.10, 1.20, 0.80, 0.62, 0.551,
+      0.5012, 0.5009, 0.5008. With a tolerance of 0.001, the last two changes (0.0003 and 0.0001)
+      are below it, so the run has converged at a loss of about 0.50. A diverging run might instead
+      log 2.10, 3.40, 9.80, then NaN.
+    confusions: "Convergence is not success: a run can converge to a poor local minimum or to weights that overfit. It is not the same as reaching zero loss; most runs converge to some positive value. And a loss that keeps creeping down very slowly may simply be on a plateau, not converged."
+
+  # ===========================================================================
+  # Lesson 3: Learning from a few examples at a time
+  # ===========================================================================
+  - id: batch
+    term: "Batch"
+    aliases: ["batch of examples"]
+    lessonId: ml-learning-3
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [dataset, matrix-multiplication, tensor]
+    related: [batching, batch-normalization, gradient-accumulation, distributed-data-parallel]
+    compareWith: [mini-batch]
+    bridges:
+      - conceptId: matrix-multiplication
+        relation: extends
+        sentence: "Stack 32 input vectors as the rows of one matrix, and a single matrix multiplication with the weight matrix computes all 32 outputs at once: that is why batches are fast."
+      - conceptId: tensor
+        relation: extends
+        sentence: "A batch adds one more axis to the data tensor, the batch dimension: 32 images of 224 × 224 × 3 become one tensor of shape 32 × 224 × 224 × 3."
+    definition: "A group of examples that a model processes together in one go, rather than one at a time. The number of examples in it is the batch size."
+    analogy: "Baking cookies a tray at a time. The oven takes about as long to bake a tray of 32 as a single cookie, so you always fill the tray. You also judge the batch by its average: a tray is 'done' when the cookies are done on average."
+    analogyLimit: "An oven has a fixed tray size; a batch size is a choice, limited mainly by the computer's memory. And cookies on a tray do not affect each other, while in training the whole batch produces one combined update."
+    simpleExplanation: null
+    deepExplanation: |
+      **What it is.** Instead of feeding examples to a model one by one, you take a group of them,
+      say 32, and process them together. That group is a **batch**, and 32 is the **batch size**.
+
+      **Why bother.** Processors such as GPUs (Module 26) are built to do many identical calculations
+      at the same time. Stacking the 32 inputs into one matrix (or tensor) turns 32 small
+      calculations into one big matrix multiplication, which a GPU finishes in roughly the time of a
+      few small ones. Batching is the main reason training is practical at all.
+
+      **What happens to the loss.** The model computes a prediction and a loss for every example in
+      the batch, then averages them into one number. During training, that batch loss produces one
+      gradient and one weight update.
+
+      **The limit.** Every example in the batch, and every in-between value the model computes for
+      it, must fit in memory at once. Running out of GPU memory is the usual reason to shrink the
+      batch size.
+
+      **Several meanings, one idea.** In training, "batch" nearly always means a **mini-batch**
+      (next concept): a small random slice of the training set used for one update. Confusingly, the
+      older phrase "batch gradient descent" means using the *whole* training set per step. And when
+      serving a model, **batching** (Module 32) means grouping incoming user requests so the GPU can
+      answer them together.
+    example: |
+      An image classifier takes images of $224 \times 224$ pixels with 3 color channels. With batch
+      size 32, one batch is a tensor of shape $32 \times 224 \times 224 \times 3$ (PyTorch puts the
+      channels first: $32 \times 3 \times 224 \times 224$).
+
+      Inside the model, suppose one step multiplies each 100-number input vector by a $100 \times 10$
+      weight matrix. Stacking the batch gives a $32 \times 100$ matrix, and one multiplication
+      $(32 \times 100)(100 \times 10)$ yields all 32 output vectors as a $32 \times 10$ matrix.
+    confusions: "A batch is not an epoch: an epoch is one pass over the whole training set, usually many batches. 'Batch gradient descent' in older texts means using the entire dataset per step, while 'batch' in modern training code means a mini-batch. Batching in serving (Module 32) groups user requests, not training examples."
+    # From source-notes/extra_terms.tsv. Correct; expanded above.
+    notesOriginal: |
+      Batch: a group of multiple examples processed together
+
+      - Example: if you are training image classifier, and batch size = 32, you send 32 images through the network
+    notesCorrection: null
+
+  - id: mini-batch
+    term: "Mini-batch"
+    aliases: ["minibatch"]
+    lessonId: ml-learning-3
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [batch, monte-carlo-estimation, mean, dataset]
+    related: [stochastic-gradient-descent, epoch, gradient-accumulation, batch-normalization]
+    compareWith: [batch, epoch]
+    bridges:
+      - conceptId: batch
+        relation: special-case-of
+        sentence: "A mini-batch is a batch used for training: a small, randomly chosen group of training examples that produces one weight update."
+      - conceptId: monte-carlo-estimation
+        relation: special-case-of
+        sentence: "As Module 3 previewed, a mini-batch's average loss is a Monte Carlo estimate of the loss over the whole training set: a random sample standing in for the full average."
+    definition: "A small, randomly chosen subset of the training set, such as 32 or 256 examples, used to compute one gradient estimate and make one weight update. The training set is split into many mini-batches."
+    analogy: "An opinion poll. Asking a random 1,000 voters gives a cheap estimate of what the whole country thinks: not exact, slightly different each time you poll, but usually close. A bigger poll is steadier but costs more."
+    analogyLimit: "A poll is taken once to learn one number; training takes thousands of mini-batches, one per step, and the model changes between them. And a poll of one person is useless, while training on mini-batches of size 1 still works, just noisily."
+    simpleExplanation: null
+    deepExplanation: |
+      **Why not use every example?** The true loss is an average over the whole training set, maybe
+      millions of examples. Computing its exact gradient for every single step would be very slow.
+
+      **The fix.** Shuffle the training set, cut it into small groups, and use one group per step.
+      Each group is a **mini-batch**. Its average loss, and that loss's gradient, are estimates of
+      the full ones.
+
+      **How good is the estimate?** It is a Monte Carlo estimate (Module 3): a random sample's average
+      standing in for the full average. Two facts carry over:
+
+      - **No systematic error.** Averaged over all the ways the mini-batch could be drawn, the
+        mini-batch gradient equals the full gradient. Statisticians call this **unbiased**.
+      - **Noise shrinks slowly.** Its typical error shrinks like $1/\sqrt{B}$, where $B$ is the batch
+        size. Four times the batch size halves the noise but costs four times the computation.
+
+      **Typical sizes.** Commonly somewhere between tens and a few thousand examples, often a power of
+      two such as 32, 64 or 256, by convention rather than necessity. The size is a hyperparameter,
+      limited by memory and interacting with the learning rate.
+
+      **Words to watch.** Most code and papers say "batch" and "batch size" when they mean mini-batch.
+      One update on one mini-batch is called a **step** or **iteration**.
+    example: |
+      A training set of 10,000 images with mini-batch size 32 gives $10{,}000 / 32 = 312.5$, so 312
+      full mini-batches and one last mini-batch of 16 images: 313 updates per pass through the data.
+
+      Raising the size to 128 means about 79 updates per pass, each gradient estimate about half as
+      noisy as with 32 ($\sqrt{128/32} = 2$), but each step costs about four times as much computation.
+    confusions: "A mini-batch is not a random sample drawn fresh every time with replacement in most code: usually the data is shuffled once per epoch and then cut into mini-batches, so every example is used once per pass. 'Batch size' in code usually means mini-batch size. A mini-batch is not the same as a batch in serving."
+
+  - id: epoch
+    term: "Epoch"
+    aliases: ["training epoch"]
+    lessonId: ml-learning-3
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [mini-batch, dataset]
+    related: [early-stopping, training-validation-curves, overfitting, checkpoint]
+    compareWith: [mini-batch]
+    bridges:
+      - conceptId: mini-batch
+        relation: extends
+        sentence: "An epoch is all the mini-batches of the training set, one after another: one complete pass through the data."
+    definition: "One complete pass through the entire training set during training. Training usually runs for many epochs, reshuffling the data each time."
+    analogy: "Going through a whole deck of flashcards once. Studying the deck 20 times, shuffled each time, is 20 epochs; each card you flip along the way is like one example, and each small handful you review before checking yourself is like a mini-batch."
+    analogyLimit: "A student remembers every card they saw; a model only nudges its weights after each mini-batch and keeps no copy of the examples. And unlike a deck, very large datasets are sometimes not even finished once."
+    simpleExplanation: null
+    deepExplanation: |
+      **Counting.** With $N$ training examples and mini-batch size $B$, one epoch takes about $N / B$
+      steps, rounded up. Each step is one mini-batch and one weight update.
+
+      **Why many epochs?** Each step only nudges the weights a little, so one pass is rarely enough
+      for the model to learn the patterns in the data. Training typically repeats for several to
+      hundreds of epochs, depending on the dataset and model.
+
+      **Shuffling.** The data is reshuffled at the start of each epoch, so mini-batches differ from
+      one epoch to the next. Otherwise the model would see the same groups in the same order, which
+      can bias the updates.
+
+      **Why epochs are a natural checkpoint.** At the end of each epoch it is common to:
+
+      - measure the loss on the validation set;
+      - save a copy of the weights (a **checkpoint**, Module 9);
+      - lower the learning rate, if using a step schedule (Lesson 5).
+
+      **Too many epochs** let the model memorize the training data, so validation loss starts rising
+      again: overfitting. Early stopping (next lesson) watches for exactly this. Some very large
+      models see most of their training data only once, so for them the count of steps matters more
+      than the count of epochs.
+    example: |
+      10,000 training images, mini-batch size 32: $\lceil 10{,}000 / 32 \rceil = 313$ steps per
+      epoch ($\lceil \; \rceil$ means "round up"). Training for 20 epochs takes
+      $313 \times 20 = 6{,}260$ steps, and every image is seen 20 times, in a different order and
+      mix of companions each time.
+    confusions: "An epoch is not a step: one epoch contains many steps (mini-batches). The number of epochs alone does not say how much training happened; the same 10 epochs mean far more steps with a small batch size than with a large one. More epochs is not always better, because of overfitting."
+
+  - id: stochastic-gradient-descent
+    term: "Stochastic gradient descent (SGD)"
+    aliases: ["SGD", "stochastic gradient descent", "mini-batch gradient descent"]
+    lessonId: ml-learning-3
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [gradient-descent, mini-batch, epoch, learning-rate, monte-carlo-estimation]
+    related: [momentum, adam, lr-annealing, local-vs-global-minimum, gradient-accumulation, distributed-data-parallel]
+    compareWith: [gradient-descent]
+    bridges:
+      - conceptId: gradient-descent
+        relation: fixes-flaw-in
+        sentence: "SGD fixes plain gradient descent's cost problem: instead of using every training example for each step, it uses a small random mini-batch, so each step is cheap."
+      - conceptId: mini-batch
+        relation: extends
+        sentence: "Each SGD step computes the gradient on one mini-batch and immediately updates the weights before moving on to the next."
+      - conceptId: monte-carlo-estimation
+        relation: extends
+        sentence: "The mini-batch gradient is a Monte Carlo estimate of the full gradient: right on average, noisy on any single step."
+    definition: "Gradient descent that estimates the gradient from a small random sample of training examples at each step, instead of the whole training set. Each step is cheap and slightly noisy, so the model makes many quick, wobbly steps."
+    analogy: "On the foggy hill, the ground underfoot is really the average of thousands of overlapping little hills, one for each training example. Feeling the true slope means checking all of them. The SGD hiker checks just a random handful before each stride: a rougher reading, so the path wobbles, but strides come so much faster that they reach the valley sooner."
+    analogyLimit: "A real hill has one true shape; here the 'hill' is an average, and each handful gives a slightly different slope reading. The wobble is not only a cost: it can shake the hiker out of flat ledges and shallow hollows, something no real hiker gains from stumbling."
+    simpleExplanation: |
+      Plain gradient descent looks at every training example before taking a single step, which is
+      slow when there are millions of examples. Stochastic gradient descent instead looks at a small
+      random group, works out the downhill direction from those alone, and steps right away. Each
+      step's direction is a little off, because the group is not the whole dataset, but on average it
+      points the right way. Taking many cheap, slightly wobbly steps gets to a good low point much
+      faster than a few perfect, expensive ones.
+    deepExplanation: |
+      **The update.** At each step, draw a mini-batch $\mathcal{B}$ of $B$ examples and compute
+
+      $$\hat{\mathbf{g}} = \frac{1}{B} \sum_{i \in \mathcal{B}} \nabla \ell_i(\mathbf{w}), \qquad \mathbf{w} \leftarrow \mathbf{w} - \eta \, \hat{\mathbf{g}}$$
+
+      $\ell_i$ is the loss on example $i$, so $\nabla \ell_i$ is that example's gradient; $\hat{\mathbf{g}}$
+      ("g hat") is their average over the mini-batch, an estimate of the true gradient; $\eta$ is the
+      learning rate. "Stochastic" just means random.
+
+      **Why it works.** Averaged over all possible mini-batches, $\hat{\mathbf{g}}$ equals the full
+      gradient (it is unbiased). So each step points downhill on average, with random error whose
+      size shrinks like $1/\sqrt{B}$.
+
+      **Why it wins.** With a million examples and $B = 100$, one full-gradient step costs as much as
+      10,000 SGD steps. Training data is also redundant: many examples say similar things, so a
+      small sample already gives a usable direction.
+
+      **The noise has effects.**
+
+      - **Good:** it can bounce the weights off saddle points, out of shallow dips and across flat
+        regions where an exact gradient would stall. Some research also links it to finding
+        solutions that generalize better, though that is still debated.
+      - **Bad:** with a fixed learning rate, SGD never settles exactly. Near the bottom it keeps
+        jittering in a small cloud whose size grows with the learning rate. Lowering the learning
+        rate over time (learning-rate annealing, Lesson 5) shrinks the cloud.
+
+      **Names.** Originally SGD meant one example per step ($B = 1$). Today "SGD" usually means
+      mini-batch SGD, also called mini-batch gradient descent. In code, an optimizer called "SGD"
+      may also include momentum (Module 9), a running average of past steps that smooths the noise.
+    example: |
+      A model predicts $w \times x$ and is trained with MSE on three examples: $(x, y) = (1, 1)$,
+      $(2, 3)$ and $(3, 7)$. Example $i$'s loss is $(w x_i - y_i)^2$, with gradient $2x_i(w x_i - y_i)$.
+
+      At $w = 1$ the three gradients are $0$, $-4$ and $-24$. The full gradient is their mean,
+      $-28/3 \approx -9.33$. With $\eta = 0.05$:
+
+      - full gradient descent moves to $w = 1 + 0.05 \times 9.33 \approx 1.47$;
+      - SGD with a one-example mini-batch moves to $1$ (example 1: no change), $1.2$ (example 2) or
+        $2.2$ (example 3), depending on which is drawn.
+
+      The three SGD outcomes average to about 1.47, the full step: noisy each time, right on average.
+      The loss is lowest at $w = 2$ (MSE 1), which SGD approaches over many steps.
+    confusions: "SGD is not a different goal from gradient descent: same loss, same downhill rule, just a cheaper estimate of the slope. Its noise is not a bug to eliminate entirely; it often helps. 'SGD' in a framework usually means mini-batch SGD and may include momentum, while Adam is a different optimizer that also works on mini-batches."
+    visual:
+      kind: diagram
+      spec: "A contour map of a bowl-shaped loss with two paths from the same start. Plain gradient descent: a few long, smooth arrows straight to the center. SGD: many short arrows that wander left and right but trend inward, ending in a small jittering cloud around the minimum. A note: 'each SGD arrow uses one random mini-batch'."
+
+  - id: optimizer
+    term: "Optimizer"
+    aliases: ["optimiser", "optimization algorithm"]
+    lessonId: ml-learning-3
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [stochastic-gradient-descent, learning-rate, gradient]
+    related: [momentum, adam, backpropagation, weight-decay, simulated-annealing, hyperparameter]
+    compareWith: [loss-function, backpropagation]
+    bridges:
+      - conceptId: stochastic-gradient-descent
+        relation: extends
+        sentence: "SGD is the simplest optimizer: subtract the learning rate times the gradient. Other optimizers start from that and add memory of past steps."
+      - conceptId: learning-rate
+        relation: extends
+        sentence: "Every optimizer has a learning rate; fancier ones also adjust the effective step size per weight as they go."
+    definition: "The algorithm that updates a model's weights during training, using the gradients of the loss. Plain SGD, SGD with momentum and Adam are common optimizers."
+    analogy: "The hiker's walking technique. Every hiker gets the same slope reading underfoot, but they can use it differently: one takes a fixed stride straight downhill; another builds up speed on long slopes like a sled; another takes shorter strides in directions where the ground has felt jumpy."
+    analogyLimit: "A hiker decides each stride from scratch; many optimizers keep a memory, such as running averages of past gradients, that counts as part of their state and takes up computer memory. And a hiker has two directions; the optimizer adjusts millions of weights at once."
+    simpleExplanation: null
+    deepExplanation: |
+      **Its job.** Each training step has three parts:
+
+      1. compute the loss on a mini-batch;
+      2. compute the gradient of the loss for every weight (backpropagation, Module 8);
+      3. **update the weights.** This last part is the optimizer.
+
+      The optimizer takes the current weights and their gradients and returns new weights. It does
+      not decide what "good" means (the loss does) and it does not compute the gradients.
+
+      **The family.**
+
+      - **SGD:** $\mathbf{w} \leftarrow \mathbf{w} - \eta \hat{\mathbf{g}}$. No memory.
+      - **SGD with momentum** (Module 9): keeps a running "velocity" that adds up recent gradients,
+        so consistent directions speed up and back-and-forth zigzags cancel.
+      - **Adam** (Module 9): keeps running averages of each weight's gradients and squared gradients,
+        and uses them to give every weight its own effective step size. It is a common default for
+        deep networks.
+
+      **State and settings.** An optimizer's memory is called its **state**. Adam stores two extra
+      numbers per weight, so its state takes twice as much memory as the weights themselves. Its
+      settings, such as the learning rate and momentum strength, are hyperparameters.
+
+      **Broader meaning.** In general, an optimizer is any method that searches for a minimum.
+      Simulated annealing (Lesson 5) is an optimizer that uses no gradients at all. In deep learning
+      the word nearly always means one of the gradient-based update rules above.
+    example: |
+      One weight at $w = 1.0$, with the gradient $0.5$ on two steps in a row, learning rate $0.1$:
+
+      - **Plain SGD:** $1.0 - 0.1(0.5) = 0.95$, then $0.95 - 0.05 = 0.90$.
+      - **SGD with momentum 0.9:** velocity $v = 0.5$, so $w = 0.95$; then
+        $v = 0.9(0.5) + 0.5 = 0.95$, so $w = 0.95 - 0.1(0.95) = 0.855$.
+
+      Same gradients, different optimizers, different weights: momentum gathered speed because the
+      gradient kept pointing the same way.
+
+      In PyTorch, a training step reads `loss.backward()` (compute gradients) followed by
+      `optimizer.step()` (update weights).
+    confusions: "The optimizer is not the loss function: the loss defines the goal, the optimizer moves toward it. It is not backpropagation: backpropagation computes the gradients, the optimizer uses them. Switching optimizers does not change what the model is trying to minimize, only how it walks there."
+    # From source-notes/extra_terms.tsv. Correct; expanded above.
+    notesOriginal: |
+      Optimizer: algorithm that updates weights and biases during training
+    notesCorrection: null
+
+  # ===========================================================================
+  # Lesson 4: Keeping models from memorizing
+  # ===========================================================================
+  - id: regularization
+    term: "Regularization (L1 and L2)"
+    aliases: ["regularization", "regularisation", "L1 regularization", "L2 regularization", "weight penalty"]
+    lessonId: ml-learning-4
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [loss-function, overfitting, vector-norm, prior-and-posterior, hyperparameter]
+    related: [weight-decay, early-stopping, dropout, data-augmentation, linear-regression, bias-variance-tradeoff, underfitting, relaxation-algorithms]
+    compareWith: [weight-decay, early-stopping]
+    bridges:
+      - conceptId: overfitting
+        relation: fixes-flaw-in
+        sentence: "Regularization fights overfitting: it adds a cost for complexity, so the model cannot buy a tiny bit less training loss with wild, memorizing weights."
+      - conceptId: vector-norm
+        relation: extends
+        sentence: "The L2 penalty is the squared length (norm) of the weight vector from Module 1; the L1 penalty is the sum of the weights' absolute values, a different way of measuring size."
+      - conceptId: prior-and-posterior
+        relation: extends
+        sentence: "In Module 3's Bayesian terms, a penalty on large weights is a prior belief that weights are probably small; minimizing loss plus penalty finds the posterior's peak."
+    definition: "Adding a penalty for large weights to the loss, so training prefers simpler models that generalize better. L2 penalizes the sum of squared weights and shrinks them all; L1 penalizes the sum of absolute values and pushes many to exactly zero."
+    analogy: "Fitting a curve through dots with a strip of springy steel instead of a wet noodle. The noodle can wiggle through every dot, noise included; the steel resists bending, so it passes near the dots in a smooth line. The penalty is the stiffness, and λ says how stiff."
+    analogyLimit: "Stiffness explains L2's smooth shrinking but not L1's habit of switching some weights off entirely, which is more like removing pieces from the model. And the penalty acts on the weights, not directly on the shape of the curve, though smaller weights usually do mean a smoother function."
+    simpleExplanation: |
+      A flexible model can lower its training loss by bending itself to fit every quirk and bit of
+      noise in the training data, which then fails on new data. Regularization adds a second cost to
+      the loss: a charge for having large weights. Now the model only uses big weights when they
+      really pay for themselves in better fit. L2 shrinks all the weights a little; L1 tends to switch
+      the least useful ones off completely.
+    deepExplanation: |
+      **The new loss.**
+
+      $$L_{\text{total}}(\mathbf{w}) = L_{\text{data}}(\mathbf{w}) + \lambda \, \Omega(\mathbf{w})$$
+
+      $L_{\text{data}}$ is the usual loss (MSE, cross-entropy). $\Omega$ (omega) is the **penalty**,
+      a measure of how large the weights are. $\lambda$ (lambda) is a hyperparameter saying how much
+      the penalty counts, chosen with a validation set.
+
+      - **L2:** $\Omega = \sum_j w_j^2 = \lVert \mathbf{w} \rVert^2$, the squared norm. Its gradient for
+        one weight is $2 w_j$, so each step pulls a weight toward zero in proportion to its size.
+        Big weights shrink fast; small ones barely move, and rarely reach exactly zero.
+      - **L1:** $\Omega = \sum_j |w_j|$. Its gradient is $+1$ or $-1$ (the sign of $w_j$) whatever the
+        size, so even tiny weights feel a full-strength push to zero. Many end up exactly at zero
+        (solvers built for L1 make this exact; plain gradient steps leave them hovering very near
+        it). This is called **sparsity**: the model effectively ignores those inputs.
+
+      **Why small weights help.** A model with small weights responds gently to its inputs, so it
+      cannot produce the sharp wiggles needed to pass through every noisy training point. Training
+      loss rises a little; validation loss usually falls.
+
+      **The Bayesian view.** Minimizing $L_{\text{data}}$ alone is MLE. Adding an L2 penalty is the
+      same as assuming a Gaussian prior on each weight (centered on zero) and finding the posterior's
+      peak, the **MAP** estimate from Module 3. L1 corresponds to a sharper-peaked prior, the
+      **Laplace** distribution.
+
+      **Tuning λ.** Too small and overfitting remains; too large and the model is forced to be too
+      simple (underfitting). This is the bias-variance tradeoff of Module 4.
+
+      **Names and scope.** Linear regression (Module 6: predicting a number as a weighted sum of the inputs) with L2 is called **ridge regression**; with L1,
+      **lasso**; with both, **elastic net**. Bias terms are usually left unpenalized. More broadly,
+      "regularization" names any technique that reduces overfitting, including early stopping (later
+      this lesson), dropout and data augmentation (Modules 8 and 9). This concept covers the penalty
+      kind.
+    example: |
+      Two models fit the training data equally well, data loss 0.20 each (made-up numbers). Model A
+      has weights $(3, -3)$; model B has $(0.5, 0.5)$. With $\lambda = 0.1$:
+
+      | | L2 penalty $\lambda \sum w^2$ | Total | L1 penalty $\lambda \sum \lvert w \rvert$ | Total |
+      | --- | --- | --- | --- | --- |
+      | A | $0.1 \times 18 = 1.8$ | 2.00 | $0.1 \times 6 = 0.6$ | 0.80 |
+      | B | $0.1 \times 0.5 = 0.05$ | 0.25 | $0.1 \times 1 = 0.1$ | 0.30 |
+
+      Both penalties prefer B. Now take one weight at $0.05$ that the data no longer cares about, with
+      learning rate 0.1. L1 subtracts $0.1 \times 0.1 = 0.01$ per step, reaching zero after 5 steps.
+      L2's pull is $0.1 \times 0.1 \times 2 \times 0.05 = 0.001$ at first and shrinks as the weight
+      does: it multiplies the weight by 0.98 each step, leaving about 0.045 after 5 steps.
+    confusions: "L2 regularization (a penalty on weights) is not L2 loss (squared error on predictions). L1 gives exact zeros; L2 only shrinks. Regularization raises training loss on purpose; judging it by training loss alone would make it look harmful. Weight decay is closely related to L2 but is not always identical to it (next concept)."
+    visual:
+      kind: diagram
+      spec: "Left: noisy dots with two fitted curves, a wildly wiggling one labelled 'no penalty' and a smooth one labelled 'L2 penalty'. Right: two small plots of the penalty as a function of one weight: a U-shaped parabola w² (L2) whose slope fades near zero, and a V shape |w| (L1) whose slope stays constant right up to zero."
+
+  - id: weight-decay
+    term: "Weight decay"
+    aliases: []
+    lessonId: ml-learning-4
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [regularization, optimizer, stochastic-gradient-descent, learning-rate]
+    related: [adam, overfitting, momentum]
+    compareWith: [regularization]
+    bridges:
+      - conceptId: regularization
+        relation: contrasts
+        sentence: "Weight decay shrinks the weights directly inside the update step, while L2 regularization adds a penalty to the loss; for plain SGD the two give identical updates, for adaptive optimizers they do not."
+      - conceptId: stochastic-gradient-descent
+        relation: extends
+        sentence: "It adds one small extra move to every SGD step: after following the gradient, multiply each weight by a number just below 1."
+    definition: "Shrinking every weight by a small fraction at each training step, so weights the data does not keep reinforcing fade toward zero. With plain SGD it is equivalent to L2 regularization; with adaptive optimizers such as Adam it is not."
+    analogy: "A slow leak in every tire. Each step, every weight loses a tiny fixed fraction of itself, say 0.1%. Only the weights that the data keeps pumping back up stay large; the rest quietly go flat."
+    analogyLimit: "A leaking tire loses air at a rate that depends on the tire; here every weight leaks the same fraction per step. And the 'pump' (the gradient) can also push a weight down or flip its sign, which tires cannot do."
+    simpleExplanation: null
+    deepExplanation: |
+      **The update.** One SGD step with weight decay is
+
+      $$\mathbf{w} \leftarrow \mathbf{w} - \eta \nabla L_{\text{data}}(\mathbf{w}) - \eta \lambda \mathbf{w} = (1 - \eta\lambda)\,\mathbf{w} - \eta \nabla L_{\text{data}}(\mathbf{w})$$
+
+      $\eta$ is the learning rate and $\lambda$ the decay strength. The factor $(1 - \eta\lambda)$, just
+      below 1, shrinks every weight a little each step before the gradient step is applied.
+
+      **Same as L2 for plain SGD.** Add an L2 penalty $\frac{\lambda}{2} \lVert \mathbf{w} \rVert^2$ to
+      the loss. Its gradient is $\lambda \mathbf{w}$, so an ordinary SGD step on the total loss is
+      $\mathbf{w} - \eta(\nabla L_{\text{data}} + \lambda \mathbf{w})$: exactly the update above. For
+      plain SGD, the names are interchangeable. (The $\frac{1}{2}$ just keeps the constants tidy.
+      Conventions for $\lambda$ differ: some texts write the shrink as $(1 - \lambda)\,\mathbf{w}$,
+      without $\eta$, and then the matching L2 strength is $\lambda / \eta$, which changes whenever
+      the learning rate does.)
+
+      **Not the same for adaptive optimizers.** Adam (Module 9) divides each weight's gradient by a
+      running measure of how large that weight's gradients have been. If the L2 term is added to the
+      loss, it gets divided too, so weights with large past gradients are barely decayed while
+      others are decayed strongly. That is usually not what you want. **Decoupled** weight decay
+      applies the shrink directly to the weights, outside the gradient rescaling. This is the fix
+      in **AdamW** (Module 9), now a common default for training transformers.
+
+      **Why it helps.** It is a regularizer: it keeps weights small unless the data argues for them,
+      which reduces overfitting. Typical values of $\lambda$ are small, and like the learning rate,
+      it is tuned on a validation set.
+    example: |
+      With $\eta = 0.1$ and $\lambda = 0.01$, the decay factor is $1 - 0.001 = 0.999$ per step. A
+      weight that the data never pushes keeps shrinking: after 100 steps it is about 90% of its size
+      ($0.999^{100} \approx 0.905$), after about 693 steps half, and after 1,000 steps about 37%
+      ($0.999^{1000} \approx 0.368$). A weight the data keeps relying on gets pushed back up by its
+      gradient each step and stays large.
+    confusions: "Weight decay and L2 regularization are the same thing only for plain SGD; with Adam they differ, which is why AdamW exists. Weight decay does not remove weights or set them to zero in one go; it shrinks them gradually. And it is unrelated to learning-rate decay, which shrinks the step size, not the weights."
+
+  - id: early-stopping
+    term: "Early stopping"
+    aliases: []
+    lessonId: ml-learning-4
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [overfitting, train-validation-test-split, epoch, convergence]
+    related: [regularization, checkpoint, training-validation-curves, hyperparameter]
+    compareWith: [regularization, convergence]
+    bridges:
+      - conceptId: overfitting
+        relation: fixes-flaw-in
+        sentence: "Training too long lets a model memorize its training data (overfitting); early stopping halts training at the point where it was doing best on unseen data."
+      - conceptId: train-validation-test-split
+        relation: extends
+        sentence: "It is a direct use of the validation set from Module 4: check the validation loss after each epoch and stop when it stops improving."
+      - conceptId: convergence
+        relation: contrasts
+        sentence: "Training could keep lowering the training loss until it converges; early stopping deliberately quits before that, guided by the validation loss instead."
+    definition: "Stopping training when the loss on a validation set stops improving, and keeping the weights from the best point, rather than training until the training loss settles. It is a cheap, widely used guard against overfitting."
+    analogy: "A student revising with past exam papers. At first, every hour of practice raises their score on fresh papers they have never seen. Eventually they start memorizing the old papers' answers, and their fresh-paper score stops rising or drops. The smart move is to stop at the peak, and to remember how prepared they were then."
+    analogyLimit: "A student can keep what they learned and simply stop studying; a model must be rolled back to a saved copy of its earlier weights, because the extra training already changed them. And the validation score wobbles from epoch to epoch, so the 'peak' is judged with some patience rather than at the first dip."
+    simpleExplanation: null
+    deepExplanation: |
+      **The pattern it exploits.** During training, the training loss usually keeps falling. The
+      validation loss (on data the model does not train on) falls at first, then flattens, then
+      starts rising as the model begins memorizing the training set. The best model is near the
+      bottom of the validation curve.
+
+      **The procedure.**
+
+      1. After each epoch (or every few hundred steps), compute the validation loss.
+      2. If it is the best so far, save a copy of the weights (a **checkpoint**, Module 9).
+      3. If it has not improved for a set number of checks, called the **patience**, stop.
+      4. Restore the best saved weights.
+
+      **Why patience.** Validation loss is noisy. Stopping at the very first uptick would often quit
+      too early, just before it improves again.
+
+      **Why it counts as regularization.** Weights usually start small and grow during training.
+      Stopping early limits how far they can travel from their starting point, which has an effect
+      similar to an L2 penalty. It also saves compute.
+
+      **Pitfalls.** Because the validation set is used to choose when to stop, its score is now
+      slightly optimistic. Report final performance on a separate test set. And if the validation
+      set is tiny or unrepresentative, the stopping point will be noisy.
+    example: |
+      Validation loss after epochs 1 to 8 (made-up numbers): 0.90, 0.62, 0.48, 0.41, **0.39**, 0.40,
+      0.43, 0.47, with patience 3.
+
+      - Epoch 5 sets the best value, 0.39, and its weights are saved.
+      - Epochs 6, 7 and 8 fail to beat it: three checks without improvement.
+      - Training stops after epoch 8 and the epoch-5 weights are restored.
+
+      Meanwhile the training loss kept falling through epoch 8; that gap is the overfitting early
+      stopping avoided.
+    confusions: "Early stopping watches the validation loss, not the training loss; the training loss would usually keep falling. Stopping is not enough on its own: you must restore the best saved weights, not keep the last ones. It is not the same as convergence: it often stops well before training has settled."
+    visual:
+      kind: diagram
+      spec: "Training and validation loss against epochs. The training curve keeps falling; the validation curve falls, bottoms out at epoch 5, then rises. A vertical dashed line at epoch 5 is labelled 'best checkpoint', and a second at epoch 8 'stop (patience 3)'."
+
+  - id: cross-validation
+    term: "Cross-validation"
+    aliases: ["k-fold cross-validation", "k-fold CV"]
+    lessonId: ml-learning-4
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [train-validation-test-split, mean, standard-deviation, hyperparameter, data-leakage]
+    related: [hyperparameter-search, class-imbalance, generalization, overfitting]
+    compareWith: [train-validation-test-split]
+    bridges:
+      - conceptId: train-validation-test-split
+        relation: extends
+        sentence: "Cross-validation extends the single validation split: it rotates which slice of the data plays validation set, so every example gets used for checking exactly once."
+      - conceptId: mean
+        relation: extends
+        sentence: "The final score is the mean of the scores from every rotation, and their spread (standard deviation) shows how much the estimate can be trusted."
+    definition: "A way to estimate how well a model or setting will do on new data by splitting the data into k parts, training k times with a different part held out for validation each time, and averaging the k scores."
+    analogy: "Splitting a flashcard deck into 5 piles. Study 4 piles and quiz yourself on the fifth; then repeat, each time quizzing on a different pile. After 5 rounds, every card has been a quiz card once, and your average quiz score is a fairer measure than any single round."
+    analogyLimit: "A student carries memory between rounds; each cross-validation round trains a brand-new model from scratch, so nothing leaks from one round to the next. And 5 full training runs cost 5 times as much computer time, which a student does not pay in the same way."
+    simpleExplanation: null
+    deepExplanation: |
+      **The problem.** With a single validation split, the score depends on which examples happened
+      to land in the validation set. On a small dataset, that luck can swing the score a lot, and
+      setting aside a big validation slice also leaves less data to train on.
+
+      **k-fold cross-validation.**
+
+      1. Shuffle the training data and split it into $k$ equal parts, called **folds** (often 5 or 10).
+      2. For each fold in turn: train a fresh model on the other $k - 1$ folds, and score it on this fold.
+      3. Report the mean of the $k$ scores, and their standard deviation as a sense of spread.
+
+      **What it is for.** Comparing models or hyperparameters (say, two values of the regularization
+      strength λ) when data is limited. Once a choice is made, the usual practice is to retrain on
+      all the training data with that choice. The **test set stays untouched** throughout, for the
+      final report.
+
+      **Variants for real data.**
+
+      - **Stratified:** each fold keeps the overall class proportions, important with class imbalance.
+      - **Grouped:** all examples from one patient, user or photo session stay in the same fold, so
+        near-duplicates cannot leak between training and validation.
+      - **Time series:** always train on the past and validate on the future, never the reverse.
+
+      **Pitfalls.** Any step fitted to data, such as computing the mean for normalization, must be
+      fitted inside each round on the training folds only; otherwise information leaks from the
+      validation fold (data leakage, Module 4). And it costs $k$ trainings, which is why deep
+      learning on large datasets usually relies on one fixed validation split instead.
+    example: |
+      1,000 labelled examples, 5-fold cross-validation: five folds of 200. Each round trains on 800
+      and validates on 200. The five accuracy scores (fraction of correct answers) (made-up numbers) are 0.82, 0.85, 0.80, 0.84 and
+      0.79, so the estimate is
+
+      $$\frac{0.82 + 0.85 + 0.80 + 0.84 + 0.79}{5} = 0.82$$
+
+      with the individual rounds ranging from 0.79 to 0.85. A single lucky split could have reported
+      0.85; the average is a steadier guide for choosing between models.
+    confusions: "Cross-validation does not replace the test set: it is for choosing models and settings, and the test set is still kept aside for the final score. It trains k separate models; it is not one model trained k times longer. Preprocessing fitted on all the data before splitting leaks information and makes the scores too optimistic."
+    visual:
+      kind: diagram
+      spec: "Five rows, one per round, each a bar split into five equal blocks. In row i, block i is shaded as 'validate' and the rest as 'train'. To the right, each row's score (0.82, 0.85, 0.80, 0.84, 0.79) and at the bottom 'mean = 0.82'. A separate block off to the side is labelled 'test set: untouched'."
+
+  # ===========================================================================
+  # Lesson 5: Cooling schedules and other search tricks
+  # ===========================================================================
+  - id: lr-annealing
+    term: "Learning-rate annealing"
+    aliases: ["learning rate annealing", "LR annealing"]
+    lessonId: ml-learning-5
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [learning-rate, stochastic-gradient-descent, convergence]
+    related: [learning-rate-schedule, cosine-decay, decay-phase, linear-decay, inverse-sqrt-decay, lr-warmup]
+    compareWith: [simulated-annealing]
+    bridges:
+      - conceptId: learning-rate
+        relation: extends
+        sentence: "Instead of one fixed learning rate for the whole run, annealing starts it large and lowers it as training goes on."
+      - conceptId: stochastic-gradient-descent
+        relation: fixes-flaw-in
+        sentence: "With a fixed learning rate, SGD keeps jittering around the bottom because every mini-batch's slope is a little off; shrinking the steps shrinks the jitter so the weights can settle."
+    definition: "Gradually lowering the learning rate during training: big steps early to make fast progress, small steps late to settle precisely into a low point."
+    analogy: "The hiker on the foggy hill shortens their stride as the ground flattens out. Long strides cover the upper slopes quickly; near the valley floor, short careful steps stop them from striding past the lowest point again and again."
+    analogyLimit: "A hiker shortens their stride by looking at the terrain; a learning-rate schedule is usually fixed in advance by the step or epoch count, whatever the loss is doing (though some schedules do react to a stalled validation loss). And the hiker's wobble comes from rough ground, while SGD's comes from random mini-batches."
+    disambiguation: "This is learning-rate annealing: lowering the step size of gradient-based training over time. Simulated annealing (next concept) is a different search method that borrows the same metalworking word: it sometimes accepts worse solutions on purpose, less and less often as a 'temperature' falls. Both start bold and finish cautious, but only simulated annealing accepts worse moves at random. Cosine annealing (Module 9) is one particular learning-rate annealing schedule."
+    simpleExplanation: null
+    deepExplanation: |
+      **The problem.** Early in training the weights are far from any good low point, so big steps
+      make fast progress. Later, big steps are a liability: with SGD's noisy slopes, the weights
+      bounce around in a cloud near the bottom instead of settling, and the size of that cloud grows
+      with the learning rate.
+
+      **The fix.** Make the learning rate a function of time, $\eta_t$, where $t$ counts steps or
+      epochs, and let it fall. Common shapes:
+
+      - **Step decay:** divide by 10 at a few fixed epochs, for instance 0.1, then 0.01, then 0.001.
+      - **Exponential decay:** multiply by a factor $\gamma$ (gamma) just below 1 every epoch:
+        $\eta_t = \eta_0 \gamma^t$, where $\eta_0$ is the starting rate.
+      - **Reduce on plateau:** lower the rate whenever the validation loss stops improving for a while.
+      - **Smooth schedules** such as cosine decay and linear decay, covered in Module 9.
+
+      A plot of loss against time under step decay often shows a sudden drop right after each cut,
+      as the weights fall from the jittery cloud into a tighter spot.
+
+      **The word.** "Annealing" comes from metalworking: heating metal and cooling it slowly so it
+      settles into a strong, orderly structure. Here the "temperature" being lowered is the
+      learning rate. The general idea, start fast and then cool down, is also the heart of
+      simulated annealing, a different method you will meet next.
+
+      **Related terms.** Module 9 treats this more fully under **learning-rate schedules**, including
+      **warm-up** (briefly *raising* the rate at the very start) followed by a **decay phase**.
+    example: |
+      **Step decay:** start at 0.1, cut to 0.01 at epoch 30 and to 0.001 at epoch 60 of a 90-epoch
+      run.
+
+      **Exponential decay:** start at $\eta_0 = 0.1$ with $\gamma = 0.95$ per epoch. After 10 epochs,
+      $\eta_{10} = 0.1 \times 0.95^{10} \approx 0.1 \times 0.599 \approx 0.060$, about 60% of the
+      starting rate.
+    confusions: "Learning-rate annealing shrinks the step size; weight decay shrinks the weights; they are unrelated despite both 'decaying'. It is not simulated annealing, which accepts worse solutions at random. 'Cosine annealing' is just one shape of learning-rate annealing, not a separate idea."
+    visual:
+      kind: diagram
+      spec: "Learning rate against epochs for 90 epochs: a staircase (0.1, then 0.01 at epoch 30, then 0.001 at epoch 60) and a smooth exponential curve starting at 0.1. Beneath it, a loss curve that drops sharply right after each staircase cut. (Module 9's schedules chart extends this with cosine, linear and warm-up shapes.)"
+    # From source-notes/extra_terms.tsv ("Annealing"). Right as a general idea; made specific to learning rates here.
+    notesOriginal: |
+      Annealing: general term for starting fast and then cooling/slowing down
+    notesCorrection: null
+
+  - id: simulated-annealing
+    term: "Simulated annealing"
+    aliases: []
+    lessonId: ml-learning-5
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [local-vs-global-minimum, gradient-descent, lr-annealing, probability-distribution]
+    related: [optimizer, convex-function, hyperparameter-search, relaxation-algorithms, exploration-vs-exploitation]
+    compareWith: [lr-annealing, gradient-descent]
+    bridges:
+      - conceptId: local-vs-global-minimum
+        relation: fixes-flaw-in
+        sentence: "A method that only ever moves downhill gets stuck in the first local minimum it finds; simulated annealing sometimes accepts uphill moves so it can climb out and keep searching."
+      - conceptId: gradient-descent
+        relation: contrasts
+        sentence: "Gradient descent needs a slope and always steps downhill; simulated annealing needs no slope at all, only a way to score a candidate solution, and it moves at random."
+      - conceptId: lr-annealing
+        relation: contrasts
+        sentence: "Learning-rate annealing lowers the step size of gradient descent; simulated annealing lowers a 'temperature' that controls how often a random search accepts worse moves."
+    definition: "A search method that tries random small changes to a solution, always keeps improvements, and sometimes keeps changes for the worse, with that willingness shrinking as a 'temperature' is lowered. Early freedom to move uphill helps it escape local minimums."
+    analogy: "Getting a marble into the deepest dip of a bumpy tray by shaking it. Shake hard at first and the marble hops over ridges between dips; shake more and more gently and it can no longer climb out of wherever it is, so it settles, usually in one of the deeper dips."
+    analogyLimit: "A shaken marble follows physics; simulated annealing proposes random changes and accepts a worse one with a calculated probability. And the tray has two directions, while the method usually searches huge discrete spaces, such as the order in which to visit 50 cities. Even slow shaking does not guarantee the deepest dip."
+    disambiguation: "This is simulated annealing: a random search method for hard optimization problems, which accepts worse solutions with a probability that falls as a 'temperature' is lowered. Learning-rate annealing (previous concept) is a training practice that simply lowers gradient descent's step size over time. They share the metalworking metaphor of slow cooling, but simulated annealing uses random acceptance of worse moves and needs no gradients."
+    simpleExplanation: |
+      Simulated annealing searches for a good solution by trying small random changes. If a change
+      makes things better, it keeps it. If a change makes things worse, it sometimes keeps it anyway,
+      which lets it climb out of a dip that is not the deepest. Early on it accepts bad changes often;
+      as a setting called the temperature is slowly lowered, it accepts them more and more rarely,
+      until it only goes downhill and settles. It needs no slopes, so it works on puzzles like route
+      planning where slopes do not exist.
+    deepExplanation: |
+      **Setup.** A candidate solution $s$ has a cost $E(s)$ (called its "energy") to be minimized,
+      and there is a way to propose a random **neighbor**: a small change, such as swapping two
+      cities in a delivery route. A **temperature** $T > 0$ starts high.
+
+      **One step.**
+
+      1. Propose a neighbor $s'$ and compute the change in cost $\Delta = E(s') - E(s)$.
+      2. If $\Delta \le 0$ (better or equal), accept it.
+      3. If $\Delta > 0$ (worse), accept it with probability $e^{-\Delta / T}$, where $e \approx 2.718$
+         is the base of the natural log from Module 3. Otherwise keep $s$.
+      4. Lower the temperature a little, for example $T \leftarrow 0.95\,T$ every so many steps.
+
+      **How the rule behaves.** At high $T$, $e^{-\Delta/T}$ is near 1: almost anything is accepted
+      and the search roams widely. As $T$ falls, worse moves are accepted rarely, and big worse moves
+      almost never. Near $T = 0$ it is a pure downhill search. Keeping track of the best solution
+      seen so far is standard.
+
+      **Where the name comes from.** In metal annealing, slow cooling lets atoms settle into a
+      low-energy, orderly crystal; cooling too fast freezes in defects. The acceptance rule is the
+      Metropolis rule from 1950s physics simulations, and the method was popularized for
+      optimization in the early 1980s.
+
+      **Guarantees and limits.** In theory, with cooling slow enough (far slower than anyone can
+      afford), it finds a global minimum with probability approaching 1. In practice it gives good,
+      not guaranteed, solutions, and its results depend on the starting temperature, cooling rate
+      and neighbor move, all hyperparameters to tune.
+
+      **Where it fits.** It shines on discrete or messy problems with no useful gradient: route
+      planning (the traveling salesman problem), scheduling, chip layout. Neural networks are not
+      trained this way: with millions of weights, random proposals are hopeless compared with
+      following the gradient.
+    example: |
+      Suppose a proposed change makes the cost worse by $\Delta = 2$. The chance of accepting it:
+
+      | Temperature $T$ | $e^{-2/T}$ | Meaning |
+      | --- | --- | --- |
+      | 10 | $e^{-0.2} \approx 0.82$ | usually accepted |
+      | 1 | $e^{-2} \approx 0.14$ | about 1 time in 7 |
+      | 0.1 | $e^{-20} \approx 0.000000002$ | essentially never |
+
+      At $T = 1$, a smaller setback of $\Delta = 0.5$ is accepted with probability $e^{-0.5} \approx 0.61$:
+      at any temperature, small steps backward are forgiven more readily than large ones.
+    confusions: "Simulated annealing is not learning-rate annealing: it accepts worse solutions at random, while learning-rate annealing only shrinks gradient steps. It does not guarantee the global minimum in practice. And accepting worse moves is not a bug: without it, the method is just a greedy downhill search that stops at the first local minimum."
+    visual:
+      kind: interactive
+      spec: "A bumpy 1D cost curve with several dips. A dot marks the current solution, a slider sets the starting temperature and cooling rate, and Play animates random proposals: accepted uphill moves flash orange, rejected ones grey. A thermometer gauge falls over time, and the dot roams widely early, then settles into a deep dip."
+    # From source-notes/extra_terms.tsv. Correct as a description of the aim; the global minimum is hoped for, not guaranteed.
+    notesOriginal: |
+      Simulated Annealing: more willing to accept bad moves early on in order to reach global minimum/maximum later on (unlike greedy algorithm)
+    notesCorrection: null
+
+  - id: relaxation-algorithms
+    term: "Relaxation algorithms"
+    aliases: ["relaxation method", "relaxation methods", "relaxation algorithm"]
+    lessonId: ml-learning-5
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [convex-function, regularization, loss-function]
+    related: [simulated-annealing, support-vector-machine, accuracy]
+    compareWith: [simulated-annealing]
+    bridges:
+      - conceptId: convex-function
+        relation: extends
+        sentence: "A common goal of relaxation is to turn a hard, bumpy or all-or-nothing problem into a convex one, where any minimum found is the global minimum."
+      - conceptId: regularization
+        relation: extends
+        sentence: "You have already met one: counting how many weights are nonzero is a hard all-or-nothing penalty, and the L1 penalty is its relaxation, a smooth convex stand-in that still pushes weights to zero."
+      - conceptId: loss-function
+        relation: extends
+        sentence: "Training on cross-entropy instead of directly minimizing the count of wrong answers is the same move: replace a jumpy, all-or-nothing score with a smooth one that is easier to optimize."
+    definition: "Methods that tackle a hard problem by loosening some of its rules to get an easier problem, solving that, and then using the answer as a bound or a starting point for the original. The best example: letting a yes/no choice take any value between 0 and 1."
+    analogy: "Planning a road trip by first drawing straight lines between towns on the map, ignoring the roads. That is easy, and it tells you the trip cannot possibly be shorter than the straight-line total. Then you adapt the plan to the real roads, which only makes it longer."
+    analogyLimit: "Straight-line distances are obviously an underestimate; in real relaxations it can take work to turn the easy answer into a valid one, and the repaired answer is not always the best valid one. The word also has an older meaning in numerical math (repeatedly adjusting values until they settle), which the road-trip picture does not cover."
+    simpleExplanation: null
+    deepExplanation: |
+      **The idea.** Some problems are hard because of a rule, such as "each item is either packed or
+      not", which forces a search over a huge number of combinations. **Relaxing** the problem means
+      loosening that rule, for example letting an item be packed by any fraction from 0 to 1. The
+      relaxed problem is often easy, sometimes solvable exactly in one pass.
+
+      **What the relaxed answer gives you.** It is not the answer to the original problem, and it is
+      not simply scaled up into one. It gives two things:
+
+      1. **A bound.** The relaxed problem allows everything the original allows and more, so its best
+         value is at least as good as the original's best. For a maximization problem, it is an
+         upper limit on what any valid solution can achieve.
+      2. **A starting point.** Rounding or repairing the relaxed answer gives a valid solution,
+         often a good one, though not always the best.
+
+      Exact solvers use bounds to skip whole families of candidates that cannot beat the best found
+      so far.
+
+      **Relaxations in ML.**
+
+      - **L1 instead of counting weights.** "Use as few nonzero weights as possible" is a hard
+        counting problem. Penalizing the sum of absolute values (L1, earlier this module) is its
+        convex relaxation.
+      - **Smooth losses instead of counting mistakes.** The number of wrong predictions jumps in
+        steps and has no useful slope. Cross-entropy is a smooth stand-in that gradient descent can
+        follow. Support vector machines (Module 6), a classic kind of classifier, use another such stand-in.
+
+      **Another meaning.** In numerical math, "relaxation methods" (such as Jacobi and Gauss-Seidel)
+      solve big systems of equations by repeatedly nudging each unknown toward agreement with its
+      neighbors until all values settle, as heat spreading through a metal plate settles.
+    example: |
+      Pack a 10 kg bag for maximum value. Item A: 6 kg, value 30. Item B: 5 kg, value 20. Item C:
+      5 kg, value 18. Each item is either in or out.
+
+      - **Original problem:** A plus anything else is over 10 kg, so the options are A alone (30) or
+        B and C (38). Best: **38**.
+      - **Relaxed problem** (fractions allowed): take the best value per kilogram first. A (5 per kg)
+        fully, then 4 kg of B (4 per kg): $30 + 16 = 46$.
+
+      So no valid packing can beat 46, a guaranteed bound. Rounding the relaxed answer down by
+      dropping the fractional B leaves A alone, worth 30, worse than the true best of 38. The bound
+      is reliable; the rounded solution needed more work.
+    confusions: "A relaxation's answer is not the answer to the original problem, and it is not scaled up into one: it is a bound plus a starting point that usually needs rounding or repair. Relaxation is not simulated annealing: relaxation changes the problem to an easier one, while simulated annealing searches the original problem at random. The numerical 'relaxation methods' for equations are a separate use of the same word."
+    # From source-notes/extra_terms.tsv. Right in outline; "scale the solution" is loose wording, so the
+    # explanation above spells out what the relaxed answer gives (a bound and a starting point to repair).
+    notesOriginal: |
+      Relaxation Algorithms: solve an easier problem and scale the solution to the harder version
+    notesCorrection: null
+
+flashcards:
+  # --- loss-function --------------------------------------------------------
+  - id: loss-function-t2m
+    kind: term_to_meaning
+    conceptId: loss-function
+    front: "Loss function"
+    back: |
+      A function that scores how wrong a model's predictions are, as one number (lower is better),
+      usually the mean of a per-example penalty. Training adjusts the weights to make it small.
+
+      *Analogy:* the landscape on the foggy hill: each weight setting is a spot, the loss is its altitude.
+  - id: loss-function-m2t
+    kind: meaning_to_term
+    conceptId: loss-function
+    front: "_____: the rule that turns a model's predictions and the right answers into one 'how wrong' number, which training tries to push down."
+    back: "Loss function (cost function)"
+  - id: compare-accuracy-loss-function
+    kind: compare
+    pairIds: [accuracy, loss-function]
+    front: "Loss function vs accuracy: what is the difference?"
+    back: |
+      The **loss** is a smooth score the model is trained on, such as cross-entropy; its gradient
+      says how to improve. **Accuracy** (Module 7) is the fraction of correct answers, which people
+      care about but which jumps in steps, so its slope gives no direction. Train on the loss, report the metric.
+  - id: compare-loss-function-optimizer
+    kind: compare
+    pairIds: [loss-function, optimizer]
+    front: "Loss function vs optimizer: what is the difference?"
+    back: |
+      The **loss function** defines the goal: one number for how wrong the model is. The **optimizer**
+      is the method that changes the weights to lower it, such as SGD or Adam. Same loss with a
+      different optimizer: same goal, different walk.
+
+  # --- mean-squared-error ---------------------------------------------------
+  - id: mean-squared-error-t2m
+    kind: term_to_meaning
+    conceptId: mean-squared-error
+    front: "Mean squared error (MSE)"
+    back: |
+      A loss for predicting numbers: the average of the squared misses, $\frac{1}{n}\sum(\hat{y}_i - y_i)^2$.
+      Big misses dominate. Minimizing it is MLE when errors are assumed Gaussian.
+
+      *Analogy:* a speeding fine that grows with the square of how far over the limit you are.
+  - id: mean-squared-error-m2t
+    kind: meaning_to_term
+    conceptId: mean-squared-error
+    front: "_____: the standard regression loss; take each prediction's miss, multiply it by itself, and average over the examples."
+    back: "Mean squared error (MSE)"
+  - id: mean-squared-error-cloze
+    kind: cloze
+    conceptId: mean-squared-error
+    front: "Minimizing mean squared error is the same as maximum likelihood estimation when the model's errors are assumed to follow a _____ distribution."
+    back: "Gaussian (normal)"
+  - id: compare-cross-entropy-mean-squared-error
+    kind: compare
+    pairIds: [cross-entropy, mean-squared-error]
+    front: "Cross-entropy vs mean squared error: what is the difference?"
+    back: |
+      **MSE** averages squared misses and suits predicting numbers; it is MLE under Gaussian noise.
+      **Cross-entropy** is minus the log probability of the correct class and suits classification;
+      it is MLE for class labels and, unlike squared error on probabilities, grows without limit for
+      confident mistakes.
+
+  # --- cross-entropy --------------------------------------------------------
+  - id: cross-entropy-t2m
+    kind: term_to_meaning
+    conceptId: cross-entropy
+    front: "Cross-entropy (loss)"
+    back: |
+      The standard classification loss: $-\ln p_c$, minus the log of the probability given to the
+      correct class, averaged over examples. Near 0 for confident right answers, huge for confident
+      wrong ones. Minimizing it is MLE.
+
+      *Analogy:* a forecaster penalized by how surprised you are by the weather that actually came.
+  - id: cross-entropy-m2t
+    kind: meaning_to_term
+    conceptId: cross-entropy
+    front: "_____: the classification loss equal to minus the log of the probability the model assigned to the true class."
+    back: "Cross-entropy (log loss)"
+  - id: cross-entropy-cloze
+    kind: cloze
+    conceptId: cross-entropy
+    front: "A classifier that guesses uniformly over $K$ classes has a cross-entropy loss of _____, about 2.30 for 10 classes."
+    back: '$\ln K$'
+
+  # --- gradient-descent -----------------------------------------------------
+  - id: gradient-descent-t2m
+    kind: term_to_meaning
+    conceptId: gradient-descent
+    front: "Gradient descent"
+    back: |
+      Repeat: compute the gradient of the loss, step the weights a little the opposite way,
+      $\mathbf{w} \leftarrow \mathbf{w} - \eta \nabla L$. Stops where the ground is flat, which may be a
+      local minimum.
+
+      *Analogy:* the hiker in fog feeling the steepest downhill direction and taking one stride at a time.
+  - id: gradient-descent-m2t
+    kind: meaning_to_term
+    conceptId: gradient-descent
+    front: "_____: the training method that repeatedly moves the weights a small step against the loss's gradient until the loss stops falling."
+    back: "Gradient descent"
+  - id: gradient-descent-cloze
+    kind: cloze
+    conceptId: gradient-descent
+    front: 'The gradient descent update is $\mathbf{w} \leftarrow \mathbf{w}$ _____ $\eta \nabla L(\mathbf{w})$, because the gradient points uphill.'
+    back: "minus (−): step against the gradient"
+  - id: compare-gradient-descent-stochastic-gradient-descent
+    kind: compare
+    pairIds: [gradient-descent, stochastic-gradient-descent]
+    front: "Gradient descent vs stochastic gradient descent: what is the difference?"
+    back: |
+      Plain **gradient descent** computes the exact gradient over the whole training set for every
+      step: accurate but slow. **SGD** estimates it from a small random mini-batch: each step is
+      cheap and noisy, so it takes many more, quicker steps. Same rule, same goal.
+  - id: compare-gradient-descent-simulated-annealing
+    kind: compare
+    pairIds: [gradient-descent, simulated-annealing]
+    front: "Gradient descent vs simulated annealing: what is the difference?"
+    back: |
+      **Gradient descent** follows the slope and only moves downhill, so it stops in the first
+      minimum it reaches; it needs a gradient. **Simulated annealing** tries random changes and
+      sometimes accepts worse ones, less often as the temperature falls; it needs no gradient and
+      can escape local minimums, but scales poorly to millions of weights.
+
+  # --- learning-rate --------------------------------------------------------
+  - id: learning-rate-t2m
+    kind: term_to_meaning
+    conceptId: learning-rate
+    front: "Learning rate"
+    back: |
+      The hyperparameter η that scales the gradient into a step: $\mathbf{w} \leftarrow \mathbf{w} - \eta \nabla L$.
+      Too small: slow. Too large: overshoots, oscillates or diverges.
+
+      *Analogy:* the hiker's stride length.
+  - id: learning-rate-m2t
+    kind: meaning_to_term
+    conceptId: learning-rate
+    front: "_____ (often written η): the number the gradient is multiplied by before being subtracted from the weights; set it too high and the loss blows up."
+    back: "Learning rate (step size)"
+  - id: learning-rate-cloze
+    kind: cloze
+    conceptId: learning-rate
+    front: "Because good values span many powers of ten, learning rates are searched on a _____ scale."
+    back: "logarithmic (log), e.g. 0.1, 0.01, 0.001"
+  - id: compare-gradient-learning-rate
+    kind: compare
+    pairIds: [gradient, learning-rate]
+    front: "Gradient vs learning rate: what is the difference?"
+    back: |
+      The **gradient** is computed from the loss at the current weights: its direction is uphill and
+      its length is the steepness. The **learning rate** is a fixed number you choose. The step taken
+      is learning rate × gradient, so both affect step size, but only the gradient knows the terrain.
+
+  # --- convergence ----------------------------------------------------------
+  - id: convergence-t2m
+    kind: term_to_meaning
+    conceptId: convergence
+    front: "Convergence (training)"
+    back: |
+      The point where further training steps no longer meaningfully change the loss or the weights.
+      Settled does not mean best: it may be a local minimum, or an overfit model.
+
+      *Analogy:* the hiker's altimeter stops changing.
+  - id: convergence-m2t
+    kind: meaning_to_term
+    conceptId: convergence
+    front: "When a training run's loss has stopped changing meaningfully from step to step, the run has reached _____; when the loss grows instead, it has diverged."
+    back: "Convergence (it has converged)"
+  - id: compare-convergence-local-vs-global-minimum
+    kind: compare
+    pairIds: [convergence, local-vs-global-minimum]
+    front: "Convergence vs reaching the global minimum: what is the difference?"
+    back: |
+      **Convergence** only means training has settled: the loss stopped changing. Where it settled
+      can be a **local minimum**, a saddle region or a plateau. The **global minimum** is the lowest
+      loss anywhere, and a converged run gives no proof it got there.
+
+  # --- batch ----------------------------------------------------------------
+  - id: batch-t2m
+    kind: term_to_meaning
+    conceptId: batch
+    front: "Batch"
+    back: |
+      A group of examples processed together in one go; its size is the batch size. Stacked into
+      one tensor, they are handled by one big matrix multiplication, which GPUs do fast.
+
+      *Analogy:* baking a whole tray of cookies at once instead of one at a time.
+  - id: batch-m2t
+    kind: meaning_to_term
+    conceptId: batch
+    front: "_____: a group of, say, 32 examples sent through a model together, stacked along an extra first axis of the input tensor."
+    back: "Batch"
+  - id: compare-batch-mini-batch
+    kind: compare
+    pairIds: [batch, mini-batch]
+    front: "Batch vs mini-batch: what is the difference?"
+    back: |
+      A **batch** is any group of examples processed together. A **mini-batch** is a small random
+      slice of the training set used for one weight update. Modern code says "batch" for both, but
+      older texts' "batch gradient descent" means using the whole training set per step.
+
+  # --- mini-batch -----------------------------------------------------------
+  - id: mini-batch-t2m
+    kind: term_to_meaning
+    conceptId: mini-batch
+    front: "Mini-batch"
+    back: |
+      A small random subset of the training set (such as 32 or 256 examples) used for one gradient
+      estimate and one update. Its gradient is right on average, with noise shrinking like $1/\sqrt{B}$.
+
+      *Analogy:* an opinion poll standing in for asking the whole country.
+  - id: mini-batch-m2t
+    kind: meaning_to_term
+    conceptId: mini-batch
+    front: "_____: a small, randomly drawn slice of the training data whose average gradient stands in for the full-dataset gradient for one update."
+    back: "Mini-batch"
+  - id: compare-epoch-mini-batch
+    kind: compare
+    pairIds: [epoch, mini-batch]
+    front: "Epoch vs mini-batch (step): what is the difference?"
+    back: |
+      A **mini-batch** is a small group of examples used for one update, called one step. An
+      **epoch** is a full pass over the whole training set: all its mini-batches. 10,000 examples
+      in mini-batches of 32 make 313 steps per epoch.
+
+  # --- epoch ----------------------------------------------------------------
+  - id: epoch-t2m
+    kind: term_to_meaning
+    conceptId: epoch
+    front: "Epoch"
+    back: |
+      One complete pass through the training set. With N examples and batch size B it takes about
+      N / B steps; training runs for many epochs, reshuffling each time.
+
+      *Analogy:* going through the whole flashcard deck once.
+  - id: epoch-m2t
+    kind: meaning_to_term
+    conceptId: epoch
+    front: "One _____ means the model has seen every training example once; validation checks and checkpoints are often done at the end of each one."
+    back: "Epoch"
+
+  # --- stochastic-gradient-descent ------------------------------------------
+  - id: stochastic-gradient-descent-t2m
+    kind: term_to_meaning
+    conceptId: stochastic-gradient-descent
+    front: "Stochastic gradient descent (SGD)"
+    back: |
+      Gradient descent with the gradient estimated on a small random mini-batch each step. Cheap,
+      noisy steps; right on average. The noise can help escape flat spots but keeps it jittering
+      near the bottom unless the learning rate is lowered.
+
+      *Analogy:* the hiker checks a random handful of the many little hills before each stride.
+  - id: stochastic-gradient-descent-m2t
+    kind: meaning_to_term
+    conceptId: stochastic-gradient-descent
+    front: "_____: the workhorse training method that updates the weights after every small random sample of examples, using that sample's average gradient."
+    back: "Stochastic gradient descent (SGD)"
+  - id: stochastic-gradient-descent-cloze
+    kind: cloze
+    conceptId: stochastic-gradient-descent
+    front: "Averaged over all possible mini-batches, the SGD gradient equals the full gradient: statisticians say it is _____."
+    back: "unbiased"
+
+  # --- optimizer ------------------------------------------------------------
+  - id: optimizer-t2m
+    kind: term_to_meaning
+    conceptId: optimizer
+    front: "Optimizer"
+    back: |
+      The algorithm that updates the weights from their gradients each training step: SGD, SGD with
+      momentum, Adam. It does not define the goal (the loss does) or compute gradients (backprop does).
+
+      *Analogy:* the hiker's walking technique for using the slope reading.
+  - id: optimizer-m2t
+    kind: meaning_to_term
+    conceptId: optimizer
+    front: "In a training loop, the _____ is the component whose step() call turns freshly computed gradients into new weight values."
+    back: "Optimizer"
+  - id: compare-backpropagation-optimizer
+    kind: compare
+    pairIds: [backpropagation, optimizer]
+    front: "Backpropagation vs optimizer: what is the difference?"
+    back: |
+      **Backpropagation** (Module 8) computes the gradient of the loss for every weight, using the
+      chain rule. The **optimizer** then uses those gradients to change the weights, for example by
+      SGD or Adam. One measures the slope; the other decides how to step.
+
+  # --- regularization -------------------------------------------------------
+  - id: regularization-t2m
+    kind: term_to_meaning
+    conceptId: regularization
+    front: "Regularization (L1 and L2)"
+    back: |
+      Adding a penalty for large weights to the loss: loss + λ × penalty. L2 ($\sum w^2$) shrinks all
+      weights; L1 ($\sum |w|$) pushes many to exactly zero. Fights overfitting; λ is tuned on validation data.
+
+      *Analogy:* fitting with springy steel instead of a wet noodle: stiffness resists wiggles.
+  - id: regularization-m2t
+    kind: meaning_to_term
+    conceptId: regularization
+    front: "_____: adding λ times a measure of weight size (sum of squares or sum of absolute values) to the training loss, so the model prefers simpler fits."
+    back: "Regularization (L2 or L1)"
+  - id: regularization-cloze
+    kind: cloze
+    conceptId: regularization
+    front: "The _____ penalty tends to set many weights to exactly zero, giving a sparse model."
+    back: "L1 (sum of absolute values)"
+  - id: compare-regularization-weight-decay
+    kind: compare
+    pairIds: [regularization, weight-decay]
+    front: "L2 regularization vs weight decay: what is the difference?"
+    back: |
+      **L2 regularization** adds $\lambda \sum w^2$ to the loss, so the penalty flows through the
+      gradient. **Weight decay** shrinks each weight by a small fraction directly in the update step.
+      For plain SGD they give the same update (once λ is scaled to match); for Adam they differ, which
+      is why AdamW decouples the decay.
+  - id: compare-early-stopping-regularization
+    kind: compare
+    pairIds: [early-stopping, regularization]
+    front: "Early stopping vs L1/L2 regularization: what is the difference?"
+    back: |
+      **L1/L2 regularization** changes the loss, adding a penalty for large weights throughout
+      training. **Early stopping** leaves the loss alone and halts training when validation loss
+      stops improving. Both fight overfitting, and they are often used together.
+
+  # --- weight-decay ---------------------------------------------------------
+  - id: weight-decay-t2m
+    kind: term_to_meaning
+    conceptId: weight-decay
+    front: "Weight decay"
+    back: |
+      Each step, multiply every weight by $(1 - \eta\lambda)$, a number just below 1, alongside the
+      gradient step. Equivalent to L2 regularization for plain SGD; not for Adam (hence AdamW).
+
+      *Analogy:* a slow leak in every tire; only weights the data keeps pumping stay large.
+  - id: weight-decay-m2t
+    kind: meaning_to_term
+    conceptId: weight-decay
+    front: "_____: shrinking every weight by a small fixed fraction at each update; with Adam it must be applied separately from the gradient rescaling to work as intended."
+    back: "Weight decay"
+
+  # --- early-stopping -------------------------------------------------------
+  - id: early-stopping-t2m
+    kind: term_to_meaning
+    conceptId: early-stopping
+    front: "Early stopping"
+    back: |
+      Halt training once the validation loss has not improved for a set number of checks (the
+      patience), and restore the weights from the best check. A cheap guard against overfitting.
+
+      *Analogy:* stop revising when scores on fresh past papers stop rising.
+  - id: early-stopping-m2t
+    kind: meaning_to_term
+    conceptId: early-stopping
+    front: "_____: ending training when performance on held-out validation data stops improving, then keeping the best saved weights."
+    back: "Early stopping"
+  - id: early-stopping-cloze
+    kind: cloze
+    conceptId: early-stopping
+    front: "In early stopping, the number of checks allowed without improvement before training halts is called the _____."
+    back: "patience"
+  - id: compare-convergence-early-stopping
+    kind: compare
+    pairIds: [convergence, early-stopping]
+    front: "Convergence vs early stopping: what is the difference?"
+    back: |
+      **Convergence** is when training has settled: the training loss stops changing. **Early
+      stopping** is a decision to quit when the *validation* loss stops improving, often well before
+      convergence, because further training would only memorize the training set.
+
+  # --- cross-validation -----------------------------------------------------
+  - id: cross-validation-t2m
+    kind: term_to_meaning
+    conceptId: cross-validation
+    front: "Cross-validation"
+    back: |
+      Split the data into k folds; train k fresh models, each validated on a different held-out fold;
+      average the k scores. Gives a steadier estimate on small data. The test set stays untouched.
+
+      *Analogy:* quizzing yourself on each of 5 flashcard piles in turn while studying the other 4.
+  - id: cross-validation-m2t
+    kind: meaning_to_term
+    conceptId: cross-validation
+    front: "_____: rotating which fold of the data is held out for validation across k separate training runs, then averaging the k scores."
+    back: "Cross-validation (k-fold)"
+  - id: compare-cross-validation-train-validation-test-split
+    kind: compare
+    pairIds: [cross-validation, train-validation-test-split]
+    front: "Cross-validation vs a single train/validation/test split: what is the difference?"
+    back: |
+      A **single split** trains once and validates on one fixed slice: cheap, but its score depends
+      on which examples landed there. **Cross-validation** rotates the validation slice over k folds
+      and averages: steadier, k times the cost. Both keep a separate test set for the final score.
+
+  # --- lr-annealing ---------------------------------------------------------
+  - id: lr-annealing-t2m
+    kind: term_to_meaning
+    conceptId: lr-annealing
+    front: "Learning-rate annealing"
+    back: |
+      Lowering the learning rate as training goes on (step, exponential, on-plateau, cosine):
+      big steps early for progress, small steps late so SGD's jitter shrinks and the weights settle.
+
+      *Analogy:* the hiker shortening their stride near the valley floor.
+  - id: lr-annealing-m2t
+    kind: meaning_to_term
+    conceptId: lr-annealing
+    front: "_____: shrinking gradient descent's step size over the course of training, for example dividing it by 10 at epochs 30 and 60."
+    back: "Learning-rate annealing (learning-rate decay schedule)"
+  - id: compare-lr-annealing-simulated-annealing
+    kind: compare
+    pairIds: [lr-annealing, simulated-annealing]
+    front: "Learning-rate annealing vs simulated annealing: what is the difference?"
+    back: |
+      **Learning-rate annealing** lowers gradient descent's step size over training; every step still
+      goes downhill on its mini-batch. **Simulated annealing** is a gradient-free random search that
+      accepts worse solutions with probability $e^{-\Delta/T}$, lowering the temperature T over time.
+      Same "cool slowly" metaphor, different mechanisms.
+
+  # --- simulated-annealing --------------------------------------------------
+  - id: simulated-annealing-t2m
+    kind: term_to_meaning
+    conceptId: simulated-annealing
+    front: "Simulated annealing"
+    back: |
+      Try random small changes; keep improvements; keep a worse change with probability
+      $e^{-\Delta/T}$; slowly lower the temperature T. Escapes local minimums early, settles late. No
+      gradients needed, no guarantee in practice.
+
+      *Analogy:* shaking a bumpy tray hard, then gently, so a marble settles in a deep dip.
+  - id: simulated-annealing-m2t
+    kind: meaning_to_term
+    conceptId: simulated-annealing
+    front: "_____: a gradient-free search that sometimes accepts worse candidate solutions on purpose, less often as a temperature setting falls."
+    back: "Simulated annealing"
+  - id: simulated-annealing-cloze
+    kind: cloze
+    conceptId: simulated-annealing
+    front: 'In simulated annealing, a change that worsens the cost by $\Delta$ is accepted with probability _____, where T is the temperature.'
+    back: '$e^{-\Delta / T}$'
+
+  # --- relaxation-algorithms ------------------------------------------------
+  - id: relaxation-algorithms-t2m
+    kind: term_to_meaning
+    conceptId: relaxation-algorithms
+    front: "Relaxation algorithms"
+    back: |
+      Loosen a hard problem's rules (e.g. let yes/no choices be fractions) to get an easy problem;
+      its answer gives a bound on the best possible true answer and a starting point to round or
+      repair. L1 is a relaxation of counting nonzero weights.
+
+      *Analogy:* planning a trip with straight lines first, then fitting it to real roads.
+  - id: relaxation-algorithms-m2t
+    kind: meaning_to_term
+    conceptId: relaxation-algorithms
+    front: "_____: approaches that drop or loosen some constraints of a hard optimization problem, solve the easier version, and use its answer as a bound or a starting point."
+    back: "Relaxation algorithms (relaxation methods)"
+  - id: compare-relaxation-algorithms-simulated-annealing
+    kind: compare
+    pairIds: [relaxation-algorithms, simulated-annealing]
+    front: "Relaxation vs simulated annealing: what is the difference?"
+    back: |
+      **Relaxation** changes the problem: loosen its rules, solve the easier version exactly, and
+      get a bound plus a starting point. **Simulated annealing** keeps the original problem and
+      searches it with random moves, sometimes accepting worse ones. One reshapes the puzzle; the
+      other wanders it cleverly.
+
+questions:
+  # ===========================================================================
+  # loss-function
+  # ===========================================================================
+  - id: loss-function-mcq-1
+    type: mcq
+    conceptIds: [loss-function]
+    quickCheck: true
+    prompt: "During training, what is the loss function for?"
+    options:
+      - text: "It updates the weights after each step"
+        explanation: "That is the optimizer's job. The loss only scores how wrong the model is; something else uses that score to change the weights."
+      - text: "It turns predictions and right answers into one 'how wrong' number that training tries to make small"
+        explanation: "Correct. The loss defines what 'better' means as a single number, lower being better, so training has something to push down."
+      - text: "It stores the training examples the model has already seen"
+        explanation: "Models do not keep a record of examples in the loss. The loss is recomputed from predictions and labels each time."
+      - text: "It measures how fast the computer is training"
+        explanation: "Speed is not part of the loss. The loss is about the quality of the predictions, not the hardware."
+    correctIndex: 1
+  - id: loss-function-mcq-2
+    type: mcq
+    conceptIds: [loss-function]
+    prompt: "A team cares most about accuracy (the fraction of correct answers), yet they train their classifier on cross-entropy loss instead. Why?"
+    options:
+      - text: "Accuracy is always lower than cross-entropy, so it is harder to improve"
+        explanation: "The two are on different scales and cannot be compared like that. The reason is about slopes, not sizes."
+      - text: "Cross-entropy is cheaper to compute than accuracy"
+        explanation: "Counting correct answers is very cheap. Cost is not the reason."
+      - text: "Accuracy changes in jumps as predictions flip, so its slope is zero almost everywhere and gives gradient descent no direction"
+        explanation: "Correct. A loss must be smooth for its gradient to say which way to move the weights. Accuracy is the reported metric; cross-entropy is the trainable stand-in."
+      - text: "Accuracy can only be measured on the test set"
+        explanation: "Accuracy can be measured on any data. The issue is that it gives no useful gradient."
+    correctIndex: 2
+  - id: loss-function-recall
+    type: recall_term
+    conceptIds: [loss-function]
+    prompt: "What is the name for the rule that scores a model's mistakes as one number, the number that training tries to push down?"
+    acceptedAnswers: ["loss", "cost", "objective function", "objective"]
+  - id: loss-function-scenario
+    type: scenario
+    conceptIds: [loss-function]
+    prompt: "You start training a new model and want one number, logged after every step, that tells you whether the current weights are getting better or worse at fitting the training data. What do you log?"
+    options:
+      - text: "The learning rate"
+        explanation: "The learning rate is a setting you chose. It says nothing about how well the weights fit the data."
+      - text: "The number of weights in the model"
+        explanation: "That is fixed by the model's design and does not change as the weights improve."
+      - text: "The size of the gradient"
+        explanation: "The gradient's size says how steep the ground is, not how low you are. It can be small on a high plateau."
+      - text: "The training loss"
+        explanation: "Correct. The loss is exactly the 'how wrong on this data' number, so falling loss means the weights fit better."
+    correctIndex: 3
+  - id: loss-function-explain
+    type: explain
+    conceptIds: [loss-function]
+    prompt: "Explain what a loss function is, how it is usually computed over a dataset, and why training needs one."
+    modelAnswer: "A loss function scores how wrong a model's predictions are as one number, where lower is better. Usually it computes a penalty for each example by comparing the prediction with the right answer, then averages the penalties. With the data fixed, the loss depends only on the weights, so it is a function of the weights and its gradient says how to change each weight to make it smaller. The loss must be smooth to give useful gradients, which is why models are trained on losses like cross-entropy or MSE rather than on metrics like accuracy that change in jumps."
+    rubric:
+      - "Says it scores how wrong the predictions are as a single number, lower being better"
+      - "Describes the per-example penalty averaged over the examples"
+      - "Explains that with the data fixed it is a function of the weights, whose gradient guides training"
+      - "Notes it should be smooth, so it often differs from the metric reported (e.g. accuracy)"
+
+  # ===========================================================================
+  # mean-squared-error
+  # ===========================================================================
+  - id: mean-squared-error-mcq-1
+    type: mcq
+    conceptIds: [mean-squared-error]
+    quickCheck: true
+    prompt: "A model predicts 3, 5 and 8 where the right answers are 2, 5 and 10. What is the mean squared error?"
+    options:
+      - text: "1"
+        explanation: "That is the mean absolute error, (1 + 0 + 2) / 3. MSE squares the misses before averaging."
+      - text: "About 1.67"
+        explanation: "Correct. The misses are 1, 0 and −2; their squares are 1, 0 and 4; the mean is 5 / 3 ≈ 1.67."
+      - text: "5"
+        explanation: "5 is the sum of the squared misses. You still have to divide by the 3 examples."
+      - text: "About −0.33"
+        explanation: "That averages the raw misses, letting positive and negative cancel. Squaring makes every miss count as positive."
+    correctIndex: 1
+  - id: mean-squared-error-mcq-2
+    type: mcq
+    conceptIds: [mean-squared-error]
+    prompt: "Module 3 promised a link between mean squared error and maximum likelihood estimation. What is it?"
+    options:
+      - text: "If each answer is the prediction plus Gaussian noise of fixed spread, the negative log-likelihood is the squared error plus a constant, so minimizing MSE is MLE"
+        explanation: "Correct. The Gaussian's probability falls off like e to the minus squared miss, so its negative log is the squared miss, scaled, plus a constant."
+      - text: "MSE is MLE for any noise distribution at all"
+        explanation: "Only for Gaussian noise. Other noise assumptions give other losses: for example, a Laplace distribution gives the mean absolute error."
+      - text: "MLE maximizes the MSE, so the two point in opposite directions"
+        explanation: "MLE maximizes the likelihood; under Gaussian noise that is the same as minimizing MSE. They agree."
+      - text: "There is no link: MSE is a geometric distance and MLE is about probabilities"
+        explanation: "The link is exactly the Gaussian assumption. MSE does have a geometric reading, but it is also MLE in disguise."
+    correctIndex: 0
+  - id: mean-squared-error-recall
+    type: recall_term
+    conceptIds: [mean-squared-error]
+    prompt: "Which regression loss averages the squares of the prediction errors?"
+    acceptedAnswers: ["squared error", "mean square error"]
+  - id: mean-squared-error-scenario
+    type: scenario
+    conceptIds: [mean-squared-error]
+    prompt: "You train a house-price model with mean squared error. A few listings in the data have absurd prices from typing mistakes, and the model's predictions for ordinary houses get dragged noticeably toward them. What is going on?"
+    options:
+      - text: "The learning rate is too small to fit the outliers properly"
+        explanation: "A small learning rate slows training but does not explain the pull toward a few extreme examples."
+      - text: "MSE ignores large errors, so the model never notices the bad prices"
+        explanation: "The opposite: MSE squares errors, so large ones dominate the loss."
+      - text: "Squaring makes huge misses dominate the loss, so a few outliers pull the fit toward them; a loss like mean absolute error is less sensitive"
+        explanation: "Correct. A miss of 10 costs 100 under squaring. Cleaning the data or using a more robust loss reduces the pull."
+      - text: "MSE only works for classification, so it should not be used for prices"
+        explanation: "MSE is the standard loss for predicting numbers like prices. The problem is its sensitivity to outliers."
+    correctIndex: 2
+  - id: mean-squared-error-explain
+    type: explain
+    conceptIds: [mean-squared-error]
+    prompt: "Explain how mean squared error is computed, why the errors are squared, how it relates to maximum likelihood, and one weakness."
+    modelAnswer: "MSE takes each prediction's miss (prediction minus right answer), squares it, and averages the squares over the examples. Squaring makes every miss positive so they cannot cancel, punishes big misses much more than small ones, and gives a smooth slope that shrinks as the miss shrinks. If the answers are assumed to be the predictions plus Gaussian noise of fixed spread, the negative log-likelihood is the squared error plus a constant, so minimizing MSE is maximum likelihood estimation. Its weakness is that a few outliers dominate the loss and drag the model toward them; its units are also squared, so people report RMSE."
+    rubric:
+      - "Describes the computation: square each miss, then average"
+      - "Explains squaring makes misses positive and punishes big misses disproportionately"
+      - "Links it to MLE under a Gaussian noise assumption"
+      - "Names a weakness, e.g. sensitivity to outliers (or squared units)"
+
+  # ===========================================================================
+  # cross-entropy
+  # ===========================================================================
+  - id: cross-entropy-mcq-1
+    type: mcq
+    conceptIds: [cross-entropy]
+    quickCheck: true
+    prompt: "An image is a dog. Which prediction gets the highest cross-entropy loss?"
+    options:
+      - text: "90% dog, 10% cat"
+        explanation: "A confident right answer gets a tiny loss, about 0.11."
+      - text: "50% dog, 50% cat"
+        explanation: "A hedge gets a medium loss, about 0.69. Not the worst."
+      - text: "34% dog, 33% cat, 33% fox"
+        explanation: "Unsure, but it still gives the truth about a third: a loss of about 1.08."
+      - text: "2% dog, 98% cat"
+        explanation: "Correct. Being confidently wrong is punished hardest: −ln 0.02 ≈ 3.9."
+    correctIndex: 3
+  - id: cross-entropy-mcq-2
+    type: mcq
+    conceptIds: [cross-entropy]
+    prompt: "Why does minimizing cross-entropy loss count as maximum likelihood estimation (Module 3)?"
+    options:
+      - text: "Because cross-entropy measures the distance between the weights and their true values"
+        explanation: "Cross-entropy is about predicted probabilities of labels, not distances between weights."
+      - text: "Because the mean cross-entropy is the negative log of the probability the model gives to all the training labels, divided by the number of examples"
+        explanation: "Correct. The likelihood of the labels is the product of the probabilities given to each correct class; its negative log is the sum of −ln p_c. Minimizing that maximizes the likelihood."
+      - text: "Because cross-entropy is the entropy of the training labels, which MLE maximizes"
+        explanation: "The labels' own entropy does not depend on the model at all. Cross-entropy is that entropy plus the KL divergence to the model."
+      - text: "Because both use squared errors"
+        explanation: "Squared errors belong to MSE, which is MLE under Gaussian noise. Cross-entropy uses logs of probabilities."
+    correctIndex: 1
+  - id: cross-entropy-recall
+    type: recall_term
+    conceptIds: [cross-entropy]
+    prompt: "What is the standard classification loss, equal to minus the log of the probability the model gave the correct class?"
+    acceptedAnswers: ["cross entropy", "binary cross-entropy", "negative log-likelihood", "NLL"]
+  - id: cross-entropy-scenario
+    type: scenario
+    conceptIds: [cross-entropy]
+    prompt: "You build a 10-class image classifier. Before any training, its very first loss reading is about 2.3. A colleague thinks something is broken. Is it?"
+    options:
+      - text: "Probably not: a model guessing evenly over 10 classes scores ln 10 ≈ 2.30, which is what an untrained network should roughly do"
+        explanation: "Correct. Uniform guessing gives every class probability 0.1, and −ln 0.1 ≈ 2.30. That is a handy sanity check."
+      - text: "Yes: an untrained model's cross-entropy should start at 0"
+        explanation: "0 would mean perfect, confident predictions. An untrained model is far from that."
+      - text: "Yes: cross-entropy can never be above 1"
+        explanation: "That is true of squared error on probabilities, not cross-entropy, which has no upper limit."
+      - text: "It cannot be judged without first computing the accuracy"
+        explanation: "The starting loss alone can be checked against ln of the number of classes; accuracy is not needed for that."
+    correctIndex: 0
+  - id: cross-entropy-explain
+    type: explain
+    conceptIds: [cross-entropy]
+    prompt: "Explain cross-entropy loss: how it is computed for one example, how it treats confident mistakes, and how it connects to maximum likelihood and KL divergence."
+    modelAnswer: "For one example, cross-entropy is minus the natural log of the probability the model gave to the correct class. A confident right answer (probability near 1) gives a loss near 0, a hedge gives a medium loss, and a confident wrong answer (probability near 0) gives a large loss that grows without limit, unlike squared error on probabilities, which caps at 1. Averaged over the dataset, it is the negative log-likelihood of the labels divided by the number of examples, so minimizing it is maximum likelihood estimation. It also equals the labels' entropy plus the KL divergence from the labels to the model, and since the labels' entropy is fixed, minimizing cross-entropy pulls the model's distribution toward the truth."
+    rubric:
+      - "Gives the per-example formula: minus the log of the probability on the correct class"
+      - "Explains confident wrong answers are punished heavily and without limit, confident right ones barely"
+      - "Says the average is the negative log-likelihood, so minimizing it is MLE"
+      - "States cross-entropy = entropy of the labels + KL divergence, so minimizing it minimizes KL"
+
+  # ===========================================================================
+  # gradient-descent
+  # ===========================================================================
+  - id: gradient-descent-mcq-1
+    type: mcq
+    conceptIds: [gradient-descent]
+    quickCheck: true
+    prompt: "What does one step of gradient descent do?"
+    options:
+      - text: "Jumps straight to the weights with the lowest possible loss"
+        explanation: "It cannot see the lowest point. It only knows the slope where it is, so it takes a small step."
+      - text: "Tries random weights and keeps them if the loss is lower"
+        explanation: "That is a random search. Gradient descent uses the slope to choose its direction."
+      - text: "Measures the slope of the loss at the current weights and moves every weight a small step downhill"
+        explanation: "Correct. It computes the gradient, then nudges the weights the opposite way, and repeats."
+      - text: "Measures the slope and moves the weights uphill, along the gradient"
+        explanation: "The gradient points uphill, so moving along it would raise the loss. Gradient descent steps against it."
+    correctIndex: 2
+  - id: gradient-descent-mcq-2
+    type: mcq
+    conceptIds: [gradient-descent]
+    prompt: "Module 2 showed that the gradient points in the direction of steepest increase. How does gradient descent build on that?"
+    options:
+      - text: "It sets the weights equal to the gradient"
+        explanation: "The gradient is a slope, not a target. The weights are moved by a small multiple of it, not replaced by it."
+      - text: "It subtracts a small multiple of the gradient from the weights, w ← w − η∇L, so each step goes the steepest way downhill"
+        explanation: "Correct. Opposite the steepest climb is the steepest descent, and the learning rate η keeps the step small enough for the local slope to be trustworthy."
+      - text: "It adds the gradient to the weights, because the steepest direction is the fastest"
+        explanation: "Fastest uphill. Adding the gradient raises the loss."
+      - text: "It only uses the gradient's length, to decide when to stop"
+        explanation: "The length helps judge flatness, but the direction is what tells every weight which way to move."
+    correctIndex: 1
+  - id: gradient-descent-recall
+    type: recall_term
+    conceptIds: [gradient-descent]
+    prompt: "What is the training method that repeatedly computes the slope of the loss and moves the weights a small step against it?"
+    acceptedAnswers: ["gradient descent algorithm"]
+  - id: gradient-descent-scenario
+    type: scenario
+    conceptIds: [gradient-descent]
+    prompt: "Training a network, the loss falls quickly at first, then stops changing at a value that is clearly worse than what a colleague reached with the same model from different random starting weights. Which explanation fits gradient descent best?"
+    options:
+      - text: "Gradient descent always finds the global minimum, so the colleague must have used different data"
+        explanation: "It only guarantees that on convex losses. A network's loss is not convex."
+      - text: "Gradient descent stops wherever the slope flattens; from this start it settled in a worse local minimum or flat region"
+        explanation: "Correct. It feels only the local slope, so where it ends depends on where it starts."
+      - text: "The loss function was too smooth for gradient descent to follow"
+        explanation: "Smoothness is what gradient descent needs. The issue is the landscape having several low points."
+      - text: "Gradient descent moved uphill after the first few steps"
+        explanation: "With a sensible learning rate it moves downhill. It stopped going down because the ground went flat."
+    correctIndex: 1
+  - id: gradient-descent-explain
+    type: explain
+    conceptIds: [gradient-descent]
+    prompt: "Explain gradient descent: its update rule with every symbol, why the steps must be small, and what can stop it short of the best answer."
+    modelAnswer: "Gradient descent trains a model by repeating one step: w ← w − η∇L(w). Here w is the vector of weights, ∇L(w) is the gradient of the loss at those weights, which points uphill, and η is the learning rate, a small positive number setting the step size; the minus sign turns uphill into downhill. Steps must be small because the gradient only describes the slope right where you are; a big step can overshoot to higher ground. The loop runs until the loss stops falling. Because it only uses local slope, it can stop at a local minimum, saddle point or plateau rather than the global minimum, except on convex losses. Computing the exact gradient over all the data is also slow, which motivates SGD."
+    rubric:
+      - "States the update w ← w − η∇L and explains each symbol (weights, gradient, learning rate)"
+      - "Explains the minus sign: the gradient points uphill, so we step against it"
+      - "Says steps must be small because the gradient is only valid locally (big steps overshoot)"
+      - "Notes it can stop at local minimums, saddle points or plateaus, with a guarantee only for convex losses"
+      - "Mentions the cost of using the full dataset per step, motivating stochastic gradient descent"
+
+  # ===========================================================================
+  # learning-rate
+  # ===========================================================================
+  - id: learning-rate-mcq-1
+    type: mcq
+    conceptIds: [learning-rate]
+    quickCheck: true
+    prompt: "You raise the learning rate far too high. What do you expect to see?"
+    options:
+      - text: "Training becomes slow but very precise"
+        explanation: "That describes a learning rate that is too small."
+      - text: "Nothing changes, because the gradient decides the step size"
+        explanation: "The step is the learning rate times the gradient, so changing the learning rate changes every step."
+      - text: "The model finds the global minimum faster"
+        explanation: "Too large a rate overshoots minimums rather than finding them."
+      - text: "The loss jumps around or grows, because each step leaps past the low point"
+        explanation: "Correct. Overshooting makes the loss oscillate, and if it is big enough, explode."
+    correctIndex: 3
+  - id: learning-rate-mcq-2
+    type: mcq
+    conceptIds: [learning-rate]
+    prompt: "On the loss (2w − 8)², each gradient step multiplies the gap to the minimum by (1 − 8η). With η = 0.2, the factor is −0.6. What does training do?"
+    options:
+      - text: "It zigzags, jumping to the other side of the minimum each step, but each jump is smaller, so it still settles"
+        explanation: "Correct. The negative sign means it crosses the minimum every step; the size 0.6 below 1 means the gap shrinks."
+      - text: "It diverges, because the factor is negative"
+        explanation: "Divergence needs the factor's size to exceed 1, as with η = 0.3 (−1.4). A negative factor alone just means zigzagging."
+      - text: "It lands exactly on the minimum in one step"
+        explanation: "That happens when the factor is 0, at η = 0.125."
+      - text: "It approaches smoothly from one side, never crossing the minimum"
+        explanation: "That needs a positive factor, as with η = 0.05 (0.6). A negative factor crosses the minimum each step."
+    correctIndex: 0
+  - id: learning-rate-recall
+    type: recall_term
+    conceptIds: [learning-rate]
+    prompt: "What hyperparameter, often written η, is multiplied by the gradient to set the size of each training step?"
+    acceptedAnswers: ["eta", "learning-rate"]
+  - id: learning-rate-scenario
+    type: scenario
+    conceptIds: [learning-rate]
+    prompt: "A training run's loss starts at 2.3, then reads 4.1, 15.7, and then NaN (not a number) within a few steps. The data and model look fine. What is the first thing to try?"
+    options:
+      - text: "Train for more epochs"
+        explanation: "The run is blowing up, not running out of time. More epochs would just produce more NaNs."
+      - text: "Lower the learning rate, for example by a factor of 10"
+        explanation: "Correct. A rapidly growing loss ending in NaN is the classic sign of steps so large they overshoot and diverge."
+      - text: "Raise the learning rate so it escapes the bad region faster"
+        explanation: "Larger steps make overshooting worse, not better."
+      - text: "Switch from cross-entropy to accuracy as the loss"
+        explanation: "Accuracy gives no useful gradient. The loss function is not the problem here; the step size is."
+    correctIndex: 1
+  - id: learning-rate-explain
+    type: explain
+    conceptIds: [learning-rate]
+    prompt: "Explain what the learning rate does, what happens when it is too small or too large, and how people choose it."
+    modelAnswer: "The learning rate η multiplies the gradient in the update w ← w − η∇L, so the step length is the learning rate times the gradient's length. Too small and training is safe but painfully slow. Too large and steps leap past the minimum: the loss zigzags, and beyond a limit set by how sharply the loss curves, it grows without bound and becomes NaN. There is no general formula, so people try values spaced on a log scale (0.1, 0.01, 0.001) and watch the loss curve, and often lower the rate during training, which is learning-rate annealing."
+    rubric:
+      - "Says it scales the gradient into the step: step = learning rate × gradient"
+      - "Too small: slow progress"
+      - "Too large: overshooting, oscillation or divergence (loss explodes or becomes NaN)"
+      - "Explains choosing it by trying values on a log scale and watching the loss, or lowering it over training"
+
+  # ===========================================================================
+  # convergence
+  # ===========================================================================
+  - id: convergence-mcq-1
+    type: mcq
+    conceptIds: [convergence]
+    quickCheck: true
+    prompt: "A training run's loss has barely changed for the last several epochs. Which statement is safe?"
+    options:
+      - text: "The model has found the global minimum of the loss"
+        explanation: "Settling says nothing about whether this is the lowest point; it may be a local minimum or plateau."
+      - text: "The model will now perform well on new data"
+        explanation: "A converged model can still be overfitting. Only validation or test data can tell."
+      - text: "The run has converged: further steps no longer change the loss meaningfully"
+        explanation: "Correct. That is all convergence means. Whether the settled point is good is a separate question."
+      - text: "The learning rate must be too large"
+        explanation: "A too-large rate makes the loss jump or grow, not flatten."
+    correctIndex: 2
+  - id: convergence-recall
+    type: recall_term
+    conceptIds: [convergence]
+    prompt: "What is the term for the state of training where the loss and weights have settled and further steps change little?"
+    acceptedAnswers: ["converged", "converge", "has converged"]
+
+  # ===========================================================================
+  # batch
+  # ===========================================================================
+  - id: batch-mcq-1
+    type: mcq
+    conceptIds: [batch]
+    quickCheck: true
+    prompt: "Why do models process examples in batches rather than one at a time?"
+    options:
+      - text: "Stacking examples turns many small calculations into one big matrix multiplication, which GPUs do almost as fast as a small one"
+        explanation: "Correct. Batching uses the processor's ability to do many identical calculations at once."
+      - text: "Each example in a batch gets its own separate copy of the model"
+        explanation: "All examples in a batch go through the same model with the same weights."
+      - text: "Batches remove the need for a loss function"
+        explanation: "Each example still gets a loss; the batch's losses are averaged into one."
+      - text: "Processing one example at a time is mathematically impossible"
+        explanation: "It is possible, just slow. Batching is about speed and steadier updates."
+    correctIndex: 0
+  - id: batch-recall
+    type: recall_term
+    conceptIds: [batch]
+    prompt: "What do we call a group of examples sent through a model together in one go, whose count is set by a setting with the same name plus 'size'?"
+    acceptedAnswers: ["batches"]
+
+  # ===========================================================================
+  # mini-batch
+  # ===========================================================================
+  - id: mini-batch-mcq-1
+    type: mcq
+    conceptIds: [mini-batch]
+    quickCheck: true
+    prompt: "What is a mini-batch used for in training?"
+    options:
+      - text: "It is the final set of examples used to report the model's score"
+        explanation: "That is the test set. Mini-batches are used during training."
+      - text: "It is a small random slice of the training set whose average gradient gives one weight update"
+        explanation: "Correct. The full training set is cut into many mini-batches, each producing one step."
+      - text: "It is a smaller copy of the model used for quick experiments"
+        explanation: "A mini-batch is a group of examples, not a model."
+      - text: "It is the whole training set processed in one go"
+        explanation: "That is what old texts call batch gradient descent. A mini-batch is a small part of the data."
+    correctIndex: 1
+  - id: mini-batch-recall
+    type: recall_term
+    conceptIds: [mini-batch]
+    prompt: "What is the name for a small random group of training examples, such as 64, used to compute one gradient estimate and make one update?"
+    acceptedAnswers: ["mini batch", "minibatches", "mini-batches"]
+
+  # ===========================================================================
+  # epoch
+  # ===========================================================================
+  - id: epoch-mcq-1
+    type: mcq
+    conceptIds: [epoch]
+    quickCheck: true
+    prompt: "A training set has 6,400 examples and the mini-batch size is 64. How many steps (weight updates) make up one epoch?"
+    options:
+      - text: "64"
+        explanation: "64 is the number of examples in each mini-batch, not the number of mini-batches."
+      - text: "6,400"
+        explanation: "That would be one step per example. With mini-batches of 64, each step uses 64 examples."
+      - text: "1"
+        explanation: "One step per epoch would mean using the whole dataset at once, plain gradient descent."
+      - text: "100"
+        explanation: "Correct. 6,400 / 64 = 100 mini-batches, so one full pass takes 100 steps."
+    correctIndex: 3
+  - id: epoch-recall
+    type: recall_term
+    conceptIds: [epoch]
+    prompt: "What is one complete pass through the entire training set called?"
+    acceptedAnswers: ["epochs", "training epoch"]
+
+  # ===========================================================================
+  # stochastic-gradient-descent
+  # ===========================================================================
+  - id: stochastic-gradient-descent-mcq-1
+    type: mcq
+    conceptIds: [stochastic-gradient-descent]
+    quickCheck: true
+    prompt: "How does stochastic gradient descent differ from plain gradient descent?"
+    options:
+      - text: "It minimizes a different loss function"
+        explanation: "The goal is the same loss. Only the way the slope is estimated changes."
+      - text: "It steps uphill sometimes, on purpose"
+        explanation: "That describes simulated annealing. SGD always steps against its estimated gradient."
+      - text: "It estimates the slope from a small random group of examples each step, so steps are cheap but a little noisy"
+        explanation: "Correct. Many quick, slightly wobbly steps beat a few exact, expensive ones."
+      - text: "It never uses the gradient at all"
+        explanation: "It uses a gradient, computed on a mini-batch instead of the whole dataset."
+    correctIndex: 2
+  - id: stochastic-gradient-descent-mcq-2
+    type: mcq
+    conceptIds: [stochastic-gradient-descent]
+    prompt: "Module 3 described Monte Carlo estimation: averaging random samples to estimate an average. How does that idea explain SGD?"
+    options:
+      - text: "The mini-batch gradient is a sample average estimating the full-data gradient: right on average, with noise shrinking like one over the square root of the batch size"
+        explanation: "Correct. That is why SGD works (unbiased direction) and why bigger batches help only slowly (4× the batch halves the noise)."
+      - text: "SGD picks random weights and averages their losses"
+        explanation: "SGD samples examples, not weights. The weights follow the estimated gradient."
+      - text: "Monte Carlo means SGD's answer is exact once the batch has 30 examples"
+        explanation: "A sample average is never exact; its error just shrinks as the sample grows."
+      - text: "The noise in SGD grows as the batch size grows"
+        explanation: "The reverse: larger samples give steadier estimates."
+    correctIndex: 0
+  - id: stochastic-gradient-descent-recall
+    type: recall_term
+    conceptIds: [stochastic-gradient-descent]
+    prompt: "Which training method updates the weights using the average gradient of a small random sample of examples at each step?"
+    acceptedAnswers: ["stochastic gradient descent", "minibatch gradient descent", "mini-batch SGD"]
+  - id: stochastic-gradient-descent-scenario
+    type: scenario
+    conceptIds: [stochastic-gradient-descent]
+    prompt: "You train with SGD at a fixed learning rate. The loss drops fast, then keeps bouncing up and down in a narrow band instead of settling, even after many more epochs. What best explains this?"
+    options:
+      - text: "The model has a bug, because SGD's loss should fall smoothly every step"
+        explanation: "Each step uses a different random mini-batch, so a perfectly smooth loss is not expected."
+      - text: "Each mini-batch's gradient is a little off, so with a fixed step size the weights keep jittering around the bottom; lowering the learning rate over time lets them settle"
+        explanation: "Correct. The jitter cloud's size grows with the learning rate, which is why learning-rate annealing exists."
+      - text: "SGD has reached the global minimum and is oscillating around it exactly"
+        explanation: "Nothing guarantees a global minimum. The jitter just shows noisy steps near some low region."
+      - text: "The batch size is too large"
+        explanation: "Larger batches reduce noise. If anything, a small batch makes this jitter bigger."
+    correctIndex: 1
+  - id: stochastic-gradient-descent-explain
+    type: explain
+    conceptIds: [stochastic-gradient-descent]
+    prompt: "Explain stochastic gradient descent: what it computes at each step, why it works, why it is preferred over plain gradient descent, and what its noise does."
+    modelAnswer: "At each step SGD draws a small random mini-batch of examples, averages their gradients to estimate the full gradient, and steps the weights against it: w ← w − η times that estimate. It works because the mini-batch gradient is unbiased: averaged over all possible batches it equals the full gradient, with noise shrinking like one over the square root of the batch size. It is preferred because each step is far cheaper, so it makes many more updates for the same computation, and training data is redundant enough that a small sample gives a usable direction. The noise can help it escape saddle points and shallow dips, but with a fixed learning rate it keeps jittering near the minimum, so the learning rate is usually lowered over time."
+    rubric:
+      - "Says each step uses the average gradient of a small random mini-batch"
+      - "Explains the estimate is right on average (unbiased), with noise shrinking as the batch grows"
+      - "Explains steps are much cheaper, so many more updates fit in the same computation"
+      - "Notes the noise can help escape flat spots or shallow dips"
+      - "Notes it jitters near the bottom with a fixed learning rate, fixed by lowering the rate"
+
+  # ===========================================================================
+  # optimizer
+  # ===========================================================================
+  - id: optimizer-mcq-1
+    type: mcq
+    conceptIds: [optimizer]
+    quickCheck: true
+    prompt: "In a training step, what is the optimizer's job?"
+    options:
+      - text: "To decide what counts as a good prediction"
+        explanation: "That is the loss function's job."
+      - text: "To compute the gradient of the loss for every weight"
+        explanation: "That is backpropagation's job. The optimizer receives those gradients."
+      - text: "To choose which examples go in the test set"
+        explanation: "Data splitting happens before training and is unrelated to the optimizer."
+      - text: "To use the gradients to update the weights"
+        explanation: "Correct. Plain SGD, momentum and Adam are different rules for this update."
+    correctIndex: 3
+  - id: optimizer-mcq-2
+    type: mcq
+    conceptIds: [optimizer]
+    prompt: "One weight receives the gradient 0.5 on two steps in a row, with learning rate 0.1. Plain SGD moves it from 1.0 to 0.90. SGD with momentum 0.9 moves it to 0.855. Why the difference?"
+    options:
+      - text: "Momentum used a larger learning rate"
+        explanation: "Both used 0.1. The difference comes from the optimizer's memory."
+      - text: "Momentum keeps a running velocity of past gradients, so a direction that repeats builds up speed"
+        explanation: "Correct. Second step: velocity 0.9 × 0.5 + 0.5 = 0.95, so the step is 0.095 instead of 0.05."
+      - text: "Momentum computed a different gradient"
+        explanation: "Both received the same gradients, 0.5 each time. They used them differently."
+      - text: "Momentum changed the loss function"
+        explanation: "The optimizer never changes the goal, only how the weights move toward it."
+    correctIndex: 1
+  - id: optimizer-recall
+    type: recall_term
+    conceptIds: [optimizer]
+    prompt: "What is the name for the algorithm, such as SGD or Adam, that updates a model's weights from their gradients during training?"
+    acceptedAnswers: ["optimiser", "optimization algorithm", "optimizers"]
+  - id: optimizer-scenario
+    type: scenario
+    conceptIds: [optimizer]
+    prompt: "A colleague swaps plain SGD for Adam in their training script and asks whether the model is now trying to minimize something different. What is the right answer?"
+    options:
+      - text: "Yes: Adam minimizes the KL divergence instead of the loss"
+        explanation: "Adam minimizes whatever loss you give it, just like SGD."
+      - text: "Yes: Adam optimizes accuracy directly"
+        explanation: "Accuracy has no useful gradient. Adam still works on the loss."
+      - text: "No: the loss defines the goal; changing the optimizer only changes how the weights walk toward it, such as per-weight step sizes"
+        explanation: "Correct. Optimizer and loss are separate choices. Results can differ because the walk differs, not the destination's definition."
+      - text: "No, and nothing else changes either: all optimizers give identical weights"
+        explanation: "Different optimizers take different paths and can end at different weights, as the momentum example showed."
+    correctIndex: 2
+  - id: optimizer-explain
+    type: explain
+    conceptIds: [optimizer]
+    prompt: "Explain what an optimizer is, how it fits into a training step alongside the loss and backpropagation, and how optimizers differ from one another."
+    modelAnswer: "An optimizer is the algorithm that updates a model's weights during training. A training step computes the loss on a mini-batch, uses backpropagation to compute the gradient for every weight, and then calls the optimizer, which turns those gradients into new weights. The loss defines the goal and backpropagation measures the slope; the optimizer decides how to step. Plain SGD subtracts the learning rate times the gradient and keeps no memory. Momentum keeps a running velocity so consistent directions speed up and zigzags cancel. Adam keeps running averages of gradients and squared gradients to give each weight its own effective step size. This memory, the optimizer's state, takes extra memory, and its settings are hyperparameters."
+    rubric:
+      - "Says the optimizer updates the weights using gradients"
+      - "Places it in the step: loss, then backpropagation computes gradients, then optimizer updates"
+      - "Distinguishes it from the loss (goal) and backpropagation (gradients)"
+      - "Contrasts at least two optimizers, e.g. plain SGD vs momentum or Adam"
+      - "Mentions optimizer state (memory of past gradients) or its hyperparameters"
+
+  # ===========================================================================
+  # regularization
+  # ===========================================================================
+  - id: regularization-mcq-1
+    type: mcq
+    conceptIds: [regularization]
+    quickCheck: true
+    prompt: "What does adding L1 or L2 regularization to a model's loss do?"
+    options:
+      - text: "It charges a cost for large weights, so the model only uses big weights when they clearly improve the fit"
+        explanation: "Correct. That pushes the model toward simpler fits that are less likely to memorize noise."
+      - text: "It makes the training loss as low as possible"
+        explanation: "The opposite: it usually raises the training loss a little in exchange for better results on new data."
+      - text: "It adds more training examples"
+        explanation: "Adding or inventing examples is data augmentation. Regularization changes the loss."
+      - text: "It makes the learning rate smaller over time"
+        explanation: "That is learning-rate annealing. Regularization adds a penalty on the weights."
+    correctIndex: 0
+  - id: regularization-mcq-2
+    type: mcq
+    conceptIds: [regularization]
+    prompt: "In Module 3's Bayesian terms, what does adding an L2 penalty to the loss correspond to?"
+    options:
+      - text: "Assuming the training data follows a uniform distribution"
+        explanation: "The penalty is about beliefs on the weights, not on the data."
+      - text: "Throwing away the likelihood and using only the prior"
+        explanation: "The data loss (the likelihood part) is still there; the penalty is added to it."
+      - text: "A Gaussian prior centered on zero for each weight, so minimizing loss plus penalty finds the posterior's peak (the MAP estimate)"
+        explanation: "Correct. The negative log of a zero-centered Gaussian prior is a squared-weight penalty; L1 corresponds to a Laplace prior."
+      - text: "Computing the full posterior distribution over the weights"
+        explanation: "Regularized training still gives one set of weights: the posterior's peak, not the whole distribution."
+    correctIndex: 2
+  - id: regularization-recall
+    type: recall_term
+    conceptIds: [regularization]
+    prompt: "What is the general name for adding a penalty on the size of the weights to a model's loss so that it overfits less?"
+    acceptedAnswers: ["L2 regularization", "L1 regularization", "weight penalty", "regularisation"]
+  - id: regularization-scenario
+    type: scenario
+    conceptIds: [regularization]
+    prompt: "You fit a model with 500 input features, and you suspect only a handful of them actually matter. You want a model that ignores the rest entirely, setting their weights to zero. Which penalty should you add?"
+    options:
+      - text: "An L2 penalty, the sum of squared weights"
+        explanation: "L2 shrinks all weights but its pull fades for small ones, so they rarely reach exactly zero."
+      - text: "An L1 penalty, the sum of absolute values of the weights"
+        explanation: "Correct. L1 pushes every weight toward zero with the same strength whatever its size, so unhelpful weights land at zero: a sparse model."
+      - text: "No penalty, with a larger learning rate"
+        explanation: "A larger learning rate changes the step size, not which features are used, and may make training unstable."
+      - text: "A mean squared error loss instead of cross-entropy"
+        explanation: "Swapping the data loss does not select features. Sparsity comes from the L1 penalty."
+    correctIndex: 1
+  - id: regularization-explain
+    type: explain
+    conceptIds: [regularization]
+    prompt: "Explain L1 and L2 regularization: how they change the loss, why that reduces overfitting, how the two differ, and how λ is chosen."
+    modelAnswer: "Regularization adds a penalty for large weights to the loss: total loss = data loss + λ × penalty. L2 uses the sum of squared weights (the squared norm) and L1 the sum of absolute values. Smaller weights make the model respond more gently to its inputs, so it cannot twist itself to fit every noisy training point; training loss rises a little but validation loss usually falls. L2's pull on a weight is proportional to its size, so it shrinks everything but rarely to exactly zero; L1's pull has the same strength at any size, so it pushes unhelpful weights to exactly zero, giving a sparse model. λ is a hyperparameter tuned on validation data: too small leaves overfitting, too large causes underfitting. In Bayesian terms, L2 is a Gaussian prior on the weights and the result is the MAP estimate."
+    rubric:
+      - "Writes the new loss as data loss plus λ times a penalty on weight size"
+      - "Defines L2 as the sum of squared weights and L1 as the sum of absolute values"
+      - "Explains why small weights reduce overfitting (gentler, smoother function that cannot fit noise)"
+      - "Says L1 produces exact zeros (sparsity) while L2 only shrinks"
+      - "Says λ is tuned on validation data, with too large causing underfitting"
+
+  # ===========================================================================
+  # weight-decay
+  # ===========================================================================
+  - id: weight-decay-mcq-1
+    type: mcq
+    conceptIds: [weight-decay]
+    quickCheck: true
+    prompt: "Weight decay and L2 regularization are often called the same thing. When is that exactly true?"
+    options:
+      - text: "Always, for every optimizer"
+        explanation: "Not for adaptive optimizers like Adam, which rescale the L2 term's gradient per weight."
+      - text: "Only when the learning rate is zero"
+        explanation: "With a zero learning rate nothing changes at all; that is not the condition."
+      - text: "Never: weight decay sets small weights to exactly zero, unlike L2"
+        explanation: "Weight decay shrinks weights gradually by a fraction each step; exact zeros are L1's habit."
+      - text: "For plain SGD, where adding λw to the gradient and shrinking the weights by (1 − ηλ) give identical updates"
+        explanation: "Correct. With Adam they differ, which is why AdamW applies the decay separately."
+    correctIndex: 3
+  - id: weight-decay-recall
+    type: recall_term
+    conceptIds: [weight-decay]
+    prompt: "What is the technique of multiplying every weight by a number just below 1 at each update, so unreinforced weights fade toward zero?"
+    acceptedAnswers: ["decoupled weight decay"]
+
+  # ===========================================================================
+  # early-stopping
+  # ===========================================================================
+  - id: early-stopping-mcq-1
+    type: mcq
+    conceptIds: [early-stopping]
+    quickCheck: true
+    prompt: "What signal does early stopping watch to decide when to stop training?"
+    options:
+      - text: "The training loss reaching zero"
+        explanation: "The training loss usually keeps falling as the model memorizes; it is the wrong signal."
+      - text: "The validation loss no longer improving"
+        explanation: "Correct. When performance on held-out data stops getting better, more training is only memorizing."
+      - text: "A fixed number of epochs chosen before training"
+        explanation: "A fixed epoch count does not react to the model at all. Early stopping reacts to validation results."
+      - text: "The learning rate falling below a threshold"
+        explanation: "That relates to a learning-rate schedule, not early stopping."
+    correctIndex: 1
+  - id: early-stopping-mcq-2
+    type: mcq
+    conceptIds: [early-stopping]
+    prompt: "Validation loss after epochs 1 to 8 reads 0.90, 0.62, 0.48, 0.41, 0.39, 0.40, 0.43, 0.47. Early stopping uses a patience of 3. When does training stop, and which weights are kept?"
+    options:
+      - text: "After epoch 6, keeping epoch 6's weights"
+        explanation: "One epoch without improvement is within the patience of 3, and keeping the latest weights would throw away the better epoch-5 model."
+      - text: "After epoch 8, keeping epoch 8's weights"
+        explanation: "The stopping time is right, but epoch 8 is the worst of the late epochs. Early stopping restores the best checkpoint."
+      - text: "After epoch 8, restoring the weights saved at epoch 5"
+        explanation: "Correct. Epoch 5 is the best (0.39); epochs 6, 7 and 8 fail to beat it, using up the patience of 3."
+      - text: "After epoch 5, because the loss was lowest there"
+        explanation: "At epoch 5 there is no way yet to know it is the best. Patience means waiting to see whether it improves further."
+    correctIndex: 2
+  - id: early-stopping-recall
+    type: recall_term
+    conceptIds: [early-stopping]
+    prompt: "What technique halts training once the validation loss has stopped improving, and keeps the best weights seen?"
+    acceptedAnswers: ["early stop", "early-stopping"]
+  - id: early-stopping-scenario
+    type: scenario
+    conceptIds: [early-stopping]
+    prompt: "Your model's training loss keeps falling every epoch, but its validation loss bottomed out at epoch 12 and has risen for the last 5 epochs. You have a saved copy of the weights from every epoch. What do you do?"
+    options:
+      - text: "Keep training: the falling training loss shows the model is still improving"
+        explanation: "It is improving only on the data it trains on. The rising validation loss shows it is memorizing."
+      - text: "Raise the learning rate to push the validation loss back down"
+        explanation: "Bigger steps do not stop memorization and may destabilize training."
+      - text: "Stop and use the latest weights, since they have seen the most training"
+        explanation: "The latest weights are worse on unseen data than epoch 12's."
+      - text: "Stop training and use the weights from epoch 12"
+        explanation: "Correct. That is early stopping: the best validation point is the model most likely to generalize."
+    correctIndex: 3
+  - id: early-stopping-explain
+    type: explain
+    conceptIds: [early-stopping]
+    prompt: "Explain early stopping: the pattern in the loss curves it relies on, the procedure including patience, and why it works as regularization."
+    modelAnswer: "During training the training loss usually keeps falling, while the validation loss falls, flattens and then rises as the model starts memorizing the training data. Early stopping checks the validation loss after each epoch, saves the weights whenever it reaches a new best, and stops once it has gone a set number of checks, the patience, without improvement, then restores the best saved weights. Patience is needed because the validation loss is noisy. It acts as regularization because stopping early limits how far the weights can grow from their small starting values, with an effect similar to an L2 penalty, and it also saves compute. Because the validation set chose the stopping point, final results should be reported on a separate test set."
+    rubric:
+      - "Describes training loss falling while validation loss eventually rises (overfitting)"
+      - "Describes the procedure: monitor validation loss, save the best weights, stop after the patience runs out"
+      - "Says the best saved weights are restored, not the last ones"
+      - "Explains why it regularizes (limits how far weights travel, similar to L2) or saves compute"
+      - "Notes the test set is still needed because validation was used to choose the stop"
+
+  # ===========================================================================
+  # cross-validation
+  # ===========================================================================
+  - id: cross-validation-mcq-1
+    type: mcq
+    conceptIds: [cross-validation]
+    quickCheck: true
+    prompt: "In 5-fold cross-validation, how many models are trained, and how is the final score produced?"
+    options:
+      - text: "One model, trained five times longer, scored once"
+        explanation: "Cross-validation trains separate models, each on a different subset."
+      - text: "Five models, each validated on a different fifth of the data, and their five scores averaged"
+        explanation: "Correct. Every example is used for validation exactly once, and the average is steadier than any single split."
+      - text: "Five models, keeping only the best score"
+        explanation: "Keeping the best would be optimistic. The point is the average across all folds."
+      - text: "Five models, each scored on the test set"
+        explanation: "The test set stays untouched. Each model is scored on its held-out fold."
+    correctIndex: 1
+  - id: cross-validation-mcq-2
+    type: mcq
+    conceptIds: [cross-validation]
+    prompt: "Before running 5-fold cross-validation, a colleague normalizes every feature using the mean and standard deviation of the entire dataset. What is wrong?"
+    options:
+      - text: "Nothing: normalization does not involve the labels, so it cannot affect the scores"
+        explanation: "Statistics from the validation fold still shape how the training folds are scaled, so information leaks even without labels."
+      - text: "Normalization should use the test set's statistics instead"
+        explanation: "The test set should never be used to fit anything."
+      - text: "Normalization is not allowed with cross-validation"
+        explanation: "It is fine, as long as it is fitted inside each round."
+      - text: "The validation fold's data influenced the preprocessing, a form of data leakage; the statistics should be computed on the training folds in each round"
+        explanation: "Correct. Anything fitted to data must be fitted inside each round on the training folds only, or the scores come out too optimistic."
+    correctIndex: 3
+  - id: cross-validation-recall
+    type: recall_term
+    conceptIds: [cross-validation]
+    prompt: "What technique splits the data into k parts and trains k models, each validated on a different held-out part, then averages the scores?"
+    acceptedAnswers: ["k-fold", "kfold cross validation", "cross validation"]
+  - id: cross-validation-scenario
+    type: scenario
+    conceptIds: [cross-validation]
+    prompt: "You have only 600 labelled medical scans and want to choose between two regularization strengths. A single 80/20 split gave different winners when you reshuffled it. What should you do?"
+    options:
+      - text: "Use k-fold cross-validation and compare the two settings' average scores across folds"
+        explanation: "Correct. Averaging over folds smooths out the luck of one split, which matters most on small datasets."
+      - text: "Use the test set to pick the winner"
+        explanation: "Choosing with the test set makes its final score optimistic. It must stay for the final report."
+      - text: "Pick whichever setting has the lower training loss"
+        explanation: "Training loss favors the weaker penalty, which may be overfitting. You need held-out data."
+      - text: "Train longer so the split stops mattering"
+        explanation: "Longer training does not remove the randomness of which scans landed in the validation set."
+    correctIndex: 0
+  - id: cross-validation-explain
+    type: explain
+    conceptIds: [cross-validation]
+    prompt: "Explain k-fold cross-validation: the procedure, the problem it solves, what it is used for, and one pitfall."
+    modelAnswer: "k-fold cross-validation splits the training data into k equal folds. For each fold in turn, a fresh model is trained on the other k − 1 folds and scored on the held-out fold; the k scores are averaged, and their spread shows how reliable the estimate is. It solves the problem that a single validation split's score depends on which examples happened to land in it, which is especially noisy on small datasets, and it lets every example be used for validation once. It is used to compare models or hyperparameters; afterwards you usually retrain on all training data, and the test set stays untouched for the final report. Pitfalls include data leakage from preprocessing fitted on all the data, near-duplicates split across folds (use grouped folds), and the cost of training k models."
+    rubric:
+      - "Describes the procedure: k folds, train on k − 1, validate on the remaining one, rotate, average"
+      - "Explains the problem solved: a single split's score depends on luck, especially with little data"
+      - "Says it is used to choose models or hyperparameters, with the test set kept separate"
+      - "Names a pitfall: leakage from preprocessing, grouped or time data, or k times the cost"
+
+  # ===========================================================================
+  # lr-annealing
+  # ===========================================================================
+  - id: lr-annealing-mcq-1
+    type: mcq
+    conceptIds: [lr-annealing]
+    quickCheck: true
+    prompt: "Why do training runs often lower the learning rate as they go on?"
+    options:
+      - text: "To accept worse weights at random early on, then less often"
+        explanation: "That describes simulated annealing, a different method."
+      - text: "To shrink the weights so the model overfits less"
+        explanation: "Shrinking the weights is weight decay. Annealing shrinks the step size."
+      - text: "Big steps make fast progress early, but later they keep the weights bouncing around the bottom; smaller steps let them settle"
+        explanation: "Correct. Lowering the rate shrinks SGD's jitter near a low point."
+      - text: "Because the gradient becomes impossible to compute late in training"
+        explanation: "The gradient can be computed throughout. The issue is how big a step to take with it."
+    correctIndex: 2
+  - id: lr-annealing-recall
+    type: recall_term
+    conceptIds: [lr-annealing]
+    prompt: "What is the practice of gradually lowering gradient descent's step size during training, named after slowly cooling metal?"
+    acceptedAnswers: ["learning rate decay", "LR decay", "annealing the learning rate"]
+
+  # ===========================================================================
+  # simulated-annealing
+  # ===========================================================================
+  - id: simulated-annealing-mcq-1
+    type: mcq
+    conceptIds: [simulated-annealing]
+    quickCheck: true
+    prompt: "Why does simulated annealing sometimes accept a change that makes the solution worse?"
+    options:
+      - text: "To climb out of a dip that is not the deepest, so it can keep searching for better ones"
+        explanation: "Correct. Early on it accepts worse moves often; as the temperature falls it accepts them more rarely and settles."
+      - text: "Because it cannot tell whether a change is better or worse"
+        explanation: "It always computes the change in cost. Accepting some worse moves is deliberate."
+      - text: "To make the learning rate smaller"
+        explanation: "Simulated annealing has no learning rate. Lowering the learning rate is learning-rate annealing."
+      - text: "Because worse solutions are usually better on new data"
+        explanation: "The aim is a lower cost overall; worse moves are a temporary detour, not the goal."
+    correctIndex: 0
+  - id: simulated-annealing-mcq-2
+    type: mcq
+    conceptIds: [simulated-annealing]
+    prompt: "Both 'learning-rate annealing' and 'simulated annealing' cool something down over time. What is the key difference in mechanism?"
+    options:
+      - text: "They are the same algorithm applied to different problems"
+        explanation: "They share a metaphor, not an algorithm."
+      - text: "Learning-rate annealing accepts worse moves at random; simulated annealing does not"
+        explanation: "This swaps them. Gradient steps under learning-rate annealing still go downhill on their mini-batch."
+      - text: "Simulated annealing needs gradients; learning-rate annealing does not"
+        explanation: "Swapped again: learning-rate annealing is part of gradient training, while simulated annealing needs only a cost score."
+      - text: "Learning-rate annealing shrinks gradient descent's step size; simulated annealing lowers a temperature that controls how often a gradient-free random search accepts worse moves"
+        explanation: "Correct. One tunes the step size of downhill steps; the other tunes the willingness to go uphill."
+    correctIndex: 3
+  - id: simulated-annealing-recall
+    type: recall_term
+    conceptIds: [simulated-annealing]
+    prompt: "Which search method tries random changes and accepts a worse one with probability e^(−Δ/T), slowly lowering T?"
+    acceptedAnswers: ["SA", "simulated anneal"]
+  - id: simulated-annealing-scenario
+    type: scenario
+    conceptIds: [simulated-annealing]
+    prompt: "A delivery company wants a short route through 60 stops. The cost (total distance) is easy to compute for any order, but there is no gradient: orders are discrete, and a greedy method that only accepts shorter routes keeps getting stuck. Which approach fits?"
+    options:
+      - text: "Gradient descent on the route order"
+        explanation: "A route order has no slope to follow; swapping two stops is a jump, not a small smooth change."
+      - text: "Simulated annealing: propose swaps, sometimes accept longer routes early, and lower the temperature over time"
+        explanation: "Correct. It needs only a cost for each candidate, and its willingness to go uphill early helps it escape the greedy method's traps."
+      - text: "Learning-rate annealing"
+        explanation: "That lowers the step size of gradient training; there is no gradient training here."
+      - text: "Cross-validation"
+        explanation: "Cross-validation estimates how well a model generalizes; it does not search for a route."
+    correctIndex: 1
+  - id: simulated-annealing-explain
+    type: explain
+    conceptIds: [simulated-annealing]
+    prompt: "Explain how simulated annealing works, the role of the temperature, why it can escape local minimums, and where it is (and is not) a good fit."
+    modelAnswer: "Simulated annealing keeps a current solution and repeatedly proposes a small random change. If the change lowers the cost it is accepted; if it raises the cost by Δ it is accepted with probability e^(−Δ/T), where T is the temperature. The temperature starts high, so almost any move is accepted and the search roams widely, and is lowered slowly, so worse moves become rarer and the search ends as a pure downhill search. Accepting some worse moves lets it climb out of local minimums that would trap a greedy method. With impossibly slow cooling it is guaranteed to find the global minimum in theory, but in practice it gives good, not guaranteed, results. It suits discrete problems with no gradient, like routing and scheduling, but is not used to train neural networks, where following the gradient over millions of weights is far more efficient."
+    rubric:
+      - "Describes the loop: propose a random change, always accept improvements"
+      - "States worse changes are accepted with probability e^(−Δ/T), more often at high temperature"
+      - "Explains the temperature is lowered over time, moving from wide exploration to settling"
+      - "Says accepting worse moves lets it escape local minimums, with no practical guarantee of the global one"
+      - "Names a fit (gradient-free, discrete problems) and a non-fit (training large neural networks)"
+
+  # ===========================================================================
+  # relaxation-algorithms
+  # ===========================================================================
+  - id: relaxation-algorithms-mcq-1
+    type: mcq
+    conceptIds: [relaxation-algorithms]
+    quickCheck: true
+    prompt: "A relaxation lets yes/no packing choices be any fraction between 0 and 1, and the easy relaxed problem has a best value of 46. What does that tell you about the original yes/no problem?"
+    options:
+      - text: "Its best value is exactly 46"
+        explanation: "The relaxed problem allows more options, so its answer can be better than any valid one. In the example, the true best was 38."
+      - text: "Its best value is 46 divided by the number of items"
+        explanation: "The relaxed answer is not scaled to get the original's answer. It is a bound."
+      - text: "No valid yes/no packing can be worth more than 46"
+        explanation: "Correct. The relaxed problem includes every valid packing and more, so 46 is an upper limit; a true solution still has to be found, often by rounding or repairing."
+      - text: "Rounding the fractions always gives the best valid packing"
+        explanation: "Rounding gives a valid packing, but not necessarily the best: in the example it gave 30, while 38 was possible."
+    correctIndex: 2
+  - id: relaxation-algorithms-recall
+    type: recall_term
+    conceptIds: [relaxation-algorithms]
+    prompt: "What family of methods solves a hard optimization problem by loosening some of its constraints, solving the easier version, and using the result as a bound or starting point?"
+    acceptedAnswers: ["relaxation", "relaxations", "convex relaxation", "relaxation method"]
