@@ -211,16 +211,16 @@ modules:
     partId: part-5-gen
     order: 21
     title: "Large language models"
-    planned: [nlp, language-model-pretraining, next-token-prediction, llm, perplexity, prompt,
-      zero-few-shot-prompting, in-context-learning, chain-of-thought, computational-trace, instruction-tuning,
-      hallucination, tool-use, function-calling, ai-agent, react-agent, agentic-cluster, llm-as-judge]
+    planned: [nlp, next-token-prediction, language-model-pretraining, llm, perplexity, instruction-tuning, prompt,
+      zero-few-shot-prompting, in-context-learning, hallucination, chain-of-thought, computational-trace,
+      llm-as-judge, tool-use, function-calling, ai-agent, react-agent, agentic-cluster]
 
   - id: gen-rag
     partId: part-5-gen
     order: 22
     title: "Retrieval and RAG"
-    planned: [corpus, index, chunking-strategy, sparse-search, tf-idf, bm25, dense-search, bi-encoder,
-      approximate-nearest-neighbor, vector-database, top-k-retrieval, hybrid-search, reciprocal-rank-fusion,
+    planned: [corpus, index, top-k-retrieval, chunking-strategy, sparse-search, tf-idf, bm25, dense-search,
+      bi-encoder, approximate-nearest-neighbor, vector-database, hybrid-search, reciprocal-rank-fusion,
       cross-encoder, reranker, rag, recall-at-k, faithfulness, ragas]
 
   - id: gen-rl
@@ -229,15 +229,15 @@ modules:
     title: "Reinforcement learning"
     planned: [rl-agent, environment, state, action, reward, return, episode, policy, deterministic-policy,
       stochastic-policy, decision-space, exploration-vs-exploitation, value-function, q-value, credit-assignment,
-      value-based-methods, policy-based-methods, td-learning, actor-critic, advantage, ppo, policy-entropy,
-      entropy-collapse, grpo, offline-rl, world-model, reward-model, rlhf, rlvr, reward-hacking]
+      advantage, td-learning, value-based-methods, policy-based-methods, actor-critic, offline-rl, world-model,
+      ppo, policy-entropy, entropy-collapse, reward-model, reward-hacking, rlhf, rlvr, grpo]
 
   - id: gen-models
     partId: part-5-gen
     order: 24
     title: "Generative models"
-    planned: [generative-vs-discriminative, vae, gan, nash-equilibrium, mode-collapse, energy-based-model,
-      diffusion-model, noise-schedule, ddpm, sampling-steps, score-function, score-based-generative-model,
+    planned: [generative-vs-discriminative, vae, gan, nash-equilibrium, mode-collapse, diffusion-model,
+      noise-schedule, ddpm, sampling-steps, energy-based-model, score-function, score-based-generative-model,
       latent-diffusion, classifier-free-guidance, text-to-image, image-inpainting, super-resolution, fid]
 
   - id: gen-trust

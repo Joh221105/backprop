@@ -1,0 +1,2404 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 21: Large language models (Part 5: Language, agents and generative AI, first module).
+# What a language model is and how it is trained (next-token prediction, pretraining,
+# perplexity), how people talk to it (instruction tuning, prompts, few-shot prompting,
+# in-context learning, hallucination), reasoning out loud and grading answers (chain of
+# thought, computational traces, LLM as judge), and tools and agents (tool use, function
+# calling, AI agents, ReAct, agentic clusters).
+#
+# Builds on Module 11 (tokens, transformers, decoder-only models, causal masking, sampling,
+# context window), Module 9 (pretraining, fine-tuning, foundation models), Module 5
+# (cross-entropy), Module 3 (logarithm, entropy) and Module 7 (BLEU, BERTScore).
+# RAG (Module 22) and RLHF (Module 23) are mentioned in plain words and linked via `related`.
+# Part 5 cannot build on Part 6, so JSON and APIs are explained in plain words where used.
+
+moduleId: gen-llm
+
+lessons:
+  - id: gen-llm-1
+    moduleId: gen-llm
+    title: "How language models learn"
+    order: 1
+    conceptIds: [nlp, next-token-prediction, language-model-pretraining, llm, perplexity]
+  - id: gen-llm-2
+    moduleId: gen-llm
+    title: "Prompting and following instructions"
+    order: 2
+    conceptIds: [instruction-tuning, prompt, zero-few-shot-prompting, in-context-learning, hallucination]
+  - id: gen-llm-3
+    moduleId: gen-llm
+    title: "Reasoning out loud and grading answers"
+    order: 3
+    conceptIds: [chain-of-thought, computational-trace, llm-as-judge]
+  - id: gen-llm-4
+    moduleId: gen-llm
+    title: "Tools and agents"
+    order: 4
+    conceptIds: [tool-use, function-calling, ai-agent, react-agent, agentic-cluster]
+
+concepts:
+  # -------------------------------------------------------------------------
+  # Lesson 1: How language models learn
+  # -------------------------------------------------------------------------
+  - id: nlp
+    term: "Natural language processing (NLP)"
+    aliases: ["NLP", "natural language processing"]
+    lessonId: gen-llm-1
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [sequence-data, tokenization]
+    related: [llm, next-token-prediction, bleu, rouge, bertscore, encoder-vs-decoder-models, rnn]
+    compareWith: []
+    bridges:
+      - conceptId: tokenization
+        relation: extends
+        sentence: "Tokenization (Module 11) is the first step of almost every modern NLP system: before a model can work with text, the text must be cut into tokens and turned into numbers."
+      - conceptId: sequence-data
+        relation: special-case-of
+        sentence: "Text is sequence data (Module 11): the order of words carries the meaning, so 'dog bites man' and 'man bites dog' differ."
+    definition: "The field of computing that gets machines to work with human language: reading, understanding, translating, summarizing and writing text (and speech). Large language models are today's most prominent NLP tool, but the field is much older and broader."
+    analogy: "NLP is like the field of medicine, and a large language model is like one very powerful drug. The drug now treats many conditions that used to need separate treatments, but medicine is still the whole field around it: the problems, the measurements and the older tools."
+    analogyLimit: "Older NLP tools have not vanished the way a replaced drug might; simple, cheap methods such as keyword search and small classifiers are still widely used where they are good enough."
+    simpleExplanation: null
+    deepExplanation: |
+      NLP covers any task where the input or output is human language. Classic tasks include:
+
+      - **Classification:** is this review positive or negative? Is this email spam?
+      - **Extraction:** find every person, place and date in a news article.
+      - **Translation** and **summarization** (scored with BLEU and ROUGE, Module 7).
+      - **Question answering** and **dialogue.**
+
+      **A short history.** Early systems (1950s to 1980s) used hand-written rules and grammars.
+      From the 1990s, statistical methods learned word patterns from counts over large text
+      collections. In the 2010s, neural networks took over: word embeddings (Module 10), then RNNs
+      and LSTMs (Module 11). Since 2017, transformers have dominated, and from around 2020 a single
+      **large language model** (a very big transformer trained on huge amounts of text, the next
+      concepts in this lesson) can do most classic tasks just by being asked in plain words.
+
+      **Why the field still matters.** Every NLP system still needs the same building blocks:
+      tokenization, a way to represent meaning as numbers, and a way to measure quality. Small
+      task-specific models remain common when cost, speed or privacy matter.
+    example: |
+      One customer email, three NLP tasks:
+
+      - *"My order #4521 arrived broken. I want a refund."*
+      - **Classification:** topic = refund request; sentiment = negative.
+      - **Extraction:** order number = 4521.
+      - **Generation:** a polite reply drafted for a human agent to check.
+
+      Ten years ago these were often three separate models; a single large language model can now
+      do all three when given the right instructions.
+    confusions: |
+      **NLP vs LLM:** NLP is the field (the problems and methods); an LLM is one kind of model used
+      in it. Saying "an LLM is a type of NLP" is shorthand for "an LLM is a type of NLP model".
+      **NLP vs speech recognition:** turning audio into text is usually counted as a neighbouring
+      field (speech processing), though the two overlap heavily.
+    # From source-notes/tech_and_ml_notes.md. The same line is also shown on `llm`.
+    notesOriginal: |
+      LLM is a type of NLP
+    notesCorrection: null
+
+  - id: next-token-prediction
+    term: "Next-token prediction"
+    aliases: ["next-word prediction", "causal language modeling"]
+    lessonId: gen-llm-1
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [token, vocabulary, softmax, cross-entropy, causal-masking, self-supervised-learning, conditional-probability, temperature-sampling]
+    related: [language-model-pretraining, llm, perplexity, encoder-vs-decoder-models, hallucination, chain-of-thought]
+    compareWith: []
+    bridges:
+      - conceptId: cross-entropy
+        relation: special-case-of
+        sentence: "Next-token prediction is ordinary classification with cross-entropy (Module 5), where the classes are every token in the vocabulary and the correct class is whichever token really came next."
+      - conceptId: self-supervised-learning
+        relation: special-case-of
+        sentence: "It is self-supervised learning (Module 4) in its purest form: the text supplies its own labels, because the answer to 'what comes next?' is simply the next token."
+      - conceptId: causal-masking
+        relation: extends
+        sentence: "Causal masking (Module 11) is what makes it work efficiently: because each position can only see earlier tokens, one sentence gives a separate, honest prediction problem at every position at once."
+    definition: "The task of predicting which token comes next, given all the tokens before it. A model trained on it outputs a probability for every token in its vocabulary, and writes text by repeatedly picking a next token and adding it to the input."
+    analogy: "A guessing game played over a book, one word at a time: cover everything after the current word, guess the next one, uncover it, and learn from the miss. To get good at the game you have to pick up spelling, grammar, facts and even the plot, because all of them help you guess."
+    analogyLimit: "A human player guesses one word; the model gives a probability to every token in its vocabulary at once. And the game rewards guessing what usually comes next in text, which is not always what is true."
+    simpleExplanation: |
+      A language model is a model that, given some text, says how likely each possible next token
+      is. Next-token prediction is how it is trained: show it the start of real text, ask for the
+      next token, and nudge it toward the token that actually came next. Because the answers come
+      from the text itself, any text can be used, with no human labelling. To write, the model picks
+      a next token, adds it to the input, and repeats, one token at a time.
+    deepExplanation: |
+      **Probability of a whole text.** By the chain rule of conditional probability (Module 3), the
+      probability of a token sequence $x_1, \dots, x_N$ splits into one next-token prediction per
+      position:
+
+      $$P(x_1, \dots, x_N) = \prod_{i=1}^{N} p(x_i \mid x_1, \dots, x_{i-1})$$
+
+      Here $p(x_i \mid x_1, \dots, x_{i-1})$ is the probability of token $i$ given everything before it,
+      and $\prod$ means "multiply all of these together". A model that is good at every next-token
+      guess is therefore a model of the whole text.
+
+      **Training.** At each position the model outputs logits, one per vocabulary token, and softmax
+      (Module 8) turns them into probabilities. The loss is cross-entropy: minus the natural log of
+      the probability given to the token that really came next, averaged over positions:
+
+      $$L = -\frac{1}{N} \sum_{i=1}^{N} \ln p(x_i \mid x_1, \dots, x_{i-1})$$
+
+      Vocabularies typically hold tens of thousands to a few hundred thousand tokens, so each step is
+      a classification problem with that many classes.
+
+      **All positions at once.** With causal masking, a training sequence of $N$ tokens yields $N - 1$
+      predictions in a single forward pass (the first token has nothing before it to predict from).
+      This is why decoder-only transformers train so efficiently on huge text collections.
+
+      **Generation (autoregressive decoding).** At use time the loop is: compute next-token
+      probabilities, choose one (the most likely token, or a sample shaped by temperature and top-p,
+      Module 11), append it, repeat until a stop token or a length limit. Each new token needs another
+      forward pass.
+
+      **Edge cases.** The model can only react to text inside its context window. An early bad token
+      becomes part of the input and is never revised, which can steer the rest of the output off course.
+    example: |
+      Training text: *"The cat sat on the mat"*. Treating each word as one token, the six tokens give
+      five prediction problems: "The" → cat, "The cat" → sat, "The cat sat" → on, "The cat sat on" →
+      the, "The cat sat on the" → mat.
+
+      Say that, at the last position, the model gives (illustrative numbers) mat 0.40, floor 0.20,
+      sofa 0.10, and small amounts to thousands of other tokens. The loss at that position is
+      $-\ln 0.40 \approx 0.92$. Had it given "mat" only 0.05, the loss would be $-\ln 0.05 \approx 3.00$,
+      so training pushes the probability of "mat" up and the others down.
+    confusions: |
+      **Next-token prediction vs understanding:** the objective is only "guess the next token", but
+      doing that well across vast amounts of text forces the model to pick up grammar, facts and
+      patterns of reasoning. It does not force it to be truthful (see hallucination).
+      **Not the same as BERT's masked training:** encoder-only models such as BERT (Module 11) hide
+      random tokens in the middle and see words on both sides; next-token prediction only ever sees
+      the left side.
+    visual:
+      kind: diagram
+      spec: "A row of token boxes 'The', 'cat', 'sat', 'on', 'the'. Above the last box, a bar chart of next-token probabilities: 'mat' 0.40 (highlighted), 'floor' 0.20, 'sofa' 0.10, 'other' 0.30. An arrow loops from the chosen token 'mat' back to the end of the input row, labelled 'append and repeat'."
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: language-model-pretraining
+    term: "Language model pretraining"
+    aliases: ["LLM pretraining"]
+    lessonId: gen-llm-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [pretraining, next-token-prediction, foundation-model, transformer, data-sharding]
+    related: [llm, instruction-tuning, fine-tuning, benchmark, data-leakage, perplexity]
+    compareWith: [instruction-tuning]
+    bridges:
+      - conceptId: pretraining
+        relation: special-case-of
+        sentence: "This is the pretraining stage from Module 9, applied to text: a huge, general first round of training whose weights every later stage starts from."
+      - conceptId: next-token-prediction
+        relation: extends
+        sentence: "The training task is next-token prediction, repeated over a vast collection of text, so the model ends up with a broad statistical picture of language and of what text says about the world."
+    definition: "The first and by far most expensive stage of building a large language model: training a transformer with next-token prediction on an enormous collection of text such as web pages, books and code. The result, a base model, continues text fluently but does not yet reliably follow instructions."
+    analogy: "A student who reads an entire library before any classes begin. They absorb vocabulary, facts and styles of writing, but nobody has yet taught them how to answer an exam question politely and to the point."
+    analogyLimit: "The student remembers what books meant; the model only learns patterns that help it predict text, and it keeps no copy of the library to look things up in later."
+    simpleExplanation: null
+    deepExplanation: |
+      1. **Gather text.** Collect a huge, varied dataset: crawled web pages, books, code, scientific
+         papers. Public reports for recent open models describe datasets of trillions of tokens.
+      2. **Clean it.** Remove duplicates, spam and low-quality pages, and filter content the builders
+         do not want the model to learn. Remove known test sets of public benchmarks too, otherwise
+         later scores are inflated by data leakage (Module 4).
+      3. **Tokenize** everything with the model's tokenizer (Module 11).
+      4. **Train** a decoder-only transformer to predict each next token, usually for about one pass
+         over the data, spread across many GPUs (graphics processors, the chips used to train large
+         networks) with data sharding and model parallelism (Module 9).
+      5. **Save the base model.** It can continue any text in a plausible way. Later stages
+         (instruction tuning, next lesson, and preference training such as RLHF in Module 23) turn it
+         into a helpful assistant.
+
+      **Why so much text?** The more varied text the model has predicted, the more patterns it has
+      had to learn: grammar, facts, code syntax, styles of argument. Pretraining is where nearly all
+      of a model's knowledge comes from; the later stages mostly shape how it uses that knowledge.
+      Its knowledge stops at the date the data was collected (the knowledge cutoff).
+    example: |
+      Illustrative scale (made-up numbers): a training run that processes 1 million tokens per
+      second needs $10^{13} / 10^{6} = 10^{7}$ seconds to read 10 trillion tokens once. That is
+      $10^{7} / 86{,}400 \approx 116$ days, which is why pretraining runs take weeks to months on very
+      large clusters of machines.
+
+      Ask a base model *"What is the capital of France?"* and it may continue with more quiz
+      questions, *"What is the capital of Germany? What is the capital of Spain?"*, because on the web
+      lists of questions are often followed by more questions.
+    confusions: |
+      **vs instruction tuning:** pretraining uses raw text and teaches knowledge and fluency;
+      instruction tuning uses a much smaller set of instruction-response pairs and teaches the
+      model to respond helpfully. **vs fine-tuning in general:** pretraining starts from random
+      weights; fine-tuning starts from pretrained ones.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: llm
+    term: "Large language model (LLM)"
+    aliases: ["LLM", "LLMs", "large language model"]
+    lessonId: gen-llm-1
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [nlp, transformer, encoder-vs-decoder-models, language-model-pretraining, next-token-prediction, foundation-model, temperature-sampling, top-k-top-p-sampling, context-window, numeric-precision]
+    related: [instruction-tuning, prompt, hallucination, in-context-learning, vision-language-model, mixture-of-experts, lora, rlhf, kv-cache, tokens-per-second]
+    compareWith: [vision-language-model]
+    bridges:
+      - conceptId: encoder-vs-decoder-models
+        relation: special-case-of
+        sentence: "Almost every LLM is the decoder-only transformer from Module 11, made very large: it reads text left to right and writes one token at a time."
+      - conceptId: foundation-model
+        relation: special-case-of
+        sentence: "An LLM is the best-known kind of foundation model (Module 9): pretrained once on broad data, then adapted to many tasks by fine-tuning or simply by prompting."
+      - conceptId: next-token-prediction
+        relation: extends
+        sentence: "Everything an LLM does, from answering questions to writing code, is next-token prediction run in a loop; scale and later training make those predictions useful."
+    definition: "A very large neural network, almost always a decoder-only transformer, trained on huge amounts of text to predict the next token, and usually then tuned to follow instructions. By writing one token at a time, it can answer questions, summarize, translate, write code and hold a conversation."
+    analogy: "An extraordinarily well-read autocomplete. Like your phone's keyboard suggesting the next word, it only ever continues text, but it has absorbed so much writing that continuing 'Here is a summary of this report:' produces an actual summary."
+    analogyLimit: "Phone autocomplete looks at a few words; an LLM weighs thousands of tokens of context with attention. And 'well-read' is a figure of speech: it stores patterns in its weights, not a searchable copy of what it read, so it can be fluently wrong."
+    simpleExplanation: |
+      An LLM is a transformer, the attention-based network from Module 11, made very large and
+      trained on a huge amount of text to guess the next token. After that it is usually trained
+      further on examples of good answers, so it follows requests. To respond, it reads your text,
+      gives a probability to every possible next token, picks one, adds it, and repeats until the
+      answer is done. Nothing is looked up: its knowledge lives in its learned weights, which is why
+      it can sound confident and still be wrong.
+    deepExplanation: |
+      **The pipeline for one token.**
+
+      1. Your text is tokenized and each token id becomes an embedding vector.
+      2. The vectors pass through dozens of decoder blocks (masked self-attention plus a feed-forward
+         network, Module 11). Causal masking lets each position see only earlier tokens.
+      3. The last position's output is turned into logits, one per vocabulary token; softmax gives
+         probabilities.
+      4. A token is chosen, greedily or by sampling with temperature and top-p (Module 11), appended
+         to the input, and the loop repeats. A 100-token answer needs 100 passes through the network
+         (systems reuse earlier work with a cache, so each pass is cheaper than the first).
+
+      **How one is built.** Pretraining on trillions of tokens gives a *base model*. Instruction tuning
+      (next lesson) teaches it to answer requests. Many assistants then get preference training such
+      as RLHF (Module 23), which uses human ratings of answers to make responses more helpful and safer.
+
+      **What "large" means.** There is no official cutoff. Public open models range from around a
+      billion to hundreds of billions of parameters. Some use mixture-of-experts layers (Module 11),
+      so only part of the network runs for each token.
+
+      **Limits that follow from the design.**
+
+      - **Context window:** it only sees what fits in its input; it has no memory between
+        conversations unless the app feeds earlier text back in.
+      - **Knowledge cutoff:** it knows nothing published after its training data was collected.
+      - **Hallucination:** it can produce fluent, confident text that is false (later in this module).
+      - **Randomness:** with sampling, the same question can get different answers.
+
+      **Not only text.** Code is text too, and vision-language models (Module 20) are LLMs that also
+      accept image tokens.
+    example: |
+      **Memory for the weights.** A 7-billion-parameter model stored in 16-bit numbers (Module 9;
+      16 bits = 2 bytes, where a byte is 8 bits) needs $7 \times 10^{9} \times 2 = 14 \times 10^{9}$ bytes,
+      about 14 GB, just to hold its weights. In 32-bit numbers it would need 28 GB.
+
+      **Cost of writing.** Answering with 100 tokens means running the network 100 times in a row,
+      which is why long answers take visibly longer to appear than short ones.
+    confusions: |
+      **LLM vs chatbot:** a chatbot product is an app built around an LLM, adding a system prompt,
+      conversation history, safety filters and often tools. **LLM vs NLP:** NLP is the field; the
+      LLM is one model type within it. **LLM vs foundation model:** every LLM is a foundation model,
+      but image and image-text models (like CLIP) are foundation models too. **LLM vs VLM:** a
+      vision-language model is an LLM extended to read images.
+    # From source-notes/tech_and_ml_notes.md. The same line is also shown on `nlp`.
+    notesOriginal: |
+      LLM is a type of NLP
+    notesCorrection: null
+
+  - id: perplexity
+    term: "Perplexity"
+    aliases: ["PPL"]
+    lessonId: gen-llm-1
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [next-token-prediction, cross-entropy, logarithm, information-entropy, llm, tokenization]
+    related: [benchmark, bleu, language-model-pretraining, dimensionality-reduction-visualization, llm-as-judge]
+    compareWith: [cross-entropy]
+    bridges:
+      - conceptId: cross-entropy
+        relation: extends
+        sentence: "Perplexity is the next-token cross-entropy loss from Module 5, averaged over a text and then exponentiated, so it reads as a number of choices instead of a loss value."
+      - conceptId: information-entropy
+        relation: extends
+        sentence: "Entropy (Module 3) measures average surprise in bits; perplexity turns average surprise back into 'as uncertain as choosing among this many equally likely options'."
+      - conceptId: logarithm
+        relation: extends
+        sentence: "It undoes a logarithm (Module 3): surprises are averaged on the log scale, then exponentiating turns that average back into an ordinary number of choices."
+    definition: "A score for how well a language model predicts a piece of text: the exponential of the average negative log-probability it gave to each actual next token. Lower is better; a perplexity of 10 means the model was, on average, as unsure as if choosing among 10 equally likely tokens."
+    analogy: "A guessing game with a die. If the model's uncertainty about each next token were like rolling a fair die, perplexity is the number of faces that die would need. A perplexity of 2 is a coin flip; a perplexity of 1,000 is a die with a thousand faces."
+    analogyLimit: "The model's real uncertainty is never spread evenly: it may be nearly sure of one token and torn between three others. Perplexity reports the even die that would be equally surprising on average, not the actual shape of its guesses."
+    simpleExplanation: |
+      Perplexity measures how surprised a language model is by real text. For each token in the
+      text, look at how much probability the model gave to the token that actually came next; high
+      probability means little surprise. Average that surprise over the text and convert it into a
+      number of choices. A perplexity of 4 means the model was, on average, as unsure as picking
+      among 4 equally likely tokens, so lower is better and 1 would be perfect.
+    deepExplanation: |
+      **The formula.** For a text of $N$ tokens $x_1, \dots, x_N$:
+
+      $$\text{PPL} = \exp\Big(-\frac{1}{N} \sum_{i=1}^{N} \ln p(x_i \mid x_1, \dots, x_{i-1})\Big)$$
+
+      - $p(x_i \mid x_1, \dots, x_{i-1})$ is the probability the model gave to the real token $i$,
+        given everything before it.
+      - $-\ln p$ is that token's surprise (its cross-entropy loss, Module 5); the minus sign makes it
+        positive, because logs of probabilities below 1 are negative.
+      - $\frac{1}{N}\sum$ averages the surprise over all tokens. This average *is* the model's
+        cross-entropy loss on the text.
+      - $\exp$ undoes the log, turning average surprise back into a count of choices.
+
+      Equivalently, perplexity is 1 divided by the geometric mean of the probabilities (multiply the $N$ probabilities together and take the $N$-th root). Using $\log_2$
+      and $2^{(\dots)}$ instead gives exactly the same number, as long as the base matches.
+
+      **Reference points.** A model that always gives the right token probability 1 has perplexity 1,
+      the minimum. A model that spreads probability evenly over a vocabulary of $V$ tokens has
+      perplexity $V$. There is no maximum: one token given a tiny probability can blow the score up.
+
+      **Edge cases and cautions.**
+
+      - **Tokenizers differ.** Perplexity is per token. A model that cuts text into more, smaller
+        tokens faces easier individual guesses, so perplexities of models with different tokenizers
+        are not directly comparable.
+      - **Same text only.** Scores on different datasets (news vs code) cannot be compared.
+      - **Fit, not usefulness.** It measures how well a model predicts text, not whether its answers
+        are true, helpful or safe. Instruction tuning (training on example requests and answers, next lesson) can raise perplexity on raw web text while making
+        the model far more useful, so chat assistants are judged mostly by other means (benchmarks,
+        human ratings, LLM-as-judge).
+    example: |
+      A model reads a 4-token text and gives the real tokens probabilities 0.5, 0.25, 0.25 and 0.125.
+
+      - Surprises: $-\ln 0.5 = 0.693$, $-\ln 0.25 = 1.386$, $-\ln 0.25 = 1.386$, $-\ln 0.125 = 2.079$.
+      - Average: $(0.693 + 1.386 + 1.386 + 2.079) / 4 = 5.545 / 4 \approx 1.386$.
+      - Perplexity: $e^{1.386} \approx 4.0$.
+
+      Check with the geometric mean: $0.5 \times 0.25 \times 0.25 \times 0.125 = 0.00390625$, and its
+      4th root is $0.25$; $1 / 0.25 = 4$. A second model that gave every real token probability 0.5
+      would score perplexity 2: it is less surprised by this text.
+    confusions: |
+      **Perplexity vs cross-entropy:** the same information; cross-entropy is the average surprise
+      (a loss in nats or bits), perplexity is its exponential (a number of choices). A loss of 2.0
+      nats is a perplexity of $e^{2} \approx 7.4$. **Lower is better,** unlike accuracy.
+      **Not t-SNE's perplexity setting:** t-SNE (Module 10) uses a close relative (2 raised to the entropy of each point's
+      neighbour probabilities) as a knob for roughly how many neighbours to consider.
+    visual:
+      kind: formula
+      spec: '\text{PPL} = \exp\Big(-\frac{1}{N} \sum_{i=1}^{N} \ln p(x_i \mid x_1, \dots, x_{i-1})\Big)'
+    notesOriginal: |
+      Perplexity: how surprised a language model is of the upcoming text (high = very surprised)
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 2: Prompting and following instructions
+  # -------------------------------------------------------------------------
+  - id: instruction-tuning
+    term: "Instruction tuning"
+    aliases: ["instruction fine-tuning", "supervised fine-tuning", "SFT"]
+    lessonId: gen-llm-2
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [fine-tuning, language-model-pretraining, llm, supervised-learning, next-token-prediction]
+    related: [rlhf, reward-model, lora, prompt, vision-language-model, hallucination]
+    compareWith: [language-model-pretraining]
+    bridges:
+      - conceptId: fine-tuning
+        relation: special-case-of
+        sentence: "Instruction tuning is fine-tuning (Module 9) where the new task is 'respond helpfully to a request', taught with example requests and good responses."
+      - conceptId: language-model-pretraining
+        relation: contrasts
+        sentence: "Pretraining teaches a model to continue any text; instruction tuning teaches it that text shaped like a request should be followed by an answer, not by more requests."
+    definition: "Supervised fine-tuning of a pretrained language model on many example pairs of an instruction and a good response, so it learns to follow requests instead of merely continuing text. It turns a base model into an assistant-style model."
+    analogy: "The well-read student from pretraining now does a short course of worked exam answers: here is a question, here is a model answer. They already know the material; the course teaches them what a good answer looks like and that a question deserves one."
+    analogyLimit: "A student understands why an answer is good. The model only learns to make text like the example answers more likely, so it copies their style, length and confidence too, including confidence about things it does not know."
+    simpleExplanation: null
+    deepExplanation: |
+      **The problem it solves.** A base model continues text the way the web does. Ask it a question
+      and it may list more questions, or ramble. Instruction tuning teaches it the assistant pattern:
+      request in, helpful answer out.
+
+      **How it works.**
+
+      1. **Collect pairs** of an instruction (with any input, such as a passage to summarize) and a
+         good response. Sources include human writers, existing NLP datasets rewritten as
+         instructions, and answers written by other models. Datasets range from around a thousand
+         carefully written examples to millions.
+      2. **Format each pair** with a chat template: special tokens that mark who is speaking
+         ("user", "assistant"), so the model learns where its turn starts and ends.
+      3. **Train with the same next-token loss** as pretraining, usually counting only the response
+         tokens, so the model learns to produce answers rather than to imitate the questions.
+
+      It is much cheaper than pretraining: far fewer tokens, and methods like LoRA (Module 9) can
+      make it cheaper still.
+
+      **What comes after.** Many assistants then get preference training, such as RLHF (Module 23),
+      which uses human comparisons of answers to push the model toward responses people prefer.
+      Instruction tuning comes first because it gives that later stage a model that already answers.
+    example: |
+      One training pair (in a chat template):
+
+      - **User:** *Rewrite this sentence in plain English: "The aforementioned remittance has been
+        duly effected."*
+      - **Assistant:** *"The payment has been made."*
+
+      Before tuning, a base model given the user line might continue with another rewriting exercise.
+      After training on many thousands of pairs like this, covering rewriting, summarizing, answering
+      and coding, it reliably treats any request as something to carry out, including request types
+      that were not in the training pairs.
+    confusions: |
+      **vs pretraining:** pretraining uses raw text and gives knowledge; instruction tuning uses
+      instruction-response pairs and gives behaviour. **vs RLHF:** instruction tuning copies example
+      answers (supervised); RLHF (Module 23) learns from human preferences between answers.
+      **vs prompting:** instruction tuning changes the weights once; a prompt changes nothing
+      permanent.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: prompt
+    term: "Prompt and system prompt"
+    aliases: ["system prompt", "LLM prompt"]
+    lessonId: gen-llm-2
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [llm, instruction-tuning, context-window, token]
+    related: [zero-few-shot-prompting, in-context-learning, chain-of-thought, function-calling, context-rot]
+    compareWith: []
+    bridges:
+      - conceptId: context-window
+        relation: extends
+        sentence: "The prompt is everything that fills the context window (Module 11) before the model starts writing, so the system prompt, the conversation and any documents all compete for that space."
+      - conceptId: instruction-tuning
+        relation: extends
+        sentence: "Instruction tuning is what makes a model treat a prompt as a request to carry out, and give system-prompt instructions extra weight."
+    definition: "A prompt is the text given to a language model as input, which it then continues. A system prompt is a section placed first, usually written by the app's developer, that sets the model's role, rules and style for the whole conversation."
+    analogy: "A brief handed to a freelance writer. The system prompt is the agency's standing instructions stapled to the front ('you write for a bank; be formal; never give tax advice'); the user's message is today's request underneath."
+    analogyLimit: "The writer keeps the brief in mind as a rule. The model sees it only as tokens at the start of its input; it was trained to give them priority, but strong later text can sometimes override them."
+    simpleExplanation: null
+    deepExplanation: |
+      **What the model really sees.** A chat looks like separate messages, but the model receives one
+      long token sequence, joined by a chat template with role markers:
+
+      1. **System prompt:** the developer's instructions (persona, rules, output format, tools
+         available, sometimes today's date).
+      2. **Conversation so far:** every earlier user message and model reply, re-sent each turn,
+         because the model has no memory of its own between calls.
+      3. **The new user message,** plus any pasted documents.
+
+      The model then writes the next "assistant" turn.
+
+      **Why the system prompt exists.** Apps need consistent behaviour across users without
+      retraining the model. Instruction-tuned models are trained to follow system instructions and to
+      rank them above conflicting user requests, though not perfectly: crafted inputs can sometimes
+      override them, an attack called prompt injection.
+
+      **Prompt engineering** is the craft of wording prompts to get better results: clear task
+      descriptions, examples (next concept), a requested output format, and step-by-step instructions.
+
+      **Everything costs tokens.** Long system prompts and long histories use up the context window
+      and make each call slower and more expensive; very long inputs can also be used less reliably
+      (context rot, Module 11).
+    example: |
+      A support app with an 8,192-token context window sends: a 300-token system prompt, 2,000 tokens
+      of conversation history and a 5,000-token product manual. That is
+      $300 + 2{,}000 + 5{,}000 = 7{,}300$ tokens, leaving $8{,}192 - 7{,}300 = 892$ tokens for the
+      model's answer. Next turn, the history grows, so the app must drop or summarize something.
+    confusions: |
+      **Prompt vs system prompt:** the prompt is the whole input; the system prompt is the
+      developer-set part at the start. **System prompt vs training:** it changes behaviour only for
+      this conversation, not the weights. **Not a security boundary:** do not put secrets in a
+      system prompt and assume users can't get them out.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: zero-few-shot-prompting
+    term: "Zero-shot and few-shot prompting"
+    aliases: ["zero-shot prompting", "few-shot prompting", "one-shot prompting"]
+    lessonId: gen-llm-2
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [prompt, llm, zero-shot-classification]
+    related: [in-context-learning, chain-of-thought, fine-tuning]
+    compareWith: [in-context-learning]
+    bridges:
+      - conceptId: zero-shot-classification
+        relation: extends
+        sentence: "'Zero-shot' means the same as in CLIP's zero-shot classification (Module 20): no labelled examples of the task; here the task is described in words inside the prompt."
+      - conceptId: prompt
+        relation: special-case-of
+        sentence: "These are two ways of writing a prompt: describe the task only (zero-shot), or describe it and include a few solved examples (few-shot)."
+    definition: "Zero-shot prompting asks a language model to do a task from an instruction alone; few-shot prompting adds a handful of worked examples (the 'shots') of inputs and correct outputs to the prompt before the real input. One-shot means a single example."
+    analogy: "Giving a new temp worker a task. Zero-shot: 'File these invoices by supplier.' Few-shot: the same instruction, plus three invoices already filed correctly so they can see exactly what you mean."
+    analogyLimit: "The temp remembers the lesson tomorrow. The model forgets the examples as soon as the request ends; they must be sent again every time."
+    simpleExplanation: null
+    deepExplanation: |
+      **Zero-shot.** Just the instruction and the input: *"Classify the sentiment of this review as
+      positive or negative: ..."*. It works well for common tasks that instruction tuning covered.
+
+      **Few-shot.** Add examples in a consistent format before the real input:
+
+      1. Instruction (optional).
+      2. Two to a few dozen example input/output pairs.
+      3. The real input, followed by the start of the output slot for the model to fill.
+
+      **Why examples help.** They show the exact output format, the label set, the tone and edge cases
+      that are hard to describe in words. Before instruction tuning was common, few-shot prompting was
+      the main way to get base models to do tasks at all (GPT-3, 2020).
+
+      **Costs and pitfalls.** Every example is re-sent with every request, so it costs tokens each time.
+      Results can shift with the choice, order and balance of examples (for instance, if most examples
+      are 'positive', the model may lean positive). Examples should look like the real inputs.
+
+      The ability that makes few-shot prompting work is called in-context learning (next concept).
+    example: |
+      A three-shot prompt for converting dates:
+
+      - 2024-03-15 → 15/03/2024
+      - 2023-11-02 → 02/11/2023
+      - 2025-07-30 → 30/07/2025
+      - 2026-01-09 →
+
+      The model completes "09/01/2026". The instruction was never stated; the three shots showed it.
+      If each example costs about 15 tokens, the shots add $3 \times 15 = 45$ tokens to every request.
+    confusions: |
+      **Few-shot prompting vs in-context learning:** few-shot prompting is the technique (putting
+      examples in the prompt); in-context learning is the model's ability to pick up the task from
+      them. **Few-shot prompting vs fine-tuning:** examples in a prompt change no weights.
+      **"Shot" means a worked example,** not an attempt.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: in-context-learning
+    term: "In-context learning"
+    aliases: ["ICL"]
+    lessonId: gen-llm-2
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [zero-few-shot-prompting, prompt, fine-tuning, attention, llm, context-window]
+    related: [foundation-model, chain-of-thought, zero-shot-classification, lora, rag]
+    compareWith: [fine-tuning, zero-few-shot-prompting]
+    bridges:
+      - conceptId: fine-tuning
+        relation: contrasts
+        sentence: "Fine-tuning (Module 9) adapts a model by changing its weights; in-context learning adapts its behaviour with examples in the prompt while every weight stays fixed."
+      - conceptId: zero-few-shot-prompting
+        relation: extends
+        sentence: "Few-shot prompting is the technique; in-context learning is the ability that makes it work: the model picks up the pattern from the examples it is shown."
+      - conceptId: attention
+        relation: extends
+        sentence: "Attention (Module 11) is the tool for it: while handling the real input, tokens can look back at the examples in the prompt and borrow their pattern."
+    definition: "A language model's ability to pick up a new task from instructions or examples given in its prompt, without any training or weight updates. The adaptation lasts only for that input and is gone afterwards."
+    analogy: "A skilled musician sight-reading a style they have never played: hear four bars of a new rhythm, and they continue in that rhythm. Nothing in their training changed; they recognized the pattern on the spot using skills they already had."
+    analogyLimit: "The musician may remember the rhythm tomorrow. The model forgets completely once the input ends, and the 'recognizing' is done by attention over tokens, not by anything like conscious practice."
+    simpleExplanation: |
+      In-context learning is what happens when you show a large language model a few examples in your
+      prompt and it does the same task for a new input. No training happens: the model's weights do
+      not change at all. It works because the model has read so much text that it can spot the
+      pattern in the examples and continue it. The cost is that the examples must be sent with every
+      request, and the model forgets them afterwards.
+    deepExplanation: |
+      **What changes, and what does not.** During training, learning means updating weights with
+      gradient descent. During in-context learning the weights are frozen. The only thing that differs
+      between two requests is the input, so all the "learning" lives in the activations: the vectors
+      computed for the prompt's tokens. Attention lets the tokens of the real input look back at the
+      examples and use them.
+
+      **Where it came from.** It was not designed in. It became prominent with GPT-3 (2020), whose
+      paper showed that large models could do new tasks from a few examples in the prompt, and that
+      this ability grew with model size. A plausible reason: web text is full of repeated patterns
+      (lists, tables, Q&A pages), so predicting the next token well already rewards continuing a
+      pattern set up earlier in the same document.
+
+      **How it works inside** is still an active research question. Proposed explanations include
+      attention heads that find an earlier occurrence of the current token and copy what followed it
+      ("induction heads"), and the idea that some layers act like a small learning step on the
+      examples. Neither is a complete account.
+
+      **Strengths.** No training run, no data pipeline, instant changes: edit the prompt and the
+      behaviour changes.
+
+      **Limits.**
+
+      - Bounded by the context window: you can only show as many examples as fit.
+      - Paid for on every request, since examples are re-sent each time.
+      - Sensitive to example choice, order and format.
+      - Gone after the request. For permanent, large-scale changes, fine-tuning is the tool.
+    example: |
+      A made-up word task the model cannot have memorized: *"blick → blickovo, tam → tamovo, vor →
+      vorovo, dax →"*. A large model typically answers "daxovo": it inferred the rule (add "ovo") from
+      three examples, with no weight changes.
+
+      Cost comparison (illustrative numbers): three examples of about 25 tokens each add
+      $3 \times 25 = 75$ tokens per request. Over 10,000 requests that is $750{,}000$ extra input
+      tokens, a recurring cost that fine-tuning would avoid, at the price of a training run.
+    confusions: |
+      **Not learning in the training sense:** nothing is stored; a new conversation starts from
+      scratch. **vs few-shot prompting:** technique vs ability. **vs fine-tuning:** fine-tuning
+      changes weights permanently and needs training data and compute; in-context learning needs
+      only a prompt. **vs retrieval (RAG, Module 22):** retrieval automatically finds documents to put
+      in the prompt; the model then uses them in context.
+    notesOriginal: |
+      In Context Learning: ability of LLM to learn new tasks just from examples given in the prompt, without needing fine tuning or weight updates
+    notesCorrection: null
+
+  - id: hallucination
+    term: "Hallucination"
+    aliases: ["confabulation", "AI hallucination"]
+    lessonId: gen-llm-2
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [next-token-prediction, llm, temperature-sampling, instruction-tuning, language-model-pretraining]
+    related: [rag, faithfulness, tool-use, llm-as-judge, context-rot, calibration, vision-language-model, reward-hacking]
+    compareWith: []
+    bridges:
+      - conceptId: next-token-prediction
+        relation: extends
+        sentence: "Next-token training rewards text that is likely, not text that is true; a fluent, plausible but false continuation scores well, and that is the root of hallucination."
+      - conceptId: temperature-sampling
+        relation: extends
+        sentence: "Sampling (Module 11) adds risk: at higher temperature, less likely tokens get picked more often, and one wrong token, such as a wrong digit, becomes part of the answer."
+    definition: "When a language model produces fluent, confident output that is false, made up, or not supported by the input it was given, such as an invented citation or a wrong date stated as fact. It is a side effect of how these models generate text, not a rare glitch."
+    analogy: "A student bluffing through an oral exam. They know how good answers sound, so when they don't know a fact, they produce something with the right shape, a plausible name and a plausible year, delivered in the same confident voice as everything else."
+    analogyLimit: "A bluffing student knows they are bluffing. A language model has no reliable built-in signal separating what it knows from what merely sounds right, so it is not lying in the human sense."
+    simpleExplanation: |
+      A hallucination is a confident, well-written answer that is wrong or made up. It happens because
+      a language model is trained to write likely text, and a false sentence can look just as likely
+      as a true one. The model does not look facts up; it writes from patterns in its weights, which
+      are weak for rare facts. So check important claims, and give the model trusted sources or
+      tools to work from.
+    deepExplanation: |
+      **Two kinds.**
+
+      - **Factual:** the output contradicts the world ("The Eiffel Tower is in Rome").
+      - **Faithfulness:** the output contradicts or goes beyond the input it was given, such as a
+        summary that adds a figure not in the document.
+
+      **Likely causes** (researchers still debate their relative weight):
+
+      1. **The objective.** Next-token prediction rewards plausible continuations. A made-up citation
+         with realistic authors, title and year is exactly the kind of text the model has seen.
+      2. **Weak knowledge of rare facts.** Facts seen only a few times in pretraining are stored
+         unreliably; the model fills gaps with something typical.
+      3. **No lookup and a knowledge cutoff.** Without tools or documents, everything comes from the
+         weights, which know nothing after the cutoff.
+      4. **Training that rewards answering.** If training data and evaluations reward confident answers
+         more than "I don't know", the model learns to guess. Some research argues this is a major cause.
+      5. **Sampling and compounding.** A randomly chosen wrong token becomes part of the input, and the
+         rest of the answer is built to be consistent with it.
+
+      **Mitigations** (each reduces, none eliminates):
+
+      - **Grounding:** put trusted documents in the prompt and ask for answers based only on them; this
+        is the idea behind retrieval-augmented generation (RAG, Module 22).
+      - **Tools:** let the model search, calculate or query a database instead of recalling.
+      - **Training to abstain:** reward "I'm not sure" when appropriate.
+      - **Verification:** check claims and citations, by people or automated checks.
+      - **Lower temperature** reduces random slips but does not fix wrong stored knowledge.
+    example: |
+      Ask a model for "three peer-reviewed papers on the effect of X on Y" on a niche topic. It may
+      return three neat references, with plausible author names, journals and years, that do not
+      exist. Each looks exactly like a real reference, which is the danger.
+
+      Why long answers are risky (made-up numbers): if each factual claim in an answer were
+      independently correct with probability 0.95, an answer with 10 claims would be entirely correct
+      with probability $0.95^{10} \approx 0.60$, so about 4 such answers in 10 would contain at least
+      one error.
+    confusions: |
+      **Hallucination vs bias:** bias is a systematic slant learned from data; hallucination is
+      invented or unsupported content. **Hallucination vs a lie:** the model has no intent to deceive.
+      **Lower temperature is not a cure:** a model can give a wrong answer with very high
+      probability. **Not limited to text:** vision-language models (Module 20) can describe objects
+      that are not in the image.
+    notesOriginal: null
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 3: Reasoning out loud and grading answers
+  # -------------------------------------------------------------------------
+  - id: chain-of-thought
+    term: "Chain of thought (CoT)"
+    aliases: ["CoT", "chain of thought", "chain-of-thought prompting"]
+    lessonId: gen-llm-3
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [prompt, next-token-prediction, zero-few-shot-prompting, in-context-learning, llm]
+    related: [computational-trace, react-agent, rlvr, reinforcement-learning-preview, llm-as-judge]
+    compareWith: [computational-trace, react-agent]
+    bridges:
+      - conceptId: next-token-prediction
+        relation: extends
+        sentence: "A model writes one token at a time, and each token it writes becomes input for the next. Writing out steps gives it more tokens, and so more computation, before it commits to an answer."
+      - conceptId: zero-few-shot-prompting
+        relation: extends
+        sentence: "Chain-of-thought prompting comes in both flavours: few-shot (examples whose answers show worked steps) and zero-shot (simply adding 'Let's think step by step')."
+    definition: "Getting a language model to write out intermediate reasoning steps before its final answer, either by prompting for it or by training the model to do so. It often improves results on multi-step problems such as arithmetic, logic and planning."
+    analogy: "Showing your work on a maths test. Writing each step down means you never have to juggle the whole problem in your head at once, and each line you write becomes something you can build the next line on."
+    analogyLimit: "A student's written steps usually reflect how they actually solved the problem. A model's written steps are generated text too, and research shows they do not always reflect what really drove its final answer."
+    simpleExplanation: |
+      Chain of thought means having the model think out loud: write the steps of a problem before
+      the answer. You can ask for it with examples that show worked steps, or just add "Let's think
+      step by step". It helps because the model builds its answer one token at a time; each written
+      step is put back into its input, so it can work from its own notes instead of jumping straight
+      to a guess. Some newer models are trained to do this on their own before answering.
+    deepExplanation: |
+      **Origins.** Two 2022 papers made it popular: one showed that few-shot examples containing
+      worked reasoning greatly improved large models on maths word problems (Wei et al.); another
+      showed that just adding "Let's think step by step" helped too (zero-shot CoT, Kojima et al.).
+      The gains were reported mainly for large models; small models benefited little.
+
+      **Why it can help.** A transformer does a fixed amount of computation per token. A hard problem
+      answered in one token gets one pass through the network. Written steps spread the work over many
+      tokens, and each intermediate result sits in the context where attention can read it back. The
+      steps also break a problem into pieces that resemble text the model has seen (worked solutions).
+
+      **Reasoning models.** Since about 2024, some models are trained, often with reinforcement
+      learning on problems whose answers can be checked automatically (Module 23), to produce long
+      chains of reasoning before answering. They tend to do better on maths, coding and logic, at the
+      cost of many more tokens and slower answers. Some providers hide the raw reasoning and show a
+      summary.
+
+      **Caveats.**
+
+      - **Faithfulness:** the written chain is not guaranteed to be the real cause of the answer.
+        Studies have found answers influenced by factors the chain never mentions, so treat the chain
+        as helpful evidence, not as a true window into the model.
+      - **Cost:** more output tokens means more time and expense.
+      - **Not always useful:** for simple lookups or one-step tasks it adds cost without benefit, and
+        a confident but wrong step can lead the rest of the chain astray.
+    example: |
+      *"The cafeteria had 23 apples. They used 20 for lunch and bought 6 more. How many apples do they
+      have?"* (the style of problem used in the 2022 paper).
+
+      - **Direct answer:** a model might jump to a wrong number such as 27 (the wrong answer shown
+        for ordinary prompting in that paper's own example).
+      - **With chain of thought:** "They started with 23. After using 20 they had 23 − 20 = 3. After
+        buying 6 more they had 3 + 6 = 9. The answer is 9."
+
+      Cost: if the direct answer is about 5 tokens and the reasoned one about 60, the reasoned answer
+      uses $60 / 5 = 12$ times as many output tokens.
+    confusions: |
+      **CoT vs computational trace:** CoT is the technique (producing steps); the trace is the record
+      of what was produced. **CoT vs ReAct:** CoT only thinks; ReAct also takes actions such as tool
+      calls between thoughts and reads their results. **More steps is not always better:** reasoning
+      can also wander or lock in an early mistake.
+    notesOriginal: |
+      Chain of Thought (CoT): a prompt engineering technique, encourage LLMs to explain their reasonings and intermediate steps when responding to a prompt
+    notesCorrection: null
+
+  - id: computational-trace
+    term: "Computational trace"
+    aliases: ["reasoning trace"]
+    lessonId: gen-llm-3
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [chain-of-thought, llm]
+    related: [react-agent, ai-agent, llm-as-judge, function-calling]
+    compareWith: [chain-of-thought]
+    bridges:
+      - conceptId: chain-of-thought
+        relation: extends
+        sentence: "Chain of thought produces intermediate steps; the computational trace is the saved record of those steps, which people and programs can then inspect."
+    definition: "The recorded sequence of intermediate steps a language model produced on the way to an answer: its written reasoning and, for systems that use tools, every action taken and result received. It is used to debug, audit and grade model behaviour."
+    analogy: "A flight's black-box recording. It does not fly the plane; it keeps a step-by-step record of what happened so that, afterwards, someone can work out why things went right or wrong."
+    analogyLimit: "A black box records the plane's real instruments. A model's reasoning trace is text the model wrote, which may not capture everything that actually produced its answer."
+    simpleExplanation: null
+    deepExplanation: |
+      **What a trace contains.** For a plain chain-of-thought answer: the reasoning text before the
+      final answer. For systems that use tools (Lesson 4): a sequence of reasoning steps, tool calls
+      with their arguments, and the results that came back, in order.
+
+      **What it is used for.**
+
+      1. **Debugging:** find the step where an answer went wrong, such as a misread number or a bad tool
+         result.
+      2. **Auditing and safety:** check whether the model followed rules, or did something unexpected.
+      3. **Grading:** judge the process, not only the final answer, by people or by another model.
+      4. **Training data:** good traces can be used to teach other models to reason step by step.
+
+      **Caveats.** A trace is generated text, not a readout of the network's internal computation;
+      its steps may leave out what really influenced the answer, so treat it as evidence, not proof.
+      Some providers do not show raw traces of their reasoning models, only summaries. The name
+      "computational trace" is informal; "reasoning trace" is more common for language models, and in
+      programming "trace" also means a log of a program's execution.
+    example: |
+      A trace from a question about an order:
+
+      1. *Thought:* "I need the order's status."
+      2. *Tool call:* look up order 4521 → result "shipped 3 May".
+      3. *Thought:* "Shipping takes 2 to 4 days, so it should arrive 5 to 7 May."
+      4. *Answer:* "Your order shipped on 3 May and should arrive between 5 and 7 May."
+
+      If the customer later says the date was wrong, the trace shows whether the tool returned a wrong
+      date (step 2) or the model miscounted (step 3).
+    confusions: |
+      **Trace vs chain of thought:** the technique vs its record. **Trace vs explanation:** a trace
+      lists what the model wrote while working; it is not a verified account of why the network
+      produced its answer.
+    notesOriginal: |
+      Computational trace: a record of LLM's chain of thought
+    notesCorrection: null
+
+  - id: llm-as-judge
+    term: "LLM as judge"
+    aliases: ["LLM-as-a-judge", "LLM judge"]
+    lessonId: gen-llm-3
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [llm, prompt, bleu, bertscore, rouge, chain-of-thought]
+    related: [benchmark, hallucination, reward-model, rlhf, ragas, faithfulness, computational-trace]
+    compareWith: [bleu]
+    bridges:
+      - conceptId: bleu
+        relation: contrasts
+        sentence: "BLEU (Module 7) counts word sequences shared with a reference text; an LLM judge reads the answer and evaluates its meaning against a rubric, and can work with no reference at all."
+      - conceptId: bertscore
+        relation: extends
+        sentence: "BERTScore already compares meaning instead of exact words, using a model's word vectors; an LLM judge goes further and can explain why an answer is good or bad."
+    definition: "Using a language model to evaluate text, often another model's output, by prompting it with the task, the answer and grading instructions, and asking for a score, a choice between answers, or a critique. It is a cheaper, faster stand-in for human graders, with known biases."
+    analogy: "A teaching assistant marking essays with the professor's rubric. Far faster and cheaper than the professor marking everything, and usually in agreement, but the TA has quirks, such as being impressed by longer essays, that you need to check for."
+    analogyLimit: "A TA's quirks are personal and stable; an LLM judge's biases depend on the prompt, the order answers are shown in and which model wrote them, and its scores can shift when the wording of the instructions changes."
+    simpleExplanation: null
+    deepExplanation: |
+      **Why it exists.** Open-ended answers (explanations, summaries, code reviews) have no single
+      right wording, so overlap scores such as BLEU and ROUGE miss much of what matters. Human grading
+      is accurate but slow and expensive. A capable LLM with good instructions can grade thousands of
+      answers quickly.
+
+      **Common setups.**
+
+      1. **Single-answer grading:** "Rate this answer from 1 to 10 for correctness and clarity,
+         using this rubric." Asking for a short justification before the score often helps.
+      2. **Pairwise comparison:** "Which of answers A and B is better?" Common for comparing two models.
+      3. **Reference-guided:** give the judge a correct answer to compare against.
+
+      **Known biases** (reported in studies; their strength varies by model and setup):
+
+      - **Position bias:** in pairwise comparisons, favouring whichever answer is shown first (or second).
+      - **Verbosity bias:** preferring longer answers even when they are not better.
+      - **Self-preference:** rating answers from itself or its own model family more highly.
+      - Difficulty grading what the judge itself cannot solve, such as hard maths.
+
+      **Mitigations.** Run each pair twice with the order swapped and count disagreements as ties; give
+      a specific rubric; use a judge from a different model family; and, crucially, check the judge's
+      agreement with human ratings on a sample before trusting it.
+    example: |
+      Checking position bias (made-up numbers): a team asks a judge to compare 200 answer pairs, each
+      shown twice with the order swapped. In 30 pairs the judge picks whichever answer comes first both
+      times, so its verdict flips with the order. Those 30 count as ties. On the other 170 pairs it is
+      consistent, and on a human-rated sample it agrees with people $136 / 170 = 80\%$ of the time.
+      Only after checks like these do they use it for their weekly model comparisons.
+    confusions: |
+      **vs BLEU/ROUGE/BERTScore:** those are fixed formulas against a reference; an LLM judge follows
+      instructions and can judge with no reference, but is less predictable. **vs a reward model:** a
+      reward model (Module 23) is trained specifically to score answers for training; an LLM judge is a
+      general model prompted to grade. **Not ground truth:** it is a proxy that must be validated.
+    notesOriginal: |
+      LLM as judge: using a LLM to judge the output of another LLM
+    notesCorrection: null
+
+  # -------------------------------------------------------------------------
+  # Lesson 4: Tools and agents
+  # -------------------------------------------------------------------------
+  - id: tool-use
+    term: "Tool use"
+    aliases: ["LLM tool use"]
+    lessonId: gen-llm-4
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [llm, prompt, hallucination]
+    related: [function-calling, ai-agent, react-agent, rag, api]
+    compareWith: [function-calling]
+    bridges:
+      - conceptId: hallucination
+        relation: fixes-flaw-in
+        sentence: "Looking a fact up or computing it with a tool, instead of recalling it from the weights, fixes many hallucinations about numbers, recent events and private data."
+      - conceptId: llm
+        relation: extends
+        sentence: "An LLM on its own can only write text; tool use lets that text trigger real programs, whose results come back as more input."
+    definition: "A language model getting help from outside programs, such as a calculator, a web search, a code runner or a company database, by requesting them while it works and reading their results. It extends the model beyond what its weights know or can compute reliably."
+    analogy: "A knowledgeable consultant with a phone and a calculator on the desk. They don't memorize today's exchange rates or multiply long numbers in their head; they know when to pick up the phone or the calculator, and they use the answer in their advice."
+    analogyLimit: "The consultant picks up the phone themselves. The model only writes a request; the surrounding software decides whether to run it, runs it, and hands back the result."
+    simpleExplanation: null
+    deepExplanation: |
+      **The problem.** A language model alone has fixed knowledge (up to its cutoff), no access to
+      private data, unreliable long arithmetic, and no way to affect anything outside the chat.
+
+      **The idea.** Tell the model which tools exist, let it write a request when one would help, have
+      the app run the tool, and put the result back into the model's input. Typical tools:
+
+      - **Calculator or code runner:** exact maths and data analysis.
+      - **Search:** current information and sources.
+      - **Databases and company systems:** order status, calendar, documents.
+      - **Actions:** send an email, create a ticket, edit a file.
+
+      **How the request is written.** Today usually through function calling (next concept): a
+      structured request naming the tool and its inputs. Earlier systems had the model write special
+      text markers that the app looked for.
+
+      **Risks.** Tools that change things (payments, emails, deleting files) need permission checks and
+      often human confirmation. Tool results can contain text that tries to give the model new
+      instructions, so they should be treated as data, not commands.
+    example: |
+      Asked "What is 37 × 489?", a model answering from its weights may slip on a digit. With a
+      calculator tool it requests the multiplication, the app computes $37 \times 489 = 18{,}093$, and
+      the model reports that exact value. Asked "Has my order shipped?", no amount of training could
+      tell it; an order-lookup tool can.
+    confusions: |
+      **Tool use vs function calling:** tool use is the general ability (the model uses outside
+      programs); function calling is the standard mechanism for it (structured requests with a name
+      and arguments). **Tool use vs agent:** a single tool call in a chat is tool use; an agent uses
+      tools repeatedly in a loop toward a goal.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: function-calling
+    term: "Function calling"
+    aliases: ["tool calling"]
+    lessonId: gen-llm-4
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [tool-use, instruction-tuning, prompt, llm]
+    related: [ai-agent, react-agent, json, api, computational-trace]
+    compareWith: [tool-use]
+    bridges:
+      - conceptId: tool-use
+        relation: special-case-of
+        sentence: "Function calling is the standard way tool use is done: instead of free text, the model writes a structured request naming the tool and its inputs."
+      - conceptId: instruction-tuning
+        relation: extends
+        sentence: "Models learn to produce these requests the same way they learn to follow instructions: fine-tuning on many examples of when to call a function and how to fill in its arguments."
+    definition: "A way for a language model to use tools: the app describes the available functions, and the model, instead of answering in prose, outputs the name of a function and the arguments to pass to it in a structured format. The app runs the function and sends the result back to the model."
+    analogy: "A restaurant waiter writing an order ticket. The waiter doesn't cook; they write a ticket in the kitchen's fixed format ('table 4: soup, no onions'). The kitchen cooks, and the waiter brings the dish back to the table and talks to the customer about it."
+    analogyLimit: "A waiter can walk into the kitchen and check on the food. The model can't do anything after writing its request; it waits until the app runs the function and pastes the result into its input."
+    simpleExplanation: null
+    deepExplanation: |
+      The formats use **JSON**, a simple text format of named fields in braces, such as
+      `{"city": "Oslo"}`. The steps:
+
+      1. **The app describes the functions** in the request: each one's name, a description of what it
+         does, and its parameters (names, types, which are required).
+      2. **The model decides.** Reading the conversation, it either answers normally or outputs a
+         function call: the function name plus arguments as JSON, for example
+         `{"name": "get_weather", "arguments": {"city": "Oslo", "unit": "celsius"}}`.
+         The model executes nothing.
+      3. **The app runs it.** It checks the arguments, calls the real code (a weather service, a
+         database query), and gets a result.
+      4. **The app returns the result** to the model as a new message, such as `{"temp": 4, "sky": "rain"}`.
+      5. **The model continues:** it writes the final answer from the result, or calls another function.
+
+      **Why structured output?** Programs need exact, parseable requests, not "maybe check the weather
+      in Oslo?". Models are fine-tuned to produce this format, and some systems also restrict decoding
+      so the output must match the parameter description.
+
+      **Good practice.** Validate arguments (the model can still fill them in wrongly), keep functions
+      narrow, and ask a human to confirm anything with side effects, such as payments or deletions.
+    example: |
+      User: *"Do I need an umbrella in Oslo today?"*
+
+      - Model output: `{"name": "get_weather", "arguments": {"city": "Oslo"}}`
+      - App calls the weather service and returns: `{"temp": 4, "sky": "rain", "chance_of_rain": 0.8}`
+      - Model's final answer: *"Yes, take one: rain is likely in Oslo today (80% chance), and it's
+        about 4 °C."*
+
+      The model chose the function and filled in "Oslo" from the question; the app did the lookup.
+    confusions: |
+      **The model does not run the function:** it only writes the request. **The JSON is not its
+      reasoning:** it is the function name and arguments; any explanation is separate text.
+      **Function calling vs tool use:** mechanism vs general ability. "Tool calling" is a common
+      synonym for function calling.
+    visual:
+      kind: diagram
+      spec: "A loop of four boxes: 'User question' → 'Model' outputs a JSON box {name: get_weather, arguments: {city: Oslo}} → 'App runs function' (weather service icon) → result JSON {temp: 4, sky: rain} → back into 'Model' → 'Final answer'. A dashed line labels the boundary: left of it the model only writes text; right of it the app executes code."
+    notesOriginal: |
+      Function Calling: LLM decision of which tool to use, along with a json with the reasoning on why it is needed
+    notesCorrection: |
+      The JSON the model outputs is not its reasoning. It is the function name and the arguments to
+      pass, as structured JSON, for example `{"name": "get_weather", "arguments": {"city": "Oslo"}}`.
+      The model executes nothing: the app runs the function and sends the result back for the model to use.
+
+  - id: ai-agent
+    term: "AI agent"
+    aliases: ["LLM agent", "LLM-based agent"]
+    lessonId: gen-llm-4
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [llm, tool-use, function-calling, prompt, context-window, reinforcement-learning-preview]
+    related: [react-agent, agentic-cluster, computational-trace, rl-agent, hallucination, policy]
+    compareWith: [rl-agent]
+    bridges:
+      - conceptId: function-calling
+        relation: extends
+        sentence: "An agent is function calling put in a loop: call a tool, read the result, decide the next call, and keep going until the goal is reached."
+      - conceptId: reinforcement-learning-preview
+        relation: contrasts
+        sentence: "The agent in reinforcement learning (Module 4) learns a behaviour from rewards by trial and error; an AI agent is usually a pretrained LLM following its prompt, and does not learn from rewards while it works."
+    definition: "A system in which a language model works toward a goal by deciding, step after step, which actions to take (usually tool calls), observing the results and continuing until it judges the task done. The model chooses the steps itself rather than following a fixed script."
+    analogy: "A new assistant given an errand list and a company phone, rather than a step-by-step script. They decide whom to call, listen to the answer, decide what to do next, and report back when everything is done or they get stuck."
+    analogyLimit: "A human assistant remembers yesterday and learns from mistakes. The agent's memory is whatever text is in its context window or saved to files, and it repeats the same mistake unless something in its input changes."
+    simpleExplanation: null
+    deepExplanation: |
+      **Parts of an agent.**
+
+      1. **A model** that decides what to do next.
+      2. **Tools** it can call (search, code runner, file editor, company systems).
+      3. **Instructions:** a system prompt describing the goal, rules and tools.
+      4. **Memory:** the growing conversation of actions and results, plus any notes or files it saves.
+      5. **A loop with a stop rule:** keep going until the model gives a final answer, a step limit is
+         hit, or a human steps in.
+
+      **Workflow vs agent.** In a fixed workflow, developers write the sequence (always search, then
+      summarize). In an agent, the model picks the sequence at run time, which handles messier tasks
+      but is less predictable.
+
+      **Why now.** Models became good enough at following instructions, calling functions and reading
+      results that multi-step tasks (fixing a bug across several files, researching a question across
+      many sources) became workable.
+
+      **Risks.** Errors compound over many steps; costs grow with every step, since the whole history is
+      re-read each time; long histories strain the context window; and tools with real effects need
+      permission limits and human confirmation.
+    example: |
+      A coding agent asked to fix a failing test: it runs the tests (tool), reads the error, opens the
+      relevant file (tool), edits a line (tool), reruns the tests (tool), sees them pass, and reports
+      what it changed. Nobody scripted those five steps.
+
+      Why reliability matters (made-up numbers): if each step succeeds independently with probability
+      0.95, a 20-step task succeeds with probability $0.95^{20} \approx 0.36$. Checking work along the
+      way, such as rerunning tests, catches errors before they pile up.
+    confusions: |
+      **AI agent vs RL agent:** in reinforcement learning (Module 23) "agent" means any learner that
+      acts in an environment and improves from rewards; an AI agent in this sense is an LLM-driven
+      system that acts with tools, usually without learning from rewards as it works.
+      **Agent vs chatbot:** a chatbot replies once per message; an agent takes several actions on
+      its own toward a goal. **Agent vs workflow:** who picks the steps, the model or the developer.
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: react-agent
+    term: "ReAct (reasoning and acting)"
+    aliases: ["ReAct", "ReAct agent", "ReAct prompting"]
+    lessonId: gen-llm-4
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [chain-of-thought, computational-trace, function-calling, ai-agent, hallucination]
+    related: [tool-use, agentic-cluster, rag]
+    compareWith: [chain-of-thought]
+    bridges:
+      - conceptId: chain-of-thought
+        relation: extends
+        sentence: "ReAct is chain of thought with actions mixed in: between written thoughts, the model can call a tool and read the result before thinking further."
+      - conceptId: ai-agent
+        relation: special-case-of
+        sentence: "ReAct is one specific, widely copied design for an AI agent's loop: think, act, observe, repeat."
+    definition: "An agent design, introduced in a 2022 paper, in which a language model alternates between writing a thought, taking an action (such as a search or other tool call) and reading the resulting observation, repeating until it can give a final answer."
+    analogy: "A detective working a case: 'The butler had a key, so I should check the door log' (thought), checks the log (action), 'the door opened at 2 a.m.' (observation), 'so who was awake then?' (next thought). Each clue reshapes the next step of reasoning."
+    analogyLimit: "A detective's thoughts genuinely drive their search. The model's written thoughts are generated text and help steer its next action, but they are not a guaranteed record of why it acted."
+    simpleExplanation: null
+    deepExplanation: |
+      **The loop** (Yao et al., 2022):
+
+      1. **Thought:** the model writes what it knows and what it needs next.
+      2. **Action:** it calls a tool, such as search, lookup or a calculator.
+      3. **Observation:** the app runs the tool and appends the result to the prompt.
+      4. Repeat until the model writes a **final answer.**
+
+      **Why combine them.**
+
+      - Reasoning alone (chain of thought) has no access to new information, so a missing fact gets
+        filled in from memory, risking hallucination.
+      - Acting alone (calling tools with no written plan) loses track of what has been found and what
+        is still needed.
+      - ReAct lets each observation correct the reasoning, and each thought choose a sensible next action.
+        The paper reported that grounding reasoning in looked-up facts reduced made-up facts.
+
+      **In practice.** The original used few-shot prompts showing Thought/Action/Observation examples
+      as plain text. Modern agents usually run the same loop with native function calling, and the
+      Thought/Action/Observation record is a computational trace that makes the agent's behaviour easy
+      to inspect.
+
+      **Limits.** The agent can loop (repeating a useless search), act on a bad observation, or
+      overspend on steps, so step limits and good tool results matter.
+    example: |
+      Question: *"Do our two warehouses together have enough of item X for an order of 120 units?"*
+      (made-up data)
+
+      1. *Thought:* I need stock levels in both warehouses.
+      2. *Action:* check_stock(warehouse = A) → *Observation:* 75
+      3. *Action:* check_stock(warehouse = B) → *Observation:* 60
+      4. *Thought:* $75 + 60 = 135$, and $135 \ge 120$.
+      5. *Answer:* Yes, 135 units are available, 15 more than needed.
+    confusions: |
+      **ReAct vs chain of thought:** CoT only reasons; ReAct reasons and acts, with real observations
+      in between. **ReAct vs React:** unrelated to React, the JavaScript library for building web
+      interfaces. **ReAct vs function calling:** function calling is the mechanism for one action;
+      ReAct is the loop that strings thoughts and actions together.
+    visual:
+      kind: diagram
+      spec: "A circular loop of three labelled boxes: 'Thought' → 'Action (tool call)' → 'Observation (tool result)' → back to 'Thought'. An exit arrow from 'Thought' leads to 'Final answer'. Beside it, a short sample trace with the warehouse stock example."
+    notesOriginal: |
+      ReAct (Reasoning and Acting): thinking process for AI, it thinks then acts, then observes the result, and then thinks again, etc.
+    notesCorrection: null
+
+  - id: agentic-cluster
+    term: "Agentic cluster"
+    aliases: ["multi-agent system"]
+    lessonId: gen-llm-4
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [ai-agent, context-window]
+    related: [react-agent, llm-as-judge, parallelism, distributed-system, computational-trace]
+    compareWith: [ai-agent]
+    bridges:
+      - conceptId: ai-agent
+        relation: extends
+        sentence: "An agentic cluster is several AI agents working on one job, each running its own think-act loop, usually coordinated by a lead agent or a shared plan."
+    definition: "A group of AI agents working together on one larger task, often in parallel, each with its own role or subtask, coordinated by a lead (orchestrator) agent or a shared plan. 'Multi-agent system' is the more standard name for the idea."
+    analogy: "A newsroom on deadline. An editor splits the story into parts, sends reporters off to cover each one at the same time, then combines their copy into one article."
+    analogyLimit: "Reporters share a building and can chat in the hallway. Agents share only what is passed into their context windows, so anything the editor forgets to tell them, they don't know."
+    simpleExplanation: null
+    deepExplanation: |
+      **Why use several agents?**
+
+      - **Parallel speed:** independent subtasks (search five topics, review five files) run at the
+        same time.
+      - **Focused context:** each agent's context window holds only its subtask, instead of one agent
+        juggling everything.
+      - **Specialized roles:** a planner, workers with different tools, a reviewer that checks results.
+
+      **Common patterns.**
+
+      1. **Orchestrator and workers:** a lead agent splits the task, hands out subtasks, and merges results.
+      2. **Pipeline:** agents pass work along in stages (draft → review → revise).
+      3. **Debate or review:** agents critique each other's answers before one is chosen.
+
+      **Costs.** Many more tokens in total (each agent re-reads its own instructions and history),
+      coordination failures (duplicated work, conflicting edits, lost details when results are
+      summarized for the lead), and harder debugging, since there are many traces to read.
+    example: |
+      A research request split four ways (illustrative timings): a lead agent assigns four subtopics
+      to four worker agents. If each worker takes about 10 minutes, running them in parallel finishes
+      the research in about 10 minutes plus a few minutes for merging, instead of
+      $4 \times 10 = 40$ minutes one after another. The total token cost, though, is at least as high
+      as doing it all in one agent, and usually higher.
+    confusions: |
+      **vs a single agent with many tools:** one loop vs several loops. **vs a compute cluster:** a
+      cluster of machines is hardware (Module 31); an agentic cluster is a team of agents, which may
+      all run on one machine or call one model service.
+    notesOriginal: |
+      Agentic Cluster: a bunch of ai agents coordinating and running tasks in parallel
+    notesCorrection: null
+
+flashcards:
+  # Lesson 1
+  - id: nlp-t2m
+    kind: term_to_meaning
+    conceptId: nlp
+    front: "Natural language processing (NLP)"
+    back: |
+      The field of getting computers to work with human language: classifying, extracting,
+      translating, summarizing, answering and writing text. LLMs are one (now dominant) tool in it.
+
+      *Analogy:* NLP is medicine; an LLM is one very powerful drug.
+  - id: nlp-m2t
+    kind: meaning_to_term
+    conceptId: nlp
+    front: "_____: the field of computing that covers tasks like translation, summarization, spam detection and question answering, with or without large language models."
+    back: "Natural language processing (NLP)"
+
+  - id: next-token-prediction-t2m
+    kind: term_to_meaning
+    conceptId: next-token-prediction
+    front: "Next-token prediction"
+    back: |
+      Predict the next token from all the tokens before it: a probability for every vocabulary
+      token, trained with cross-entropy. Text supplies its own labels. Generation = pick a token,
+      append, repeat.
+
+      *Analogy:* covering a book and guessing it one word at a time.
+  - id: next-token-prediction-m2t
+    kind: meaning_to_term
+    conceptId: next-token-prediction
+    front: "_____: the self-supervised training task of language models, where the label at each position is simply whichever token actually came next in the text."
+    back: "Next-token prediction"
+  - id: next-token-prediction-cloze
+    kind: cloze
+    conceptId: next-token-prediction
+    front: "With causal masking, one training sequence of $N$ tokens gives _____ next-token predictions in a single forward pass."
+    back: "$N - 1$ (every position except the first)"
+
+  - id: language-model-pretraining-t2m
+    kind: term_to_meaning
+    conceptId: language-model-pretraining
+    front: "Language model pretraining"
+    back: |
+      The first, most expensive stage of building an LLM: next-token prediction over a huge text
+      collection (web, books, code). Produces a base model that continues text but doesn't reliably
+      follow instructions.
+
+      *Analogy:* reading a whole library before any classes.
+  - id: language-model-pretraining-m2t
+    kind: meaning_to_term
+    conceptId: language-model-pretraining
+    front: "_____: the stage that trains a transformer on trillions of tokens of raw text and produces a 'base model', the source of nearly all of an LLM's knowledge."
+    back: "Language model pretraining"
+  - id: compare-instruction-tuning-language-model-pretraining
+    kind: compare
+    pairIds: [instruction-tuning, language-model-pretraining]
+    front: "Language model pretraining vs instruction tuning: what is the difference?"
+    back: |
+      **Pretraining:** raw text, trillions of tokens, very expensive; teaches knowledge and fluency;
+      gives a base model that continues text. **Instruction tuning:** a much smaller set of
+      instruction-response pairs; teaches the model to answer requests helpfully. Same next-token
+      loss, different data and purpose.
+
+  - id: llm-t2m
+    kind: term_to_meaning
+    conceptId: llm
+    front: "Large language model (LLM)"
+    back: |
+      A very large (usually decoder-only) transformer pretrained on huge amounts of text to predict
+      the next token, then usually instruction-tuned. Writes one token at a time; knowledge lives in
+      its weights, so it can be fluently wrong.
+
+      *Analogy:* an extraordinarily well-read autocomplete.
+  - id: llm-m2t
+    kind: meaning_to_term
+    conceptId: llm
+    front: "_____: a decoder-only transformer with billions of weights, trained on vast text to predict the next token, that can answer questions, summarize and write code."
+    back: "Large language model (LLM)"
+  - id: compare-llm-vision-language-model
+    kind: compare
+    pairIds: [llm, vision-language-model]
+    front: "LLM vs VLM: what is the difference?"
+    back: |
+      An **LLM** reads and writes text tokens only. A **VLM** is an LLM extended with a vision
+      encoder and projector, so image patches enter as extra tokens alongside the text; it still
+      writes text.
+
+  - id: perplexity-t2m
+    kind: term_to_meaning
+    conceptId: perplexity
+    front: "Perplexity"
+    back: |
+      $\exp$ of the average negative log-probability a language model gave each real next token.
+      Lower is better; 1 is perfect; uniform guessing over $V$ tokens gives $V$.
+
+      *Analogy:* the number of faces on an equally surprising fair die.
+  - id: perplexity-m2t
+    kind: meaning_to_term
+    conceptId: perplexity
+    front: "_____: a language-model score where 4 means the model was, on average, as unsure as choosing among 4 equally likely tokens."
+    back: "Perplexity"
+  - id: compare-cross-entropy-perplexity
+    kind: compare
+    pairIds: [cross-entropy, perplexity]
+    front: "Cross-entropy vs perplexity: what is the difference?"
+    back: |
+      Same information, different units. **Cross-entropy** is the average surprise per token
+      ($-\ln p$ averaged), the training loss. **Perplexity** is $e$ raised to that loss, read as a
+      number of choices: a loss of 2.0 nats is a perplexity of about 7.4.
+
+  # Lesson 2
+  - id: instruction-tuning-t2m
+    kind: term_to_meaning
+    conceptId: instruction-tuning
+    front: "Instruction tuning"
+    back: |
+      Supervised fine-tuning of a pretrained LLM on instruction-response pairs (in a chat
+      template), usually with the loss on response tokens only. Turns a base model into one that
+      follows requests. Often followed by RLHF.
+
+      *Analogy:* a short course of worked exam answers for a well-read student.
+  - id: instruction-tuning-m2t
+    kind: meaning_to_term
+    conceptId: instruction-tuning
+    front: "_____: the training step that stops a base model from answering a question with more questions, by fine-tuning it on examples of requests paired with good answers."
+    back: "Instruction tuning"
+
+  - id: prompt-t2m
+    kind: term_to_meaning
+    conceptId: prompt
+    front: "Prompt and system prompt"
+    back: |
+      The **prompt** is the whole input text the model continues. The **system prompt** comes first,
+      usually written by the developer, and sets the role, rules and format for the conversation.
+      Everything shares the context window.
+
+      *Analogy:* an agency's standing brief stapled to today's request.
+  - id: prompt-m2t
+    kind: meaning_to_term
+    conceptId: prompt
+    front: "_____: the developer-written instructions placed at the start of an LLM's input, such as 'You are a support assistant for a bank; never give tax advice.'"
+    back: "System prompt (part of the prompt)"
+
+  - id: zero-few-shot-prompting-t2m
+    kind: term_to_meaning
+    conceptId: zero-few-shot-prompting
+    front: "Zero-shot and few-shot prompting"
+    back: |
+      **Zero-shot:** instruction only. **Few-shot:** instruction plus a few worked input/output
+      examples ("shots") before the real input. No weights change; examples are re-sent every time.
+
+      *Analogy:* telling a temp what to do vs also showing three finished examples.
+  - id: zero-few-shot-prompting-m2t
+    kind: meaning_to_term
+    conceptId: zero-few-shot-prompting
+    front: "_____: putting three solved examples of a task in the prompt, before the new input, so the model copies their format and labels."
+    back: "Few-shot prompting"
+
+  - id: in-context-learning-t2m
+    kind: term_to_meaning
+    conceptId: in-context-learning
+    front: "In-context learning"
+    back: |
+      An LLM picking up a task from instructions or examples in its prompt, with no weight updates.
+      Lives only in that input; bounded by the context window; re-paid on every request.
+
+      *Analogy:* a musician continuing a rhythm after hearing four bars.
+  - id: in-context-learning-m2t
+    kind: meaning_to_term
+    conceptId: in-context-learning
+    front: "_____: a frozen language model doing a new task correctly after seeing a few examples in its input, an ability that grew with model size and became prominent with GPT-3."
+    back: "In-context learning"
+  - id: compare-fine-tuning-in-context-learning
+    kind: compare
+    pairIds: [fine-tuning, in-context-learning]
+    front: "Fine-tuning vs in-context learning: what is the difference?"
+    back: |
+      **Fine-tuning** changes the weights with a training run; the change is permanent and costs
+      nothing extra per request. **In-context learning** changes no weights; examples sit in the
+      prompt, cost tokens on every request, and are forgotten afterwards.
+  - id: compare-in-context-learning-zero-few-shot-prompting
+    kind: compare
+    pairIds: [in-context-learning, zero-few-shot-prompting]
+    front: "Few-shot prompting vs in-context learning: what is the difference?"
+    back: |
+      **Few-shot prompting** is what you do: put worked examples in the prompt. **In-context
+      learning** is what the model does: pick up the task from them without changing its weights.
+      Technique vs ability.
+
+  - id: hallucination-t2m
+    kind: term_to_meaning
+    conceptId: hallucination
+    front: "Hallucination"
+    back: |
+      Fluent, confident model output that is false or unsupported by its input (invented citations,
+      wrong facts). Causes: training rewards likely text, weak memory of rare facts, no lookup,
+      sampling. Reduced by grounding, tools, verification.
+
+      *Analogy:* a student bluffing through an oral exam.
+  - id: hallucination-m2t
+    kind: meaning_to_term
+    conceptId: hallucination
+    front: "_____: a model inventing a realistic-looking reference to a paper that does not exist, stated with complete confidence."
+    back: "Hallucination"
+
+  # Lesson 3
+  - id: chain-of-thought-t2m
+    kind: term_to_meaning
+    conceptId: chain-of-thought
+    front: "Chain of thought (CoT)"
+    back: |
+      Having the model write intermediate reasoning steps before the answer, by prompting
+      (worked examples, or "Let's think step by step") or by training. Helps multi-step problems;
+      costs tokens; steps aren't guaranteed faithful.
+
+      *Analogy:* showing your work on a maths test.
+  - id: chain-of-thought-m2t
+    kind: meaning_to_term
+    conceptId: chain-of-thought
+    front: "_____: the technique behind adding 'Let's think step by step' to a maths word problem so the model writes its working before the answer."
+    back: "Chain of thought (CoT)"
+  - id: compare-chain-of-thought-computational-trace
+    kind: compare
+    pairIds: [chain-of-thought, computational-trace]
+    front: "Chain of thought vs computational trace: what is the difference?"
+    back: |
+      **Chain of thought** is the technique: get the model to produce reasoning steps. The
+      **computational trace** is the saved record of those steps (and, for agents, tool calls and
+      results), used for debugging, auditing and grading.
+
+  - id: computational-trace-t2m
+    kind: term_to_meaning
+    conceptId: computational-trace
+    front: "Computational trace"
+    back: |
+      The recorded sequence of a model's intermediate steps: written reasoning, plus any tool calls
+      and results. Used to debug, audit, grade and train. Generated text, not a readout of the
+      network's internals. Also called a reasoning trace.
+
+      *Analogy:* a flight's black-box recording.
+  - id: computational-trace-m2t
+    kind: meaning_to_term
+    conceptId: computational-trace
+    front: "_____: the saved, step-by-step record of a model's reasoning and tool calls that an engineer reads to find where an answer went wrong."
+    back: "Computational trace (reasoning trace)"
+
+  - id: llm-as-judge-t2m
+    kind: term_to_meaning
+    conceptId: llm-as-judge
+    front: "LLM as judge"
+    back: |
+      Prompting an LLM to grade text (score with a rubric, pick the better of two answers, or
+      critique). Fast and cheap; known biases: position, verbosity, self-preference. Validate against
+      human ratings.
+
+      *Analogy:* a teaching assistant marking with the professor's rubric.
+  - id: llm-as-judge-m2t
+    kind: meaning_to_term
+    conceptId: llm-as-judge
+    front: "_____: asking a strong model 'Which of these two answers is more helpful, A or B? Explain, then give your verdict' for thousands of answer pairs."
+    back: "LLM as judge"
+  - id: compare-bleu-llm-as-judge
+    kind: compare
+    pairIds: [bleu, llm-as-judge]
+    front: "BLEU vs LLM as judge: what is the difference?"
+    back: |
+      **BLEU** is a fixed formula counting word sequences shared with a reference translation:
+      cheap, repeatable, blind to meaning. An **LLM judge** reads the answer and grades meaning
+      against a rubric, with or without a reference: more flexible, but biased and less predictable.
+
+  # Lesson 4
+  - id: tool-use-t2m
+    kind: term_to_meaning
+    conceptId: tool-use
+    front: "Tool use"
+    back: |
+      An LLM requesting outside programs (calculator, search, code runner, databases, actions) while
+      it works and using their results. Covers gaps in fresh knowledge, private data, exact maths and
+      acting in the world.
+
+      *Analogy:* a consultant with a phone and calculator on the desk.
+  - id: tool-use-m2t
+    kind: meaning_to_term
+    conceptId: tool-use
+    front: "_____: the general ability of a language model to get help from calculators, web search or databases instead of relying only on what its weights remember."
+    back: "Tool use"
+  - id: compare-function-calling-tool-use
+    kind: compare
+    pairIds: [function-calling, tool-use]
+    front: "Tool use vs function calling: what is the difference?"
+    back: |
+      **Tool use** is the general ability: a model using outside programs. **Function calling** is
+      the standard mechanism for it: the model outputs a function name and arguments as structured
+      JSON, and the app runs the function and returns the result.
+
+  - id: function-calling-t2m
+    kind: term_to_meaning
+    conceptId: function-calling
+    front: "Function calling"
+    back: |
+      The app describes available functions; the model outputs a function name plus arguments as
+      structured JSON (not its reasoning); the app runs it and sends back the result; the model
+      continues.
+
+      *Analogy:* a waiter writing an order ticket for the kitchen.
+  - id: function-calling-m2t
+    kind: meaning_to_term
+    conceptId: function-calling
+    front: "_____: a model replying with {\"name\": \"get_weather\", \"arguments\": {\"city\": \"Oslo\"}} so that the app can run the weather lookup."
+    back: "Function calling (tool calling)"
+  - id: function-calling-cloze
+    kind: cloze
+    conceptId: function-calling
+    front: "In function calling, the model outputs the function name and arguments; the _____ actually runs the function."
+    back: "app (the application or developer's code), not the model"
+
+  - id: ai-agent-t2m
+    kind: term_to_meaning
+    conceptId: ai-agent
+    front: "AI agent"
+    back: |
+      An LLM in a loop: decide an action (usually a tool call), observe the result, decide again,
+      until the goal is done or a limit is hit. The model picks the steps, not a fixed script.
+
+      *Analogy:* an assistant with an errand list and a phone instead of a script.
+  - id: ai-agent-m2t
+    kind: meaning_to_term
+    conceptId: ai-agent
+    front: "_____: a system where a language model repeatedly chooses tool calls, reads their results and decides its next step until a task is finished."
+    back: "AI agent (LLM agent)"
+  - id: compare-ai-agent-rl-agent
+    kind: compare
+    pairIds: [ai-agent, rl-agent]
+    front: "AI agent vs agent in reinforcement learning: what is the difference?"
+    back: |
+      An **AI agent** is an LLM-driven system that takes actions with tools toward a goal; it usually
+      doesn't learn from rewards while working. An **RL agent** is any learner that acts in an
+      environment and improves its behaviour from rewards by trial and error.
+
+  - id: react-agent-t2m
+    kind: term_to_meaning
+    conceptId: react-agent
+    front: "ReAct (reasoning and acting)"
+    back: |
+      An agent design (2022): Thought → Action (tool call) → Observation → Thought ... → final
+      answer. Observations ground the reasoning; reasoning picks the next action.
+
+      *Analogy:* a detective alternating between reasoning and checking clues.
+  - id: react-agent-m2t
+    kind: meaning_to_term
+    conceptId: react-agent
+    front: "_____: an agent loop from a 2022 paper that interleaves written thoughts with tool actions and their observations."
+    back: "ReAct"
+  - id: compare-chain-of-thought-react-agent
+    kind: compare
+    pairIds: [chain-of-thought, react-agent]
+    front: "Chain of thought vs ReAct: what is the difference?"
+    back: |
+      **Chain of thought** reasons step by step using only what the model already knows. **ReAct**
+      interleaves reasoning with actions (tool calls) and reads real observations in between, so
+      missing facts are looked up instead of guessed.
+
+  - id: agentic-cluster-t2m
+    kind: term_to_meaning
+    conceptId: agentic-cluster
+    front: "Agentic cluster"
+    back: |
+      Several AI agents working on one task, often in parallel, with roles or subtasks, coordinated
+      by a lead agent or shared plan (a multi-agent system). Faster and more focused; costs more
+      tokens and adds coordination failures.
+
+      *Analogy:* a newsroom splitting a story among reporters.
+  - id: agentic-cluster-m2t
+    kind: meaning_to_term
+    conceptId: agentic-cluster
+    front: "_____: a lead agent splitting a research job into five subtopics and sending five worker agents to cover them at the same time."
+    back: "Agentic cluster (multi-agent system)"
+  - id: compare-agentic-cluster-ai-agent
+    kind: compare
+    pairIds: [agentic-cluster, ai-agent]
+    front: "AI agent vs agentic cluster: what is the difference?"
+    back: |
+      An **AI agent** is one model running one think-act loop. An **agentic cluster** is several such
+      agents, each with its own loop and context, coordinated on a shared task, often in parallel.
+
+questions:
+  # =========================================================================
+  # Lesson 1: How language models learn
+  # =========================================================================
+  - id: nlp-mcq-1
+    type: mcq
+    conceptIds: [nlp]
+    quickCheck: true
+    prompt: "Which statement best describes how NLP and large language models relate?"
+    options:
+      - text: "NLP is a type of large language model"
+        explanation: "It is the other way round: NLP is the field, and LLMs are one kind of model used in it."
+      - text: "NLP is the whole field of computers working with human language; LLMs are one powerful kind of model within it"
+        explanation: "Correct. Translation, spam filtering and question answering were NLP problems long before LLMs, and still are."
+      - text: "They are two names for the same thing"
+        explanation: "NLP is decades older than LLMs and includes rule-based, statistical and small neural methods too."
+      - text: "NLP covers only speech, while LLMs cover written text"
+        explanation: "NLP is mainly about text; speech recognition is usually counted as a neighbouring field."
+    correctIndex: 1
+  - id: nlp-recall
+    type: recall_term
+    conceptIds: [nlp]
+    prompt: "What is the name of the field that covers tasks such as machine translation, sentiment classification, summarization and question answering?"
+    acceptedAnswers: ["natural-language processing"]
+
+  - id: next-token-prediction-mcq-1
+    type: mcq
+    conceptIds: [next-token-prediction]
+    quickCheck: true
+    prompt: "Why can next-token prediction be trained on almost any text without people labelling it?"
+    options:
+      - text: "Because the model is given the correct meaning of each sentence"
+        explanation: "No meanings are supplied. The only target is the token that came next."
+      - text: "Because a separate model labels the text first"
+        explanation: "No labelling model is needed: the text itself provides the answers."
+      - text: "Because the answer at each position is simply the token that actually came next in the text"
+        explanation: "Correct. The text supplies its own labels, which is why it is called self-supervised."
+      - text: "Because it only learns grammar, which needs no labels"
+        explanation: "It learns far more than grammar (facts, styles, code), and the reason no labels are needed is that the next token is the label."
+    correctIndex: 2
+  - id: next-token-prediction-mcq-2
+    type: mcq
+    conceptIds: [next-token-prediction]
+    prompt: "At one position the real next token is 'mat', and the model gave it probability 0.40. Using the cross-entropy loss from Module 5 with natural logs, what is the loss at this position?"
+    options:
+      - text: "About 0.92"
+        explanation: "Correct. The loss is −ln 0.40 ≈ 0.92: minus the log of the probability given to the correct token."
+      - text: "0.60"
+        explanation: "That is 1 − 0.40, the probability given to everything else. Cross-entropy uses the negative log of the correct token's probability."
+      - text: "About 0.40"
+        explanation: "That is the probability itself, not the loss."
+      - text: "About 2.50"
+        explanation: "That is 1 / 0.40. Cross-entropy takes a logarithm, not a reciprocal."
+    correctIndex: 0
+  - id: next-token-prediction-recall
+    type: recall_term
+    conceptIds: [next-token-prediction]
+    prompt: "What is the training task in which a language model, given all the tokens so far, outputs a probability for each possible following token and is scored on the one that really came next?"
+    acceptedAnswers: ["next token prediction", "next-word prediction", "causal language modelling", "language modeling", "language modelling"]
+  - id: next-token-prediction-scenario
+    type: scenario
+    conceptIds: [next-token-prediction]
+    prompt: "A team has 50 GB of unlabelled customer-support chat logs and wants a model that can write replies in the same style. Which training signal fits best for learning from these logs directly?"
+    options:
+      - text: "Train a sentiment classifier on the logs"
+        explanation: "That needs sentiment labels the team doesn't have, and a classifier outputs labels, not replies."
+      - text: "Cluster the chats with k-means"
+        explanation: "Clustering groups similar chats but doesn't teach a model to write anything."
+      - text: "Measure BLEU between chats"
+        explanation: "BLEU is an evaluation score, not a way to train a writing model."
+      - text: "Next-token prediction on the chat text"
+        explanation: "Correct. The logs supply their own labels (each next token), and a model trained to predict them learns to write text like the logs."
+    correctIndex: 3
+  - id: next-token-prediction-explain
+    type: explain
+    conceptIds: [next-token-prediction]
+    prompt: "Explain how next-token prediction trains a language model and how the same model then generates text."
+    modelAnswer: "At each position the model sees all earlier tokens and outputs logits for every token in the vocabulary, which softmax turns into probabilities. The loss is cross-entropy: minus the log of the probability given to the token that actually came next, averaged over positions. The labels come from the text itself, so it is self-supervised and any text works. With causal masking, one sequence of N tokens gives N − 1 predictions in one forward pass. To generate, the model computes next-token probabilities, picks a token (greedily or by sampling with temperature or top-p), appends it to the input and repeats until a stop token."
+    rubric:
+      - "Says the model outputs a probability for every vocabulary token, given only the earlier tokens"
+      - "States the loss is cross-entropy: minus the log of the probability of the actual next token"
+      - "Explains the labels come from the text itself (self-supervised), so no human labelling is needed"
+      - "Describes generation as a loop: choose a token (greedy or sampled), append it, predict again"
+
+  - id: language-model-pretraining-mcq-1
+    type: mcq
+    conceptIds: [language-model-pretraining]
+    quickCheck: true
+    prompt: "You ask a freshly pretrained base model 'What is the capital of France?' and it replies with 'What is the capital of Germany? What is the capital of Spain?'. Why?"
+    options:
+      - text: "Pretraining taught it to continue text the way the web does, and lists of questions are often followed by more questions"
+        explanation: "Correct. A base model continues text plausibly; following instructions comes from later training such as instruction tuning."
+      - text: "It does not know the answer, because pretraining teaches no facts"
+        explanation: "Pretraining is where nearly all of a model's factual knowledge comes from. The problem is behaviour, not knowledge."
+      - text: "Its temperature is set too high"
+        explanation: "High temperature adds randomness, but a base model continues the question pattern even at low temperature."
+      - text: "It is hallucinating a wrong answer"
+        explanation: "It isn't giving a wrong answer; it isn't answering at all, because it was never trained to treat questions as requests."
+    correctIndex: 0
+  - id: language-model-pretraining-recall
+    type: recall_term
+    conceptIds: [language-model-pretraining]
+    prompt: "What is the first, most expensive stage of building an LLM, in which a transformer learns next-token prediction over trillions of tokens of raw text and becomes a base model?"
+    acceptedAnswers: ["pretraining", "pre-training", "language model pre-training", "LM pretraining"]
+
+  - id: llm-mcq-1
+    type: mcq
+    conceptIds: [llm]
+    quickCheck: true
+    prompt: "How does a large language model produce a 50-word answer?"
+    options:
+      - text: "It retrieves the best matching answer from a database of stored texts"
+        explanation: "Nothing is retrieved. Its knowledge is in its learned weights, and it writes new text."
+      - text: "It plans the whole answer as a hidden sentence, then prints it all at once"
+        explanation: "It writes one token at a time; each token is chosen after the previous ones are in place."
+      - text: "It repeatedly predicts a probability for each possible next token, picks one, adds it to the text and continues"
+        explanation: "Correct. Generation is next-token prediction in a loop, one token at a time."
+      - text: "It translates the question into logical rules and solves them"
+        explanation: "LLMs don't work with explicit logical rules; they predict tokens with a neural network."
+    correctIndex: 2
+  - id: llm-mcq-2
+    type: mcq
+    conceptIds: [llm]
+    prompt: "A model has 13 billion parameters stored as 16-bit numbers (2 bytes each). Roughly how much memory do its weights alone need?"
+    options:
+      - text: "About 6.5 GB"
+        explanation: "That would be 4 bits (half a byte) per parameter. At 2 bytes each it is four times more."
+      - text: "About 13 GB"
+        explanation: "That would be 1 byte per parameter (8-bit numbers). Each 16-bit number needs 2 bytes."
+      - text: "About 52 GB"
+        explanation: "That is the 32-bit size (4 bytes per parameter)."
+      - text: "About 26 GB"
+        explanation: "Correct. 13 × 10⁹ parameters × 2 bytes = 26 × 10⁹ bytes, about 26 GB."
+    correctIndex: 3
+  - id: llm-recall
+    type: recall_term
+    conceptIds: [llm]
+    prompt: "What is the name for a decoder-only transformer with billions of weights, pretrained on huge amounts of text to predict the next token and usually tuned to follow instructions?"
+    acceptedAnswers: ["large language models", "large-language model"]
+  - id: llm-scenario
+    type: scenario
+    conceptIds: [llm]
+    prompt: "A user asks an LLM-based chatbot about a news event from last week, and it confidently gives outdated information. The chatbot has no search tool. What best explains this?"
+    options:
+      - text: "The context window is too small to hold the question"
+        explanation: "A short question fits easily; the window limits how much input it can read, not what it knows."
+      - text: "Its knowledge comes from training data collected before a cutoff date, and nothing newer is in its weights"
+        explanation: "Correct. Without tools or documents in the prompt, an LLM only knows what its training data contained."
+      - text: "Its temperature is too low, so it can't give new answers"
+        explanation: "Temperature changes randomness among tokens it already considers likely; it can't add knowledge."
+      - text: "It was not pretrained with next-token prediction"
+        explanation: "It almost certainly was; the issue is when its training data was collected."
+    correctIndex: 1
+  - id: llm-explain
+    type: explain
+    conceptIds: [llm]
+    prompt: "Explain what a large language model is, how it is built in stages, and two limits that follow from its design."
+    modelAnswer: "An LLM is a very large, usually decoder-only transformer. It is first pretrained with next-token prediction on huge amounts of text, which gives a base model that continues text fluently and holds a lot of knowledge in its weights. It is then instruction-tuned on request-response pairs, and often preference-trained (for example with RLHF), so it follows requests helpfully. It generates by predicting next-token probabilities, choosing a token by greedy choice or sampling, appending it and repeating. Limits: it only sees what fits in its context window and has no memory between conversations; it knows nothing after its training cutoff; and because it writes likely text rather than looking things up, it can hallucinate confident falsehoods."
+    rubric:
+      - "Identifies it as a very large (usually decoder-only) transformer trained on huge amounts of text"
+      - "Describes the stages: pretraining with next-token prediction, then instruction tuning (and often preference training such as RLHF)"
+      - "Explains generation as choosing one token at a time and feeding it back in"
+      - "Names at least two design limits, such as the context window, knowledge cutoff, no memory between calls, or hallucination"
+
+  - id: perplexity-mcq-1
+    type: mcq
+    conceptIds: [perplexity]
+    quickCheck: true
+    prompt: "Two language models are tested on the same text with the same tokenizer. Model A scores perplexity 12 and Model B scores 30. What does this tell you?"
+    options:
+      - text: "Model A predicts this text better: it is less surprised by the tokens that actually come next"
+        explanation: "Correct. Lower perplexity means the model gave higher probability to the real next tokens."
+      - text: "Model B predicts this text better, because higher perplexity means more confidence"
+        explanation: "It is the other way round: perplexity measures surprise, so lower is better."
+      - text: "Model A's answers are more often true"
+        explanation: "Perplexity measures how well a model predicts text, not whether its answers are factually correct."
+      - text: "Model B has a larger vocabulary"
+        explanation: "With the same tokenizer they share a vocabulary; the difference is in how well they predict."
+    correctIndex: 0
+  - id: perplexity-mcq-2
+    type: mcq
+    conceptIds: [perplexity, cross-entropy]
+    prompt: "A language model's average cross-entropy loss on a test text is 2.0 (natural log). What is its perplexity on that text?"
+    options:
+      - text: "2.0"
+        explanation: "That is the cross-entropy itself. Perplexity is e raised to it."
+      - text: "4.0"
+        explanation: "That would be 2², the answer if the loss had been measured in bits (log base 2). With natural logs, use e²."
+      - text: "About 7.4"
+        explanation: "Correct. Perplexity = e^2.0 ≈ 7.39: as unsure, on average, as choosing among about 7 equally likely tokens."
+      - text: "About 0.14"
+        explanation: "That is e^−2, roughly the geometric-mean probability of the real tokens. Perplexity is its reciprocal."
+    correctIndex: 2
+  - id: perplexity-recall
+    type: recall_term
+    conceptIds: [perplexity]
+    prompt: "What is the language-model score equal to the exponential of the average negative log-probability of each actual next token, where lower is better and 1 is perfect?"
+    acceptedAnswers: ["perplexity score"]
+  - id: perplexity-scenario
+    type: scenario
+    conceptIds: [perplexity]
+    prompt: "A lab trains two versions of a base model with the same tokenizer and wants a quick, automatic check of which one models held-out web text better during pretraining. Which measure fits?"
+    options:
+      - text: "BLEU against reference translations"
+        explanation: "BLEU scores translations against references; the lab is checking how well each model predicts raw text."
+      - text: "Accuracy on a yes/no classification set"
+        explanation: "That tests one task, not how well the model predicts text in general."
+      - text: "An LLM judge rating chat answers"
+        explanation: "Useful for assistant behaviour later, but slower and noisier than needed for comparing base models on raw text."
+      - text: "Perplexity on the held-out text"
+        explanation: "Correct. With the same tokenizer and text, lower perplexity means the model predicts unseen text better, which is exactly what pretraining aims for."
+    correctIndex: 3
+  - id: perplexity-explain
+    type: explain
+    conceptIds: [perplexity]
+    prompt: "Explain how perplexity is computed, how to read it, and one reason two perplexity numbers may not be comparable."
+    modelAnswer: "For each token in a text, take the probability the model gave to the token that actually came next, and compute its negative log (its surprise, the cross-entropy loss). Average over all tokens and take the exponential. The result reads as a number of equally likely choices: perplexity 4 means the model was as unsure, on average, as choosing among 4 tokens. Lower is better, 1 is perfect, and uniform guessing over a vocabulary of V tokens gives V. Numbers are only comparable on the same text with the same tokenizer, because perplexity is per token and different tokenizers cut text into different numbers of tokens. It also measures prediction, not truthfulness or helpfulness."
+    rubric:
+      - "Describes taking the negative log of the probability given to each actual next token and averaging (the cross-entropy)"
+      - "Says perplexity is the exponential of that average"
+      - "Interprets it as an effective number of equally likely choices, with lower better and 1 as the minimum"
+      - "Gives a comparability caveat: different tokenizers or different test texts, or that it measures fit rather than truth or usefulness"
+
+  # =========================================================================
+  # Lesson 2: Prompting and following instructions
+  # =========================================================================
+  - id: instruction-tuning-mcq-1
+    type: mcq
+    conceptIds: [instruction-tuning]
+    quickCheck: true
+    prompt: "What does instruction tuning mainly change about a pretrained language model?"
+    options:
+      - text: "It gives the model most of its knowledge about the world"
+        explanation: "Most knowledge comes from pretraining on huge amounts of text; instruction tuning uses far less data."
+      - text: "It teaches the model to respond to requests with helpful answers instead of just continuing the text"
+        explanation: "Correct. Fine-tuning on instruction-response pairs teaches the assistant behaviour."
+      - text: "It lets the model look things up on the web"
+        explanation: "Looking things up needs tools; instruction tuning changes how the model responds, not what it can access."
+      - text: "It shrinks the model so it runs faster"
+        explanation: "Instruction tuning doesn't change the model's size; shrinking is done by other methods."
+    correctIndex: 1
+  - id: instruction-tuning-mcq-2
+    type: mcq
+    conceptIds: [instruction-tuning, language-model-pretraining]
+    prompt: "Compared with pretraining, what is different about instruction tuning?"
+    options:
+      - text: "It uses a different loss: a reward for answers people like"
+        explanation: "Learning from people's preferences is RLHF (Module 23). Instruction tuning usually keeps the next-token cross-entropy loss."
+      - text: "It trains from random weights"
+        explanation: "It starts from the pretrained weights; that is what makes it fine-tuning."
+      - text: "It uses a far smaller dataset of instruction-response pairs, usually with the same next-token loss counted on the responses"
+        explanation: "Correct. Same kind of loss, much less and much more targeted data."
+      - text: "It is done at use time, inside the prompt"
+        explanation: "Putting examples in a prompt is few-shot prompting. Instruction tuning changes the weights."
+    correctIndex: 2
+  - id: instruction-tuning-recall
+    type: recall_term
+    conceptIds: [instruction-tuning]
+    prompt: "What is the supervised fine-tuning step, on many example requests paired with good responses, that turns a base model into one that follows requests?"
+    acceptedAnswers: ["instruction-tuning", "instruction fine tuning", "supervised fine tuning"]
+  - id: instruction-tuning-scenario
+    type: scenario
+    conceptIds: [instruction-tuning]
+    prompt: "A company has an open base model that rambles and continues text instead of answering. They have 20,000 examples of customer questions paired with ideal agent replies, and they want the model to reply like their agents. What should they do?"
+    options:
+      - text: "Pretrain a new model from scratch on the 20,000 examples"
+        explanation: "20,000 examples are far too few to pretrain a capable model, and it would throw away the base model's knowledge."
+      - text: "Instruction-tune the base model on the question-reply pairs"
+        explanation: "Correct. Supervised fine-tuning on request-response pairs teaches exactly this reply behaviour, building on the base model's knowledge."
+      - text: "Lower the sampling temperature"
+        explanation: "Lower temperature makes output less random but doesn't teach a base model to answer questions."
+      - text: "Measure the model's perplexity on the replies"
+        explanation: "Perplexity would measure the problem, not fix it."
+    correctIndex: 1
+  - id: instruction-tuning-explain
+    type: explain
+    conceptIds: [instruction-tuning]
+    prompt: "Explain what instruction tuning is, why a base model needs it, and how it fits with pretraining and RLHF."
+    modelAnswer: "A base model from pretraining continues text the way the web does, so it may answer a question with more questions or ramble. Instruction tuning is supervised fine-tuning on instruction-response pairs, formatted with a chat template that marks the user and assistant turns, using the same next-token cross-entropy loss, usually counted only on the response tokens. It uses far less data than pretraining and mainly changes behaviour, not knowledge: the model learns that a request should be followed by a helpful answer, and generalizes to new kinds of requests. Many assistants then get preference training such as RLHF, which learns from human comparisons of answers."
+    rubric:
+      - "Explains that a base model only continues text and doesn't reliably follow requests"
+      - "Defines it as supervised fine-tuning on instruction-response pairs (often in a chat template)"
+      - "Notes it uses the next-token loss (usually on response tokens) and far less data than pretraining, changing behaviour more than knowledge"
+      - "Places it after pretraining and before preference training such as RLHF"
+
+  - id: prompt-mcq-1
+    type: mcq
+    conceptIds: [prompt]
+    quickCheck: true
+    prompt: "A developer adds 'You are a cooking assistant. Only answer cooking questions.' at the start of every conversation in their app. What is this, and what does it change?"
+    options:
+      - text: "A system prompt; it steers the model's behaviour for this conversation without changing its weights"
+        explanation: "Correct. It is sent with every request as the first part of the input."
+      - text: "Instruction tuning; it permanently retrains the model on cooking"
+        explanation: "Nothing is trained. Instruction tuning changes weights; a system prompt is just input text."
+      - text: "A few-shot prompt; it gives the model worked examples"
+        explanation: "It contains no worked examples, only a role and a rule."
+      - text: "A security filter that makes off-topic answers impossible"
+        explanation: "Models are trained to follow system prompts, but crafted user inputs can sometimes get around them."
+    correctIndex: 0
+  - id: prompt-recall
+    type: recall_term
+    conceptIds: [prompt]
+    prompt: "What do we call the developer-written instructions placed before the user's messages, setting the model's role, rules and style for the whole conversation?"
+    acceptedAnswers: ["system message", "system instructions"]
+
+  - id: zero-few-shot-prompting-mcq-1
+    type: mcq
+    conceptIds: [zero-few-shot-prompting]
+    quickCheck: true
+    prompt: "A prompt says 'Label each review as POS or NEG' and then shows three reviews with their labels before the new review. What kind of prompt is this?"
+    options:
+      - text: "Zero-shot"
+        explanation: "Zero-shot would give only the instruction, with no labelled examples."
+      - text: "Chain of thought"
+        explanation: "Chain of thought asks for written reasoning steps; these examples show only labels."
+      - text: "Few-shot (three-shot)"
+        explanation: "Correct. Three worked examples, the 'shots', come before the real input."
+      - text: "Fine-tuning"
+        explanation: "No weights change; the examples are just part of the prompt."
+    correctIndex: 2
+  - id: zero-few-shot-prompting-recall
+    type: recall_term
+    conceptIds: [zero-few-shot-prompting]
+    prompt: "What is the prompting technique of including a handful of solved input/output examples before the real input?"
+    acceptedAnswers: ["few shot prompting", "few-shot", "few shot", "k-shot prompting"]
+
+  - id: in-context-learning-mcq-1
+    type: mcq
+    conceptIds: [in-context-learning]
+    quickCheck: true
+    prompt: "A model correctly follows a made-up rule after seeing three examples in your prompt. In a brand-new conversation, without the examples, it no longer knows the rule. Why?"
+    options:
+      - text: "The examples were used to update its weights, but the update was undone"
+        explanation: "No weight update ever happened; nothing was there to undo."
+      - text: "It picked up the rule from the examples in its input only; its weights never changed, so nothing was kept"
+        explanation: "Correct. In-context learning lives only in the current input and is gone once that input is gone."
+      - text: "Its context window was too small to hold three examples"
+        explanation: "The examples fit, since it followed the rule. A new conversation simply doesn't contain them."
+      - text: "It was hallucinating the first time and got lucky"
+        explanation: "Following a rule shown in examples is the expected behaviour of in-context learning, not luck."
+    correctIndex: 1
+  - id: in-context-learning-mcq-2
+    type: mcq
+    conceptIds: [in-context-learning, fine-tuning]
+    prompt: "An app sends the same 4 examples (about 25 tokens each) with each of 20,000 daily requests. Compared with fine-tuning the behaviour in, what is the trade-off?"
+    options:
+      - text: "In-context learning costs 2 million extra input tokens a day but needs no training run; fine-tuning needs a training run but no per-request examples"
+        explanation: "Correct. 4 × 25 = 100 tokens per request, × 20,000 = 2,000,000 tokens a day, versus a one-off training cost."
+      - text: "In-context learning costs 100 extra tokens a day in total"
+        explanation: "100 tokens is the cost of one request. It is paid on every one of the 20,000 requests."
+      - text: "Both change the weights, so the cost is the same"
+        explanation: "Only fine-tuning changes weights. In-context learning changes nothing permanent."
+      - text: "Fine-tuning also needs the examples in every request"
+        explanation: "After fine-tuning, the behaviour is in the weights, so the examples can be dropped from the prompt."
+    correctIndex: 0
+  - id: in-context-learning-recall
+    type: recall_term
+    conceptIds: [in-context-learning]
+    prompt: "What is the name for a frozen language model's ability to pick up a new task from instructions or examples in its input, with no weight updates?"
+    acceptedAnswers: ["in context learning"]
+  - id: in-context-learning-scenario
+    type: scenario
+    conceptIds: [in-context-learning]
+    prompt: "A small team needs a model to turn messy addresses into one fixed format by tomorrow. They have five good examples, no training budget, and the format may change next week. What fits best?"
+    options:
+      - text: "Pretrain a new model on address data"
+        explanation: "Pretraining needs huge data, time and compute, far beyond a one-day task."
+      - text: "Fine-tune the model on the five examples"
+        explanation: "Five examples are too few for reliable fine-tuning, there is no training budget, and the format may change again."
+      - text: "Rely on in-context learning: put the five examples in the prompt"
+        explanation: "Correct. No training needed, ready today, and changing the format next week means just editing the examples."
+      - text: "Measure the model's perplexity on addresses"
+        explanation: "That would measure something, but it doesn't make the model produce the format."
+    correctIndex: 2
+  - id: in-context-learning-explain
+    type: explain
+    conceptIds: [in-context-learning]
+    prompt: "Explain what in-context learning is, how it differs from fine-tuning, and its main limits."
+    modelAnswer: "In-context learning is a language model doing a new task from instructions or examples in its prompt, with all weights frozen. Nothing is trained: the only difference between requests is the input, and attention lets the real input's tokens draw on the examples. It became prominent with large models such as GPT-3, and how it works inside is still being researched. Fine-tuning instead changes the weights with a training run, so the change is permanent and needs no examples at use time. In-context learning is instant and flexible but limited by the context window, paid for in tokens on every request, sensitive to the choice and order of examples, and forgotten once the input is gone."
+    rubric:
+      - "Defines it as adapting to a task from the prompt's instructions or examples with no weight updates"
+      - "Contrasts with fine-tuning, which changes weights permanently through training"
+      - "Mentions that attention over the examples in the context is how the model uses them (or that the mechanism is still researched)"
+      - "Names limits: context-window size, per-request token cost, sensitivity to examples, forgotten afterwards"
+
+  - id: hallucination-mcq-1
+    type: mcq
+    conceptIds: [hallucination]
+    quickCheck: true
+    prompt: "Why can a language model state a false fact in exactly the same confident tone as a true one?"
+    options:
+      - text: "It is deliberately trying to mislead the user"
+        explanation: "The model has no intent. It produces likely text with no reliable built-in sense of which claims are true."
+      - text: "It always has a hidden database lookup that sometimes fails"
+        explanation: "Without tools, there is no lookup at all; everything comes from patterns in its weights."
+      - text: "Only high temperature settings cause false statements"
+        explanation: "Sampling can add slips, but a model can also be confidently wrong at low temperature when its stored knowledge is wrong."
+      - text: "It is trained to write likely-sounding text, and a false sentence can look as likely as a true one"
+        explanation: "Correct. Fluency comes from training; truth is not directly checked, so confidence doesn't signal correctness."
+    correctIndex: 3
+  - id: hallucination-mcq-2
+    type: mcq
+    conceptIds: [hallucination]
+    prompt: "A model is asked to summarize a contract and its summary includes a penalty fee that appears nowhere in the contract. What kind of hallucination is this?"
+    options:
+      - text: "A faithfulness hallucination: the output goes beyond the input it was given"
+        explanation: "Correct. Whatever is true in the world, the summary adds content not supported by the document."
+      - text: "A factual hallucination about world knowledge"
+        explanation: "The problem is disagreement with the provided document, not with general world facts."
+      - text: "Not a hallucination, just a sampling setting"
+        explanation: "Sampling may have contributed, but unsupported content in the output is exactly what hallucination means."
+      - text: "Context rot from a too-short input"
+        explanation: "Context rot is about long inputs being used less reliably; the issue here is invented content."
+    correctIndex: 0
+  - id: hallucination-recall
+    type: recall_term
+    conceptIds: [hallucination]
+    prompt: "What is the term for a language model producing fluent, confident output that is false or not supported by its input, such as an invented citation?"
+    acceptedAnswers: ["hallucinations", "hallucinating", "confabulation"]
+  - id: hallucination-scenario
+    type: scenario
+    conceptIds: [hallucination]
+    prompt: "A law firm's assistant model sometimes invents case names when asked for precedents. The firm has a searchable database of real cases. Which change addresses the cause most directly?"
+    options:
+      - text: "Raise the temperature so the model explores more options"
+        explanation: "Higher temperature makes unlikely tokens more likely, which tends to increase invented details."
+      - text: "Ask the model to sound more confident"
+        explanation: "Confidence is already the problem: it sounds sure about cases that don't exist."
+      - text: "Give the model the case database as a search tool and require answers to cite only retrieved cases"
+        explanation: "Correct. Grounding answers in looked-up, real documents replaces recall from weights, the main source of invented cases, and makes citations checkable."
+      - text: "Make the model's answers longer and more detailed"
+        explanation: "Longer answers contain more claims, so more chances for errors."
+    correctIndex: 2
+  - id: hallucination-explain
+    type: explain
+    conceptIds: [hallucination]
+    prompt: "Explain what hallucination is, why language models do it, and how its risk can be reduced."
+    modelAnswer: "A hallucination is fluent, confident output that is false (a factual hallucination) or not supported by the input the model was given (a faithfulness hallucination), such as an invented citation. Likely causes: next-token training rewards plausible text, not true text; rare facts are stored weakly in the weights and gaps get filled with something typical; without tools there is no lookup and nothing after the knowledge cutoff; training can reward guessing over saying 'I don't know'; and a sampled wrong token becomes part of the input. It can be reduced, not eliminated, by grounding answers in trusted documents (as in RAG), letting the model use tools, training it to abstain, verifying claims and citations, and using lower temperature for factual tasks."
+    rubric:
+      - "Defines it as fluent, confident output that is false or unsupported by the input"
+      - "Explains that next-token training rewards plausibility rather than truth"
+      - "Names another cause, such as weak knowledge of rare facts, no lookup or knowledge cutoff, rewards for guessing, or sampling"
+      - "Gives mitigations such as grounding in documents (RAG), tools, abstaining or verification, and notes none eliminates it"
+
+  # =========================================================================
+  # Lesson 3: Reasoning out loud and grading answers
+  # =========================================================================
+  - id: chain-of-thought-mcq-1
+    type: mcq
+    conceptIds: [chain-of-thought]
+    quickCheck: true
+    prompt: "Why can asking a model to 'think step by step' improve its answer to a multi-step maths problem?"
+    options:
+      - text: "It retrains the model on maths problems during the conversation"
+        explanation: "No training happens; the weights are unchanged."
+      - text: "It makes the model look up the answer online"
+        explanation: "Chain of thought uses no tools; it only changes what the model writes."
+      - text: "It lowers the model's temperature automatically"
+        explanation: "The phrase doesn't change sampling settings."
+      - text: "Each written step goes back into the model's input, so it can build on its own intermediate results instead of guessing the answer at once"
+        explanation: "Correct. The model writes one token at a time, and written steps give it working notes to build on."
+    correctIndex: 3
+  - id: chain-of-thought-mcq-2
+    type: mcq
+    conceptIds: [chain-of-thought]
+    prompt: "A model's written chain of thought looks perfectly logical. What is the most accurate conclusion?"
+    options:
+      - text: "The steps are a guaranteed record of how the network actually reached its answer"
+        explanation: "Research has found answers influenced by factors the written chain never mentions, so it is not guaranteed."
+      - text: "The chain is useful evidence about the model's process, but it may not faithfully reflect what drove the answer"
+        explanation: "Correct. Treat it as helpful evidence for checking, not as a true window into the network."
+      - text: "The final answer must be correct"
+        explanation: "A logical-looking chain can still contain a wrong fact or a slip, and the answer can be wrong."
+      - text: "The model used a calculator tool"
+        explanation: "Chain of thought involves no tools unless the system provides them."
+    correctIndex: 1
+  - id: chain-of-thought-recall
+    type: recall_term
+    conceptIds: [chain-of-thought]
+    prompt: "What is the technique of getting a language model to write out its intermediate reasoning steps before giving the final answer?"
+    acceptedAnswers: ["chain of thought prompting", "chain-of-thought", "CoT prompting", "step-by-step reasoning"]
+  - id: chain-of-thought-scenario
+    type: scenario
+    conceptIds: [chain-of-thought]
+    prompt: "An app uses an LLM for two jobs: answering multi-step scheduling puzzles (often wrong now) and labelling messages as 'urgent' or 'not urgent' (already accurate, must be fast). Where should chain of thought be used?"
+    options:
+      - text: "For the scheduling puzzles only"
+        explanation: "Correct. Multi-step problems benefit from written steps; for a fast, already-accurate one-word label, extra reasoning just adds cost and delay."
+      - text: "For the labelling only"
+        explanation: "Labelling is already accurate and needs speed; the puzzles are where step-by-step reasoning helps."
+      - text: "For both, since more reasoning is always better"
+        explanation: "Reasoning costs tokens and time, and on simple tasks it adds little or nothing."
+      - text: "For neither, because chain of thought only works for translation"
+        explanation: "It is best known for maths and logic problems, exactly like the scheduling puzzles."
+    correctIndex: 0
+  - id: chain-of-thought-explain
+    type: explain
+    conceptIds: [chain-of-thought]
+    prompt: "Explain what chain of thought is, why it can help, and two caveats."
+    modelAnswer: "Chain of thought means getting a model to write intermediate reasoning steps before its final answer, either by few-shot examples with worked steps, by adding 'Let's think step by step', or by training reasoning models to do it on their own. It helps because the model writes one token at a time with a fixed amount of computation per token: written steps spread the work over more tokens and put intermediate results back into the input, where attention can use them. Caveats: it costs more tokens and time; it adds little on simple tasks; an early wrong step can derail the rest; and the written chain may not faithfully reflect what actually drove the answer."
+    rubric:
+      - "Defines it as producing intermediate reasoning steps before the answer"
+      - "Names a way to get it: few-shot worked examples, 'think step by step', or reasoning-trained models"
+      - "Explains why it helps: each step becomes input for the next tokens, giving more computation before answering"
+      - "Gives caveats such as extra cost, little benefit on simple tasks, error propagation, or unfaithful chains"
+
+  - id: computational-trace-mcq-1
+    type: mcq
+    conceptIds: [computational-trace]
+    quickCheck: true
+    prompt: "An agent gave a customer a wrong delivery date. What would its computational trace let an engineer do?"
+    options:
+      - text: "Retrain the model automatically so the error can't happen again"
+        explanation: "A trace is a record, not a training step. It may later be used as data, but reading it doesn't retrain anything."
+      - text: "See the model's exact weights for the answer"
+        explanation: "A trace shows the steps the model wrote and the tool results, not its weights."
+      - text: "Read each recorded step, including tool calls and results, to find where the answer went wrong"
+        explanation: "Correct. For example, it shows whether a tool returned a wrong date or the model miscounted."
+      - text: "Prove exactly why the network produced each token"
+        explanation: "The trace is generated text and may not capture everything that drove the answer."
+    correctIndex: 2
+  - id: computational-trace-recall
+    type: recall_term
+    conceptIds: [computational-trace]
+    prompt: "What is the name for the saved record of a model's intermediate reasoning steps and, for agents, its tool calls and their results?"
+    acceptedAnswers: ["reasoning trace", "trace", "agent trace"]
+
+  - id: llm-as-judge-mcq-1
+    type: mcq
+    conceptIds: [llm-as-judge]
+    quickCheck: true
+    prompt: "Which is a real, commonly reported weakness of using an LLM to compare two answers?"
+    options:
+      - text: "It can only grade answers that match a reference word for word"
+        explanation: "That describes overlap metrics such as BLEU. An LLM judge can grade meaning, even without a reference."
+      - text: "It may favour whichever answer is shown first, or the longer one, regardless of quality"
+        explanation: "Correct. Position bias and verbosity bias are well-documented; swapping the order and checking against human ratings helps."
+      - text: "It is slower and more expensive than paying human graders"
+        explanation: "The main appeal is that it is faster and cheaper than human grading."
+      - text: "It can't give any explanation for its verdict"
+        explanation: "It can write a justification, and asking for one often helps."
+    correctIndex: 1
+  - id: llm-as-judge-mcq-2
+    type: mcq
+    conceptIds: [llm-as-judge, bleu]
+    prompt: "A team evaluates customer-support replies, where many different wordings are equally good. Why might an LLM judge suit this better than BLEU against one reference reply?"
+    options:
+      - text: "BLEU rewards overlap with the reference's words, so a good reply worded differently scores low; an LLM judge can assess the meaning against a rubric"
+        explanation: "Correct. Overlap metrics penalize valid rewordings; an LLM judge reads for content and helpfulness."
+      - text: "BLEU can only be used for summaries"
+        explanation: "BLEU was designed for translation; the problem here is that it measures word overlap, not usefulness."
+      - text: "An LLM judge is unbiased, unlike BLEU"
+        explanation: "LLM judges have known biases (position, verbosity, self-preference) and must be validated."
+      - text: "An LLM judge gives the same score as BLEU but faster"
+        explanation: "They measure different things; BLEU is also very fast."
+    correctIndex: 0
+  - id: llm-as-judge-recall
+    type: recall_term
+    conceptIds: [llm-as-judge]
+    prompt: "What is the name for prompting a language model with a rubric to score other answers, or pick the better of two, instead of using human graders?"
+    acceptedAnswers: ["LLM-as-a-judge", "LLM-as-judge", "LLM judge", "model as judge", "AI judge"]
+  - id: llm-as-judge-scenario
+    type: scenario
+    conceptIds: [llm-as-judge]
+    prompt: "A team uses an LLM judge to compare their new model with the old one, showing the new model's answer first every time. The judge prefers the new model 70% of the time. What should they do before trusting this?"
+    options:
+      - text: "Nothing; 70% is a clear win"
+        explanation: "Position bias could explain part of the gap, since the new model's answer always came first."
+      - text: "Switch to perplexity to compare the two chat models"
+        explanation: "Perplexity measures how well a model predicts text, not which answers people find more helpful."
+      - text: "Make the answers longer so the judge can see more detail"
+        explanation: "Longer answers can trigger verbosity bias, making the comparison less fair."
+      - text: "Rerun each comparison with the order swapped, count flips as ties, and check agreement with human ratings on a sample"
+        explanation: "Correct. Swapping order cancels position bias, and a human-rated sample shows whether the judge can be trusted."
+    correctIndex: 3
+  - id: llm-as-judge-explain
+    type: explain
+    conceptIds: [llm-as-judge]
+    prompt: "Explain what LLM-as-a-judge is, why it is used instead of metrics like BLEU, and how to guard against its biases."
+    modelAnswer: "An LLM judge is a language model prompted to evaluate text: score an answer against a rubric, choose the better of two answers, or compare an answer with a reference, often writing a justification first. It is used because open-ended answers have many valid wordings, so word-overlap metrics like BLEU and ROUGE miss what matters, while human grading is slow and expensive. Known biases include position bias in pairwise comparisons, verbosity bias toward longer answers, and self-preference for its own model family, plus trouble grading tasks it can't solve. Guard against them by swapping answer order and counting flips as ties, giving specific rubrics, using a judge from a different model family, and checking agreement with human ratings before relying on it."
+    rubric:
+      - "Defines it as prompting an LLM to score, compare or critique outputs (with a rubric or reference)"
+      - "Explains why: overlap metrics like BLEU miss meaning in open-ended answers, and human grading is slow and costly"
+      - "Names at least two biases: position, verbosity, self-preference"
+      - "Gives mitigations such as swapping order, specific rubrics, a different judge model, and validating against human ratings"
+
+  # =========================================================================
+  # Lesson 4: Tools and agents
+  # =========================================================================
+  - id: tool-use-mcq-1
+    type: mcq
+    conceptIds: [tool-use]
+    quickCheck: true
+    prompt: "Which problem is tool use best at fixing for a language model?"
+    options:
+      - text: "Writing in a polite, consistent tone"
+        explanation: "Tone is shaped by instruction tuning and the system prompt, not by tools."
+      - text: "Making the model smaller and faster"
+        explanation: "Tools add steps; they don't shrink the model."
+      - text: "Answering about today's stock levels, which aren't in its training data"
+        explanation: "Correct. A database tool gives fresh, private information that the weights can't contain."
+      - text: "Understanding the meaning of common words"
+        explanation: "The model learned common words in pretraining; no tool is needed for that."
+    correctIndex: 2
+  - id: tool-use-recall
+    type: recall_term
+    conceptIds: [tool-use]
+    prompt: "What is the general name for a language model getting help from outside programs, such as a calculator, web search or database, and using their results?"
+    acceptedAnswers: ["tool-use", "using tools", "tool usage"]
+
+  - id: function-calling-mcq-1
+    type: mcq
+    conceptIds: [function-calling]
+    quickCheck: true
+    prompt: "In function calling, what does the model itself output when it decides to use a tool?"
+    options:
+      - text: "The tool's result, which it computes internally"
+        explanation: "The model doesn't run the tool; it waits for the app to send the result back."
+      - text: "A JSON description of its reasoning about why the tool is needed"
+        explanation: "The structured output is not its reasoning; it is the function name and the arguments to pass."
+      - text: "The name of the function and the arguments to call it with, as structured JSON"
+        explanation: "Correct. The app parses this, runs the function, and returns the result to the model."
+      - text: "Program code that the model runs on the user's computer"
+        explanation: "The model runs nothing; the app decides whether and how to execute the call."
+    correctIndex: 2
+  - id: function-calling-mcq-2
+    type: mcq
+    conceptIds: [function-calling, tool-use]
+    prompt: "How does function calling relate to tool use?"
+    options:
+      - text: "Function calling is the standard mechanism for tool use: a structured request naming the function and its inputs"
+        explanation: "Correct. Tool use is the general ability; function calling is how most systems implement it."
+      - text: "They are opposites: function calling avoids tools"
+        explanation: "Function calling exists precisely so models can use tools."
+      - text: "Tool use is a kind of function calling that needs no app"
+        explanation: "Every tool call needs software around the model to run the tool."
+      - text: "Function calling is a training method; tool use happens at run time"
+        explanation: "Models are trained to produce function calls, but function calling itself is the run-time request format."
+    correctIndex: 0
+  - id: function-calling-recall
+    type: recall_term
+    conceptIds: [function-calling]
+    prompt: "What is the mechanism in which an app describes available functions and the model replies with a function name and arguments as structured JSON for the app to execute?"
+    acceptedAnswers: ["tool calling", "function call", "function-calling", "tool call"]
+  - id: function-calling-scenario
+    type: scenario
+    conceptIds: [function-calling]
+    prompt: "A banking app lets its model call transfer_money(to, amount). In testing, the model once filled in the wrong recipient. What is the best safeguard?"
+    options:
+      - text: "Let the model run the transfer code itself so it can double-check"
+        explanation: "The model never runs functions; giving it direct execution removes the app's chance to check."
+      - text: "Have the app validate the arguments and ask the user to confirm before executing transfers"
+        explanation: "Correct. The app executes functions, so it is the place to check arguments and require confirmation for actions with real effects."
+      - text: "Ask the model to include its reasoning inside the JSON"
+        explanation: "Reasoning text doesn't make the arguments correct, and the app still needs to check before acting."
+      - text: "Raise the temperature so it considers more recipients"
+        explanation: "More randomness makes wrong arguments more likely, not less."
+    correctIndex: 1
+  - id: function-calling-explain
+    type: explain
+    conceptIds: [function-calling]
+    prompt: "Walk through the steps of function calling, from the app's request to the final answer, and say who does what."
+    modelAnswer: "First, the app sends the model the conversation plus descriptions of available functions: names, what they do, and their parameters. Second, the model decides whether a function is needed; if so, instead of prose it outputs the function name and arguments as structured JSON, such as get_weather with city Oslo. It runs nothing. Third, the app parses and validates the arguments and executes the real function. Fourth, the app sends the result back to the model as a new message. Fifth, the model writes its final answer from the result or calls another function. The JSON is the name and arguments, not the model's reasoning, and the app should validate arguments and confirm risky actions."
+    rubric:
+      - "Says the app describes the available functions (name, purpose, parameters) to the model"
+      - "Says the model outputs the function name and arguments as structured JSON, not its reasoning"
+      - "States that the app, not the model, executes the function"
+      - "Describes the result being sent back so the model can answer or call again"
+
+  - id: ai-agent-mcq-1
+    type: mcq
+    conceptIds: [ai-agent]
+    quickCheck: true
+    prompt: "What most distinguishes an AI agent from an ordinary chatbot reply?"
+    options:
+      - text: "The agent uses a bigger model"
+        explanation: "Model size isn't what defines an agent; a small model can run an agent loop."
+      - text: "The agent learns from rewards while it works"
+        explanation: "That describes an agent in reinforcement learning. An AI agent usually doesn't update its weights while working."
+      - text: "The agent never makes mistakes because it checks itself"
+        explanation: "Agents make mistakes, and errors can compound over many steps."
+      - text: "The agent works in a loop, choosing actions such as tool calls, observing results and deciding its next step until the goal is met"
+        explanation: "Correct. The model picks the sequence of steps itself, rather than replying once."
+    correctIndex: 3
+  - id: ai-agent-mcq-2
+    type: mcq
+    conceptIds: [ai-agent]
+    prompt: "Suppose each step of an agent's task independently succeeds with probability 0.9 (a made-up number). Roughly how likely is a 10-step task to succeed with no failed steps?"
+    options:
+      - text: "About 90%"
+        explanation: "That is the chance for one step. Ten steps must all succeed, so multiply."
+      - text: "About 35%"
+        explanation: "Correct. 0.9¹⁰ ≈ 0.35, which is why checking work along the way matters for long tasks."
+      - text: "About 10%"
+        explanation: "That is 1 − 0.9, the chance one step fails. The whole task needs all ten to succeed: 0.9¹⁰."
+      - text: "About 0%"
+        explanation: "It drops a lot, but 0.9 multiplied by itself ten times is still about 0.35."
+    correctIndex: 1
+  - id: ai-agent-recall
+    type: recall_term
+    conceptIds: [ai-agent]
+    prompt: "What do we call a system in which a language model repeatedly chooses actions (usually tool calls), observes the results, and decides what to do next until a goal is reached?"
+    acceptedAnswers: ["AI agents", "agentic system", "AI assistant agent"]
+  - id: ai-agent-scenario
+    type: scenario
+    conceptIds: [ai-agent]
+    prompt: "A company wants software that takes a bug report, finds the relevant files, tries a fix, runs the tests and tries again if they fail; the steps differ for every bug. What fits best?"
+    options:
+      - text: "A single LLM call with a long prompt"
+        explanation: "One call can't run tests or react to their results."
+      - text: "An AI agent with tools to search files, edit code and run tests"
+        explanation: "Correct. The steps vary per bug and depend on results like test failures, which is exactly what an agent loop handles."
+      - text: "A fixed script that always edits the same file"
+        explanation: "The files and steps differ for every bug, so a fixed script can't cope."
+      - text: "Instruction-tuning a model on bug reports"
+        explanation: "Tuning might improve its suggestions, but the model still needs a loop and tools to run tests and retry."
+    correctIndex: 1
+  - id: ai-agent-explain
+    type: explain
+    conceptIds: [ai-agent]
+    prompt: "Explain what an AI agent is, its main parts, and how it differs from an agent in reinforcement learning."
+    modelAnswer: "An AI agent is a system where a language model works toward a goal in a loop: it decides an action, usually a tool call through function calling, the app runs it, the model reads the result and decides the next step, until it gives a final answer or hits a limit. Its parts are the model, the tools, instructions in a system prompt, memory in the form of the growing history and any saved notes or files, and the loop with a stop rule. Unlike a fixed workflow, the model chooses the steps. Risks include compounding errors, growing cost and context use, and tools with real effects. An RL agent instead learns a behaviour from rewards by trial and error; an AI agent is usually a pretrained LLM following its prompt and doesn't learn from rewards while it works."
+    rubric:
+      - "Describes the loop: choose an action (tool call), observe the result, decide again until done or a limit"
+      - "Names the parts: model, tools, instructions, memory or history, stop rule"
+      - "Notes the model, not a fixed script, chooses the steps, and mentions a risk such as compounding errors or cost"
+      - "Contrasts with an RL agent, which learns from rewards by trial and error"
+
+  - id: react-agent-mcq-1
+    type: mcq
+    conceptIds: [react-agent]
+    quickCheck: true
+    prompt: "What is the basic loop in a ReAct agent?"
+    options:
+      - text: "Write a thought, take an action such as a tool call, read the observation, and repeat until the answer is ready"
+        explanation: "Correct. ReAct interleaves reasoning and acting, with each observation feeding the next thought."
+      - text: "Write all the reasoning first, then take every action at the end"
+        explanation: "ReAct interleaves them, so each observation can change the next thought."
+      - text: "Take random actions and keep the ones that earn rewards"
+        explanation: "That sounds like reinforcement-learning exploration, not ReAct's reasoned tool use."
+      - text: "Generate several answers and let a judge pick the best"
+        explanation: "That is a sampling-and-judging setup, not the thought-action-observation loop."
+    correctIndex: 0
+  - id: react-agent-mcq-2
+    type: mcq
+    conceptIds: [react-agent, chain-of-thought]
+    prompt: "A model asked about a company's current stock levels writes a careful chain of thought but invents the numbers. How would ReAct change this?"
+    options:
+      - text: "It would make the chain of thought longer, so the numbers are more carefully guessed"
+        explanation: "More reasoning without new information still has to guess the numbers."
+      - text: "It would let the model call a stock-lookup tool between thoughts and reason from the real observations"
+        explanation: "Correct. ReAct adds actions to chain of thought, so missing facts are looked up instead of recalled or invented."
+      - text: "It would fine-tune the model on stock data"
+        explanation: "ReAct is a prompting and loop design; it doesn't change weights."
+      - text: "It would remove the reasoning and just call tools"
+        explanation: "ReAct keeps the reasoning; the thoughts decide which action to take next."
+    correctIndex: 1
+  - id: react-agent-recall
+    type: recall_term
+    conceptIds: [react-agent]
+    prompt: "What is the 2022 agent design that interleaves written thoughts with tool actions and the observations they return?"
+    acceptedAnswers: ["ReAct agent", "reason and act", "reasoning and acting", "ReAct prompting"]
+  - id: react-agent-scenario
+    type: scenario
+    conceptIds: [react-agent]
+    prompt: "A support bot must answer questions that need several lookups, where what to look up next depends on what the last lookup returned, and engineers want a readable record of each step. Which approach fits best?"
+    options:
+      - text: "Chain of thought with no tools"
+        explanation: "It can reason but can't look anything up, so it would guess facts."
+      - text: "A single function call per question"
+        explanation: "One call can't handle several dependent lookups."
+      - text: "A ReAct-style loop of thought, tool call and observation"
+        explanation: "Correct. Each observation informs the next thought and action, and the thought-action-observation record is easy to read."
+      - text: "Few-shot prompting with sample answers"
+        explanation: "Examples help format, but the bot still needs to fetch real data step by step."
+    correctIndex: 2
+  - id: react-agent-explain
+    type: explain
+    conceptIds: [react-agent]
+    prompt: "Explain the ReAct pattern and why combining reasoning with actions works better than either alone."
+    modelAnswer: "ReAct, from a 2022 paper, has the model alternate between a written thought (what it knows and needs next), an action such as a search or tool call, and an observation, the tool's result appended to the prompt, repeating until it writes a final answer. Reasoning alone, as in chain of thought, has no access to new information, so missing facts get guessed and can be hallucinated. Acting alone, without written plans, loses track of what has been found and what is still needed. Interleaving lets observations correct the reasoning and lets reasoning choose sensible next actions. The thought-action-observation record is a readable trace. Modern agents often run the same loop with native function calling. Risks include loops, acting on bad observations and cost."
+    rubric:
+      - "Describes the thought, action, observation loop ending in a final answer"
+      - "Explains that reasoning alone lacks new information and risks invented facts"
+      - "Explains that acting without reasoning lacks planning or tracking of progress"
+      - "Notes observations ground and correct the reasoning, or that the steps form a readable trace"
+
+  - id: agentic-cluster-mcq-1
+    type: mcq
+    conceptIds: [agentic-cluster]
+    quickCheck: true
+    prompt: "Why might a team split a big research task across an agentic cluster instead of one agent?"
+    options:
+      - text: "It always uses fewer tokens in total"
+        explanation: "Usually the opposite: each agent re-reads its own instructions and history, so total tokens tend to rise."
+      - text: "It removes the need to coordinate or merge results"
+        explanation: "Coordination and merging are extra work that a cluster adds."
+      - text: "It guarantees there will be no errors"
+        explanation: "More agents can bring new failures, such as duplicated work or details lost in summaries."
+      - text: "Independent subtasks can run in parallel, and each agent's context holds only its own subtask"
+        explanation: "Correct. Speed from parallel work and focused context are the main benefits."
+    correctIndex: 3
+  - id: agentic-cluster-recall
+    type: recall_term
+    conceptIds: [agentic-cluster]
+    prompt: "What is the informal name for a group of AI agents coordinating on one task, often working on subtasks in parallel under a lead agent?"
+    acceptedAnswers: ["multi-agent system", "multi agent system", "agent cluster"]

@@ -1,0 +1,1374 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 25: Trustworthy and collaborative learning.
+# Can we understand a model, know when to doubt it, check that it treats groups fairly, protect the
+# people in its training data, and train it across many owners without pooling their data?
+# Lessons: (1) explaining predictions and knowing when to doubt them, (2) fairness, privacy and
+# learning together.
+
+moduleId: gen-trust
+
+lessons:
+  - id: gen-trust-1
+    moduleId: gen-trust
+    title: "Explaining predictions and knowing when to doubt them"
+    order: 1
+    conceptIds: [interpretability, saliency-map, concept-bottleneck-model, concept-embedding-model,
+      uncertainty-estimation]
+  - id: gen-trust-2
+    moduleId: gen-trust
+    title: "Fairness, privacy and learning together"
+    order: 2
+    conceptIds: [dataset-bias-fairness, differential-privacy, federated-learning, personalized-fl]
+
+concepts:
+  # ===========================================================================
+  # Lesson 1: Explaining predictions and knowing when to doubt them
+  # ===========================================================================
+  - id: interpretability
+    term: "Interpretability"
+    aliases: ["explainability", "explainable AI", "XAI", "model interpretability"]
+    lessonId: gen-trust-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [model, feature, linear-regression, decision-tree, deep-learning]
+    related: [saliency-map, concept-bottleneck-model, salient-tokens, generalized-additive-model, dataset-bias-fairness]
+    compareWith: []
+    bridges:
+      - conceptId: linear-regression
+        relation: extends
+        sentence: "Reading a linear regression's weights (each extra square metre adds so much to the price) is the simplest kind of interpretability; this concept asks how to get that kind of understanding from any model."
+      - conceptId: deep-learning
+        relation: fixes-flaw-in
+        sentence: "Deep networks from Module 8 predict well but spread their reasoning over millions of weights no one can read; interpretability methods try to recover a human-readable account."
+    definition: "How well people can understand why a model made a prediction. It covers both models that are readable by design and methods that explain a trained model after the fact."
+    analogy: "Two doctors give the same diagnosis. One says 'trust me'; the other points to the shadow on the X-ray and the blood test result that led her there. The second is interpretable: you can check her reasoning, catch her mistakes, and learn when to doubt her."
+    analogyLimit: "A doctor can tell you her real reasons. An explanation method for a network produces a story about the model that may or may not match what the model actually computed, so explanations themselves need checking."
+    simpleExplanation: null
+    deepExplanation: |
+      A model that is right 95% of the time can still be right for the wrong reasons. A classic
+      warning: an image classifier that "detects" wolves by looking at snow in the background. Accuracy
+      on the test set cannot reveal that; understanding why the model decides can. People want that
+      understanding to **debug** models, to **trust** them in high-stakes uses such as medicine or
+      lending, to **check fairness** (next lesson), and sometimes because rules require an explanation.
+
+      Two broad routes:
+
+      - **Interpretable by design.** Use a model whose workings can be read directly: linear
+        regression's weights, a small decision tree's questions (Module 6), a GAM's per-feature
+        curves, or a concept bottleneck model (later this lesson).
+      - **Post-hoc explanation.** Train any model, then explain it afterwards. Saliency maps (next)
+        highlight which input pixels mattered; other methods score how much each feature contributed.
+
+      Explanations can also be **local** (why this one prediction?) or **global** (what does the model
+      do in general?).
+
+      The key caution: a post-hoc explanation can look convincing without being **faithful**, that is,
+      without reflecting what the model really computed. "Explainability" is often used as a synonym;
+      some authors reserve it for post-hoc explanations of black-box models.
+    example: |
+      A made-up linear model for house prices: price (thousands) $= 3 \times$ area (m²) $+ 20 \times$
+      bedrooms $+ 50$. It explains itself: each extra square metre adds 3 thousand, each bedroom 20
+      thousand. For a 100 m², 2-bedroom house: $300 + 40 + 50 = 390$ thousand, and you can see exactly
+      where each part came from.
+
+      A deep network with 10 million weights (made-up size) might predict prices more accurately, but no
+      single weight means "area". Asking "why 390?" needs an explanation method.
+    confusions: "Interpretability is not accuracy: an interpretable model can be wrong, and an accurate one can be unreadable. An explanation is not proof: a plausible-looking explanation may not reflect what the model computed. And interpretable by design (read the model) differs from post-hoc (explain a trained black box)."
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: saliency-map
+    term: "Saliency map"
+    aliases: ["saliency maps", "gradient saliency map"]
+    lessonId: gen-trust-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [interpretability, gradient, backpropagation, pixel, image-classification, salient-tokens]
+    related: [image-gradient, logits, feature-map, attention]
+    compareWith: [image-gradient, salient-tokens]
+    bridges:
+      - conceptId: gradient
+        relation: extends
+        sentence: "A saliency map is the gradient from Module 2, taken with respect to the input pixels instead of the weights: how much the class score would change per tiny change to each pixel."
+      - conceptId: backpropagation
+        relation: extends
+        sentence: "It is computed with backpropagation from Module 8, run one step further than usual: past the first layer, all the way back to the image."
+      - conceptId: salient-tokens
+        relation: extends
+        sentence: "Module 11's salient tokens are the text version; a saliency map applies the same 'which inputs changed the answer?' question to every pixel of an image."
+    definition: "A heatmap over an input image showing how strongly each pixel affects the model's score for a class. The simplest version is the size of the gradient of that score with respect to each pixel."
+    analogy: "A sound engineer facing a mixing desk wants to know which sliders matter for the song's loudness right now. She nudges each slider a hair and notes how much the volume changes. Sliders that change it a lot get marked hot. A saliency map does this for every pixel at once."
+    analogyLimit: "The engineer nudges one slider at a time; the gradient gives all the pixel sensitivities in one backward pass. And a tiny nudge only shows the local effect: a pixel can matter a lot for a big change while showing zero sensitivity to a tiny one."
+    simpleExplanation: null
+    deepExplanation: |
+      **The question.** An image classifier says "dog". Which pixels drove that answer?
+
+      **The gradient answer** (one of the earliest saliency methods, from about 2013):
+
+      1. Run the image forward and take the **class score** for "dog", usually its logit (Module 8).
+      2. Run backpropagation, but instead of stopping at the weights, carry the gradient all the way to
+         the input. This gives one number per pixel per channel: how much the score would rise or fall
+         per tiny increase in that pixel. The weights stay fixed; only the image is being probed.
+      3. Take the absolute value (direction matters less than size), and for colour images keep the
+         largest value across the three channels.
+      4. Show the result as a heatmap over the image.
+
+      **Why it is useful.** If the heatmap lights up the snow instead of the wolf, the model learned a
+      shortcut. Saliency maps are a cheap first check on what a vision model attends to.
+
+      **Limits.**
+
+      - **Noisy.** Raw gradients are speckled. **SmoothGrad** averages maps over several noisy copies of
+        the image; **Grad-CAM** uses gradients at a later convolutional feature map, giving a coarser
+        but cleaner region.
+      - **Local only.** A gradient measures the effect of a tiny change. Where a ReLU is switched off
+        or the score has levelled out, the gradient is zero even if the pixel matters.
+      - **Not always faithful.** Studies have found that some saliency methods produce similar maps
+        even after the model's weights are scrambled, so a pretty map is not proof.
+
+      An alternative is **occlusion**: grey out patches one at a time and watch the score drop. Slower,
+      but it measures large changes directly.
+    example: |
+      A made-up "model" over 3 pixels: score $= \text{ReLU}(2p_1 - 3p_2 + 0.5p_3)$, where $p_1, p_2, p_3$
+      are pixel brightnesses.
+
+      **Image 1:** $p = (0.8, 0.1, 0.4)$. Inside the ReLU: $1.6 - 0.3 + 0.2 = 1.5$, positive, so the
+      ReLU passes it through. The gradient with respect to the pixels is $(2, -3, 0.5)$. Saliency
+      (absolute values): $(2, 3, 0.5)$. Pixel 2 is the most salient even though it is the darkest:
+      brightening it would lower the score fastest.
+
+      **Image 2:** $p = (0.1, 0.8, 0.4)$. Inside: $0.2 - 2.4 + 0.2 = -2.0$, so the ReLU outputs 0 and its
+      gradient is 0. The map is all zeros, although pixel 2 is clearly what keeps the score at 0. That
+      is the "local only" limit in action.
+    confusions: "A saliency map is the gradient of the model's output with respect to the input pixels; an image gradient (Module 14) is the change in brightness from one pixel to its neighbour, a property of the image alone. It is not the gradient used for training, which is with respect to the weights. And bright regions in the map mean 'sensitive', not 'bright in the photo' or 'definitely the reason'."
+    visual:
+      kind: diagram
+      spec: "Three panels: an input photo of a husky on snow; the gradient saliency heatmap (speckled, brightest on the snow behind the dog) labelled 'model relies on background'; and a second model's heatmap brightest on the dog's face. Under the panels, an arrow from 'class score' back through the network to the pixels labelled 'backpropagate to the input'."
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: concept-bottleneck-model
+    term: "Concept bottleneck model (CBM)"
+    aliases: ["CBM", "concept bottleneck model", "concept bottleneck models"]
+    lessonId: gen-trust-1
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [interpretability, feature, label, bottleneck-encoder-decoder, image-classification]
+    related: [concept-embedding-model, generalized-additive-model, bottleneck-layer, logistic-regression]
+    compareWith: []
+    bridges:
+      - conceptId: feature
+        relation: extends
+        sentence: "The concepts in the middle are like Module 4's human-named features ('has a crest', 'red wings'), except the network predicts them from raw pixels instead of a person measuring them."
+      - conceptId: bottleneck-encoder-decoder
+        relation: contrasts
+        sentence: "An autoencoder's bottleneck (Module 10) is a narrow code of unnamed numbers the network invents; a concept bottleneck is a layer where every number must be a named, human-checkable concept."
+      - conceptId: interpretability
+        relation: special-case-of
+        sentence: "It is the interpretable-by-design route: the explanation is built into the model's structure rather than added afterwards."
+    definition: "A model that first predicts a set of human-named concepts from the input, then predicts the final answer from those concepts alone. Every prediction can be explained, and corrected, through the concepts."
+    analogy: "A bird-identification form. A trainee birder must first tick boxes (red wings? crest? cone-shaped beak?) and only then name the species from the ticked boxes. An expert can glance at the form, spot a wrongly ticked box, fix it, and the species answer updates."
+    analogyLimit: "The form only works if its boxes capture everything that matters. If two species differ in a way no box describes, the trainee cannot tell them apart, which is exactly the accuracy loss of concept bottleneck models."
+    simpleExplanation: null
+    deepExplanation: |
+      **The idea** (Koh and colleagues, 2020). Split the model into two parts with a human-readable
+      layer between them:
+
+      1. A **concept predictor** (for example a CNN) maps the input $x$ to concept scores $c$: one
+         number per concept, such as the probability that the bird "has red wings". Training needs
+         concept labels for each example, not just the final label.
+      2. A **label predictor**, often a simple linear layer, maps the concepts $c$ to the final answer
+         $y$. It sees nothing but the concepts: that is the bottleneck.
+
+      **What you get.**
+
+      - **Explanations for free:** "cardinal, because red wings 0.9, cone beak 0.8, crest 0.95".
+      - **Interventions:** at test time an expert can overwrite a wrong concept (crest is actually
+        present) and the prediction is recomputed. A plain network offers no such handle.
+      - **Debugging:** if the model fails, you can check whether the concepts or the final step went
+        wrong.
+
+      **The costs.**
+
+      - **Concept labels** are expensive: someone must annotate every training example with every
+        concept.
+      - **Accuracy:** if the concept list misses information the task needs, the label predictor
+        cannot recover it, so a CBM can be less accurate than an end-to-end network. This is the
+        trade-off the next concept, concept embedding models, tries to fix.
+      - **Leakage:** soft concept scores can quietly encode extra information beyond the concept's
+        meaning, which weakens the explanation.
+
+      **About the word.** "Bottleneck" here means "everything must pass through the concept layer".
+      It is not Module 10's encoder-decoder bottleneck (an unnamed compressed code) or Module 8's
+      ResNet bottleneck block.
+    example: |
+      A made-up CBM for birds. The concept predictor outputs: red wings 0.9, cone-shaped beak 0.8, crest
+      0.2. The label predictor computes a score for "cardinal":
+
+      $$2 \times 0.9 + 1.5 \times 0.8 + 1 \times 0.2 - 2 = 1.2$$
+
+      and a sigmoid turns 1.2 into about 0.77.
+
+      An expert looks at the photo, sees the crest clearly, and sets crest to 1:
+
+      $$2 \times 0.9 + 1.5 \times 0.8 + 1 \times 1 - 2 = 2.0$$
+
+      Sigmoid of 2.0 is about 0.88. One corrected concept raised the model's confidence, and anyone can
+      see why.
+    confusions: "The concept layer is not an encoder-decoder bottleneck: its numbers have names chosen by people and are trained against concept labels. A CBM is not a post-hoc explanation like a saliency map: the explanation is the model's actual route to its answer. And concepts are predicted from the input, not given as input features."
+    disambiguation: "'Bottleneck' in this name means the final answer must pass through a layer of human-named concepts. It is unrelated to the encoder-decoder bottleneck (Module 10, a compressed code of unnamed numbers), the ResNet bottleneck layer (Module 8) and a system performance bottleneck (Module 30)."
+    notesOriginal: |
+      Concept Bottleneck Models (CBMs): forces model to use human-friendly concepts for an output (may sacrifice accuracy for interpretability
+    notesCorrection: null
+
+  - id: concept-embedding-model
+    term: "Concept embedding model (CEM)"
+    aliases: ["CEM", "concept embedding model", "concept embedding models"]
+    lessonId: gen-trust-1
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [concept-bottleneck-model, embedding]
+    related: [interpretability, embedding-space]
+    compareWith: [concept-bottleneck-model]
+    bridges:
+      - conceptId: concept-bottleneck-model
+        relation: fixes-flaw-in
+        sentence: "A CBM squeezes each concept into one number and can lose accuracy; a CEM gives each concept a whole vector so more information gets through, while keeping the named concepts."
+      - conceptId: embedding
+        relation: extends
+        sentence: "Each concept gets learned embeddings (Module 10), so 'red wings' can carry shade and pattern, not just yes or no."
+    definition: "A concept bottleneck model that represents each concept with a learned vector instead of a single number. It keeps the concept-level explanations and corrections while recovering most of the accuracy a plain CBM gives up."
+    analogy: "The bird form again, but each tick box now has a small notes field beside it. The trainee still ticks 'red wings: yes', but can also jot 'deep crimson, black edges'. The expert can still flip the tick, and the species decision gets richer information."
+    analogyLimit: "The notes field is readable; a concept's vector is a list of learned numbers with no names. Only the probability attached to each concept stays human-readable, so CEMs explain at the level of concepts, not of every number."
+    simpleExplanation: null
+    deepExplanation: |
+      **The problem it fixes.** In a CBM, everything the label predictor knows passes through a few
+      numbers, one per concept. If the concept list is incomplete, accuracy suffers.
+
+      **The fix** (Espinosa Zarlenga and colleagues, 2022). For each concept $i$, the model produces two
+      embeddings from the input: $c_i^{+}$ ("what this example looks like if the concept is on") and
+      $c_i^{-}$ ("if it is off"). It also predicts the concept's probability $p_i$, just as a CBM does.
+      The concept's final vector mixes the two:
+
+      $$\hat{c}_i = p_i \, c_i^{+} + (1 - p_i) \, c_i^{-}$$
+
+      In words: mostly the "on" vector when the concept is likely, mostly the "off" vector when not.
+      The label predictor reads all these vectors joined end to end.
+
+      **What stays.** $p_i$ is still a readable concept probability, and an expert can still intervene
+      by setting $p_i$ to 1 or 0, which switches the vector fully to $c_i^{+}$ or $c_i^{-}$.
+
+      **What improves.** Each vector can carry details the concept's name does not cover, so the
+      original paper reports accuracy close to models with no concept layer, on its benchmarks.
+
+      **Trade-off.** The extra detail lives in unnamed numbers, so part of the decision is again
+      harder to read. It still needs concept labels for training.
+    example: |
+      Made-up 3-number embeddings for the concept "red wings": $c^{+} = (0.9, 0.1, 0.4)$,
+      $c^{-} = (0.0, 0.6, 0.2)$. The model predicts $p = 0.7$.
+
+      Mixed vector: $0.7 \times (0.9, 0.1, 0.4) + 0.3 \times (0.0, 0.6, 0.2)
+      = (0.63, 0.07 + 0.18, 0.28 + 0.06) = (0.63, 0.25, 0.34)$.
+
+      An expert confirms the wings are red and sets $p = 1$: the vector becomes exactly
+      $c^{+} = (0.9, 0.1, 0.4)$.
+    confusions: "A CEM still has named concepts and still allows interventions; it is not a plain end-to-end network. The concept embedding is not a word embedding of the concept's name: it is computed from each input image. And the readable part is the concept probability, not the vector's numbers."
+    notesOriginal: |
+      Concept Embedding Models (CEMs): Better CBM, represents each concept with a vector instead of 1 scalar/number, allowing the model to capture more nuance while still being interpretable
+    notesCorrection: null
+
+  - id: uncertainty-estimation
+    term: "Uncertainty estimation"
+    aliases: ["uncertainty quantification", "UQ"]
+    lessonId: gen-trust-1
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [variance, information-entropy, gaussian-process, calibration, ensemble-learning, dropout]
+    related: [monte-carlo-estimation, bayesian-inference, softmax, confidence-score, hallucination, model-data-drift]
+    compareWith: [calibration]
+    bridges:
+      - conceptId: gaussian-process
+        relation: extends
+        sentence: "A Gaussian process (Module 6) gives an error band with every prediction, wide far from the data; uncertainty estimation asks for the same honesty from neural networks, which do not provide it on their own."
+      - conceptId: calibration
+        relation: contrasts
+        sentence: "Calibration (Module 7) checks whether stated probabilities match reality on average; uncertainty estimation asks how much to trust one particular prediction, and why."
+      - conceptId: dropout
+        relation: extends
+        sentence: "Monte Carlo dropout keeps Module 8's dropout switched on at inference and runs the input many times; the spread of the answers estimates how unsure the model is."
+    definition: "Measuring how much a model's prediction should be trusted, alongside the prediction itself. It separates noise in the data itself from the model's own lack of knowledge."
+    analogy: "Ask five experienced doctors about an X-ray. If all five say 'clearly broken', you can trust it. If all five say 'this blurry image could go either way', the image is the problem: more doctors won't help, a better scan will. If they disagree wildly, the case is outside their shared experience: that is when you want a specialist."
+    analogyLimit: "Doctors can say why they are unsure. Ensemble members only output numbers, and five networks trained on the same data can share the same blind spot and agree confidently while all being wrong."
+    simpleExplanation: |
+      A model's output should come with a sense of how sure it is. There are two kinds of unsure. Some
+      inputs are genuinely ambiguous, like a blurry photo, and no amount of extra training will make
+      them clear. Other inputs are unlike anything the model saw in training, so it is guessing, and
+      more data would help. A common trick to measure this is to train several models, or run one model
+      several times with dropout left on, and see how much the answers disagree.
+    deepExplanation: |
+      **Why it is needed.** A softmax output looks like a probability, but a network can give 99% to an
+      input unlike anything in its training data. A self-driving system or a medical model needs to
+      know when to hand over to a human.
+
+      **Two kinds of uncertainty.**
+
+      - **Aleatoric** (from the Latin for dice): noise in the data itself, such as a blurry image or a
+        label that experts disagree on. More training data does not remove it.
+      - **Epistemic** (from the Greek for knowledge): the model's lack of knowledge, largest far from
+        the training data. More data in that region reduces it.
+
+      **Methods.**
+
+      - **Bayesian view.** Instead of one set of weights, keep a distribution over weights (Module 3's
+        posterior) and average predictions over it. Exact for Gaussian processes, too expensive for big
+        networks, so the next two methods approximate it.
+      - **Deep ensembles.** Train $M$ networks from different random starts (Module 6's ensembles).
+        Average their predictions; their disagreement estimates epistemic uncertainty.
+      - **Monte Carlo dropout.** Keep dropout on at inference and run the input $T$ times; each run uses
+        a different random sub-network. The spread acts like a cheap ensemble (a Monte Carlo estimate,
+        Module 3).
+
+      **Separating the two** for a classifier, using entropy $H$ (Module 3, the spread of a
+      distribution): the entropy of the averaged prediction is the **total** uncertainty; the average of
+      each member's own entropy is the **aleatoric** part; the difference is the **epistemic** part.
+      Members that each say 50/50 give high aleatoric uncertainty; members that each say something
+      confident but different give high epistemic uncertainty.
+
+      **Edge cases.** Ensembles can share blind spots; uncertainty estimates should themselves be
+      calibrated; and detecting truly new inputs (out-of-distribution detection) remains hard.
+    example: |
+      Five ensemble members give the probability of "cat" for three images (made-up numbers):
+
+      | Image | Member outputs | Mean | Std. deviation |
+      | --- | --- | --- | --- |
+      | A: clear cat | 0.90, 0.88, 0.91, 0.89, 0.92 | 0.90 | ≈ 0.014 |
+      | B: odd drawing | 0.95, 0.10, 0.85, 0.20, 0.40 | 0.50 | ≈ 0.34 |
+      | C: blurry blob | 0.50, 0.52, 0.48, 0.51, 0.49 | 0.50 | ≈ 0.014 |
+
+      For B: deviations from 0.50 are 0.45, −0.40, 0.35, −0.30, −0.10; squares add to 0.585; divided by
+      5 gives variance 0.117; the square root is about 0.34.
+
+      B and C both average 0.50, but for different reasons. In B the members disagree: **epistemic**,
+      the model has not seen inputs like this. In C they agree it is a coin flip: **aleatoric**, the
+      image itself is ambiguous.
+    confusions: "A high softmax score is not low uncertainty: networks can be confidently wrong on unfamiliar inputs. Uncertainty estimation is not calibration: calibration is an average property over many predictions, while uncertainty is about one prediction. And aleatoric uncertainty (noisy data) is not reduced by more data, while epistemic uncertainty (missing knowledge) is."
+    visual:
+      kind: diagram
+      spec: "A 1D regression plot: training points in two clusters with a gap between them and nothing to the right. Several thin ensemble prediction curves agree inside the clusters and fan apart in the gap and to the right (shaded band labelled 'epistemic: members disagree'). Inside one cluster the points themselves are widely scattered around the curves (labelled 'aleatoric: noisy data')."
+    notesOriginal: null
+    notesCorrection: null
+
+  # ===========================================================================
+  # Lesson 2: Fairness, privacy and learning together
+  # ===========================================================================
+  - id: dataset-bias-fairness
+    term: "Dataset bias and fairness"
+    aliases: ["algorithmic fairness", "ML fairness", "fairness in machine learning"]
+    lessonId: gen-trust-2
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [dataset, label, data-slice, class-imbalance, true-false-positives-negatives, recall-metric]
+    related: [interpretability, calibration, model-data-drift, feedback-loops, clip]
+    compareWith: [class-imbalance]
+    bridges:
+      - conceptId: data-slice
+        relation: extends
+        sentence: "Module 4's data slices are the basic fairness check: score the model separately on each group, because an overall average can hide a group it fails."
+      - conceptId: recall-metric
+        relation: extends
+        sentence: "One fairness definition, equal opportunity, is just Module 7's recall computed per group: qualified people in every group should be approved at the same rate."
+      - conceptId: class-imbalance
+        relation: contrasts
+        sentence: "Class imbalance is about how often each answer appears; dataset bias is about whether the data misrepresent some people or situations, which can happen even with perfectly balanced classes."
+    definition: "Dataset bias is when training data misrepresent the world or some groups in it, so a model learns skewed patterns. Fairness is the goal, measured in several competing ways, that a model's predictions do not systematically disadvantage groups of people."
+    analogy: "A hiring manager who learns 'what a good employee looks like' only from the people the company hired in the past. If the company once rarely hired women engineers, the manager's sense of 'good' quietly absorbs that history, however fair she means to be."
+    analogyLimit: "A manager can be told about the history and reflect on it. A model has no idea which patterns are history and which are merit; it copies whatever predicts the labels, and removing the sensitive column does not stop it finding proxies."
+    simpleExplanation: |
+      A model learns from examples, so it inherits whatever is skewed in them. If one group is rare in
+      the data, the model may work worse for that group. If past human decisions were unfair, and those
+      decisions became the labels, the model learns to repeat them. Fairness checks compare how the
+      model treats different groups, but there are several reasonable ways to define "treats equally",
+      and they can contradict each other, so choosing one is a real decision, not a technicality.
+    deepExplanation: |
+      **Where bias comes from.**
+
+      - **Sampling bias:** some groups or situations are under-represented. A 2018 study found that
+        commercial systems guessing gender from face photos made far more errors on darker-skinned
+        women than on lighter-skinned men, and pointed to datasets dominated by lighter-skinned faces.
+      - **Label bias:** the labels encode past human judgments. "Was hired" reflects past hiring
+        decisions, not true ability.
+      - **Measurement or proxy bias:** the label measures something other than the real goal. One
+        well-known study found a health algorithm that used past healthcare *spending* as a stand-in
+        for *need* underestimated the needs of patients who had historically received less care.
+      - **Proxies:** dropping the sensitive attribute (say, race) does not help when other features,
+        such as postcode, predict it.
+
+      **Measuring fairness.** Write $\hat{Y}$ for the decision (1 = approve), $Y$ for the true outcome
+      (1 = qualified) and $A$ for group membership.
+
+      - **Demographic parity:** each group is approved at the same rate:
+        $P(\hat{Y} = 1 \mid A = a)$ equal for all groups $a$.
+      - **Equal opportunity:** qualified people are approved at the same rate in every group, so the
+        true positive rate (recall) is equal: $P(\hat{Y} = 1 \mid Y = 1, A = a)$ equal for all $a$.
+      - Other definitions ask for equal false positive rates too, or equal calibration per group.
+
+      **They conflict.** When groups have different **base rates** (shares that are truly
+      qualified), a model generally cannot satisfy all of these at once; theoretical results from
+      2016 to 2017 showed this formally. Even a perfect predictor violates demographic parity in that
+      case (see the example). So fairness means choosing which errors matter most in context, often
+      with the people affected.
+
+      **What helps.** Slice evaluation per group, better data collection, re-weighting, constraints
+      during training, or per-group thresholds, each with trade-offs.
+    example: |
+      A made-up loan model. Group A: 100 applicants, 50 truly qualified. Group B: 100 applicants, 20
+      truly qualified.
+
+      **A perfect model** approves exactly the qualified: 50 in A, 20 in B.
+
+      - Approval rates: 50% vs 20%, so **demographic parity fails**.
+      - Recall: 50/50 = 100% and 20/20 = 100%, so **equal opportunity holds**.
+
+      **Force demographic parity** by approving 35 in each group (35%):
+
+      - A: at most 35 of its 50 qualified get approved, so recall is at most 70%.
+      - B: all 20 qualified plus 15 unqualified are approved: recall 100%, with 15 false positives.
+
+      Now **equal opportunity fails** (70% vs 100%). Same data, two reasonable definitions, opposite
+      verdicts.
+    confusions: "Dataset bias is not the statistical 'bias' of the bias-variance tradeoff (a model too simple to fit) or a neuron's bias term. It is not the same as class imbalance: classes can be perfectly balanced while one group of people is badly represented. And removing the sensitive attribute is not fairness, because other features act as proxies."
+    visual:
+      kind: diagram
+      spec: "Two side-by-side bars of 100 applicants each (Group A: 50 qualified shaded, Group B: 20 qualified shaded). Toggle between 'perfect model' and 'equal approval rate 35%' and show approved people outlined, with approval rate and recall per group printed under each bar, ticks and crosses beside 'demographic parity' and 'equal opportunity'."
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: differential-privacy
+    term: "Differential privacy (DP)"
+    aliases: ["DP", "differential privacy", "differentially private"]
+    lessonId: gen-trust-2
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [probability-distribution, gaussian-distribution, dataset, stochastic-gradient-descent, gradient-clipping]
+    related: [federated-learning, overfitting, data-leakage, logarithm]
+    compareWith: [federated-learning]
+    bridges:
+      - conceptId: probability-distribution
+        relation: extends
+        sentence: "A differentially private answer is random: instead of one exact output, the method has a probability distribution over outputs (Module 3), and the guarantee compares two such distributions."
+      - conceptId: gaussian-distribution
+        relation: extends
+        sentence: "In training, the noise is usually drawn from the bell-shaped Gaussian distribution of Module 3; a wider bell means more privacy and less accuracy."
+      - conceptId: gradient-clipping
+        relation: extends
+        sentence: "DP training reuses Module 9's gradient clipping, but per example: capping each person's gradient limits how much any one person can move the model, and only then is noise added."
+    definition: "A mathematical guarantee that the output of an analysis or a trained model would be almost the same whether or not any one person's data was included. It is achieved by adding carefully sized random noise, with a parameter epsilon setting how strong the guarantee is."
+    analogy: "A teacher wants the class average on a sensitive survey without anyone being singled out. Each student flips a coin in secret: heads, answer truthfully; tails, flip again and answer 'yes' for heads, 'no' for tails. Any single 'yes' could be the coin talking, so no one is exposed, but with a whole class the teacher can still work out the true share."
+    analogyLimit: "The coin trick protects each answer as it is collected. Differential privacy in machine learning usually adds noise during training or to released statistics instead, and its guarantee weakens a little every time more results from the same data are released."
+    simpleExplanation: |
+      Models can memorise and later reveal details about the people in their training data. Differential
+      privacy promises that anything you release, a statistic or a whole model, would look almost the
+      same whether or not your record was in the data, so it reveals very little about you in
+      particular. It works by adding random noise, sized just large enough to hide any one person.
+      More noise means stronger privacy but less accurate results; a setting called epsilon controls
+      that trade-off.
+    deepExplanation: |
+      **The definition** (Dwork and colleagues, around 2006). Take two datasets $D$ and $D'$ that differ
+      only in one person's record. A randomized method $M$ is **$\varepsilon$-differentially private** if,
+      for every possible set of outputs $S$,
+
+      $$P(M(D) \in S) \le e^{\varepsilon} \, P(M(D') \in S)$$
+
+      In words: adding or removing one person changes the probability of any result by at most a factor
+      of $e^{\varepsilon}$ ($e \approx 2.718$). Small epsilon (say 0.1) means the two cases are nearly
+      indistinguishable: strong privacy. Larger epsilon means weaker privacy.
+
+      **How: calibrated noise.** The **sensitivity** of a query is the most one person can change its
+      true answer; a count has sensitivity 1. The **Laplace mechanism** adds noise from a Laplace
+      distribution (a sharply peaked cousin of the bell curve) with scale $b = \text{sensitivity} /
+      \varepsilon$. Halving epsilon doubles the noise.
+
+      **In training: DP-SGD** (2016). In each SGD step:
+
+      1. Compute each example's gradient separately and **clip** it to a maximum length $C$, so no one
+         person can move the model much.
+      2. Add up the clipped gradients and add **Gaussian noise** scaled to $C$.
+      3. Take the step as usual.
+
+      A privacy accountant tracks the total epsilon spent over all steps.
+
+      **Edge cases.**
+
+      - **Composition:** every release spends privacy; answering many queries adds up epsilons.
+      - **Accuracy cost:** noise hurts most for small datasets and for rare groups, which can worsen
+        fairness.
+      - **Scope:** it protects individuals, not population facts. A DP study can still reveal that
+        smoking causes cancer.
+      - The same name is used with different variants (for example with a small extra failure
+        probability, written $(\varepsilon, \delta)$), so check which one a system claims.
+    example: |
+      **Randomized response** (the coin trick in the analogy). A person who truly did the thing answers
+      "yes" with probability $0.5 + 0.5 \times 0.5 = 0.75$; a person who did not still answers "yes"
+      with probability $0.25$. The ratio is $0.75 / 0.25 = 3 = e^{\varepsilon}$, so
+      $\varepsilon = \ln 3 \approx 1.10$.
+
+      If 40% of the class answers "yes", the true share $p$ satisfies $0.25 + 0.5p = 0.40$, so
+      $p = 0.30$: 30%.
+
+      **Laplace mechanism.** A hospital releases how many patients have a condition: true count 120
+      (made up). Sensitivity is 1. With $\varepsilon = 0.5$, the scale is $b = 1 / 0.5 = 2$ (a typical
+      error of about 2 to 3), so it might publish 118.6. With $\varepsilon = 0.1$, $b = 10$ and the
+      published count is often off by 10 or more.
+    confusions: "Differential privacy is not anonymization: removing names does not stop people being re-identified by combining fields, while DP limits what any output reveals. It is not federated learning: FL keeps raw data on devices but its updates can still leak information; DP bounds the leak and is often added to FL. And smaller epsilon means more privacy, not less."
+    visual:
+      kind: formula
+      spec: "P(M(D) \\in S) \\le e^{\\varepsilon} \\, P(M(D') \\in S)"
+    notesOriginal: null
+    notesCorrection: null
+
+  - id: federated-learning
+    term: "Federated learning (FL)"
+    aliases: ["FL", "federated learning"]
+    lessonId: gen-trust-2
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [distributed-data-parallel, mean, stochastic-gradient-descent, epoch, differential-privacy]
+    related: [personalized-fl, on-device-ml, distributed-system, data-sharding, client-server]
+    compareWith: [distributed-data-parallel, differential-privacy, personalized-fl]
+    bridges:
+      - conceptId: distributed-data-parallel
+        relation: contrasts
+        sentence: "DDP (Module 9) also averages across workers, but in one data centre with the data deliberately split up; federated learning averages across phones or hospitals that keep their own data and never send it."
+      - conceptId: mean
+        relation: extends
+        sentence: "The server combines the clients' models with a weighted mean (Module 3), giving clients with more data more say."
+      - conceptId: differential-privacy
+        relation: contrasts
+        sentence: "Federated learning keeps raw data where it is, but the updates it sends can still leak information; differential privacy, the previous concept, is the tool that limits that leak, and the two are often combined."
+    definition: "Training one shared model across many devices or organisations that each keep their data locally. They send only model updates to a server, which averages them into an improved shared model and sends it back, over many rounds."
+    analogy: "Several restaurant kitchens want one better recipe but will not share their secret ingredients. Each kitchen cooks the current recipe with its own ingredients, scribbles changes on its copy, and mails just the edited recipe to head office. Head office blends the edits, sends the new version to everyone, and the cycle repeats."
+    analogyLimit: "Recipe edits reveal little about the ingredients; model updates can reveal more than you would expect, and attacks have reconstructed training examples from them. And real kitchens all respond; in federated learning, many phones drop out of each round."
+    simpleExplanation: |
+      Sometimes the data needed to train a model cannot be gathered in one place: it sits on millions
+      of phones, or in hospitals that may not share patient records. Federated learning sends the model
+      to the data instead. Each participant trains the model a little on its own data and sends back
+      only the changed model. A central server averages those changes into a better shared model and
+      sends it out again, round after round. The raw data never leaves its owner, although the updates
+      can still leak some information, so extra protection is often added.
+    deepExplanation: |
+      **The algorithm: Federated Averaging (FedAvg)**, introduced by McMahan and colleagues at Google
+      (published 2017). One **round**:
+
+      1. The server sends the current shared weights $w$ to a sample of **clients** (phones,
+         hospitals).
+      2. Each client $k$ runs a few epochs of SGD on its own $n_k$ examples, giving new weights $w_k$.
+      3. Clients send $w_k$ (or the change $w_k - w$) back. Raw data stays put.
+      4. The server takes a weighted average, $w \leftarrow \sum_k \frac{n_k}{n} w_k$, where $n$ is the
+         total number of examples in the round.
+
+      Running several local epochs before averaging, instead of averaging after every step, cuts how
+      often slow, unreliable networks must be used.
+
+      **How it differs from DDP.** DDP averages gradients after every step between machines in one data
+      centre, on data that was split evenly and at random. FL clients have different amounts and kinds
+      of data, connect over slow networks, and come and go.
+
+      **Non-IID data.** Standard training assumes examples are **IID**: independent and drawn from
+      the same distribution. Across clients they are not: one person types in Spanish, another about
+      football. Local models pull in different directions, so averaging converges slowly, and one
+      shared model may fit nobody well, which motivates personalized FL (next).
+
+      **Privacy is not automatic.** Updates are computed from private data, and research has shown
+      that training examples can sometimes be reconstructed from them. Common add-ons: **secure
+      aggregation** (the server sees only the sum of updates, not each one) and **differential
+      privacy** (clip and add noise to updates).
+
+      **Settings.** Cross-device (millions of phones; Google has described using it for keyboard
+      suggestions) and cross-silo (a few organisations, such as hospitals).
+    example: |
+      Three hospitals (made-up sizes) hold 1,000, 3,000 and 6,000 scans: 10,000 in total. After one round
+      of local training, one weight has values 0.50, 0.40 and 0.70.
+
+      Weighted average: $\frac{1000}{10000}(0.50) + \frac{3000}{10000}(0.40) + \frac{6000}{10000}(0.70)
+      = 0.05 + 0.12 + 0.42 = 0.59$.
+
+      A plain average would give $1.60 / 3 \approx 0.53$, letting the smallest hospital count as much as
+      the largest. The server sends 0.59 (and every other averaged weight) back for the next round. No
+      scan ever left a hospital.
+    confusions: "Federated learning is not DDP: DDP splits data on purpose inside one data centre and averages every step; FL works with data that already lives apart and averages after several local epochs. FL is not a privacy guarantee by itself: updates can leak information unless differential privacy or secure aggregation is added. And clients send model updates, not data and not predictions."
+    visual:
+      kind: diagram
+      spec: "A central server at the top and four clients below (two phones, two hospitals), each with a padlocked data icon. Numbered arrows: 1 server sends weights w down; 2 each client trains locally (loop arrow); 3 clients send updated weights up; 4 server shows the weighted average formula. A crossed-out arrow labelled 'raw data' between a client and the server."
+    notesOriginal: |
+      Federated Learning (FL): Context: people want to work together to train a model, however they can't share data because it is confidential
+
+      Solution: to train the model independently in parallel and send it to a central server where it combines into an improved model and sends it back
+    notesCorrection: null
+
+  - id: personalized-fl
+    term: "Personalized federated learning (PFL)"
+    aliases: ["PFL", "personalized FL", "personalised federated learning"]
+    lessonId: gen-trust-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [federated-learning, fine-tuning, transfer-learning]
+    related: [on-device-ml, frozen-layers, classification-head]
+    compareWith: [federated-learning]
+    bridges:
+      - conceptId: federated-learning
+        relation: extends
+        sentence: "Plain federated learning ends with one shared model for everyone; personalized FL keeps the collaboration but lets each client end up with its own version."
+      - conceptId: fine-tuning
+        relation: extends
+        sentence: "The simplest form is Module 9's fine-tuning done on each device: start from the shared model and train a little more on the client's own data."
+    definition: "A form of federated learning in which clients still train together, but each ends up with a model adapted to its own data. It addresses clients whose data differ too much for one shared model to serve them all well."
+    analogy: "A cooking school where students learn shared techniques together, then each adjusts the recipes to their own family's tastes. Everyone benefits from the joint lessons, but one student's dishes end up spicier and another's sweeter."
+    analogyLimit: "Students can say what they changed. A personalized model's differences are numbers in its weights, and with too little local data, personalizing can overfit and end up worse than the shared model."
+    simpleExplanation: null
+    deepExplanation: |
+      **The problem.** In federated learning, clients' data are often very different (non-IID): one
+      phone owner types medical terms, another writes in slang. One averaged model is a compromise that
+      may fit no one well.
+
+      **The idea.** Keep learning together, because each client alone has too little data, but let
+      each client end up with its own model. Common ways:
+
+      - **Local fine-tuning:** train the shared model with ordinary federated learning, then each client
+        fine-tunes it on its own data.
+      - **Shared body, personal head:** share the early layers, which learn general features, and keep
+        the last layers (the head) on each device, never averaged.
+      - **Pull toward the shared model:** each client trains its own model with a penalty for drifting
+        too far from the shared one, balancing local fit and shared knowledge.
+      - **Clustering:** group similar clients and train one shared model per group.
+
+      **The balance.** Too little personalization and the model ignores local differences; too much and
+      a client with little data overfits and loses what others taught it. Personalized models are also
+      harder to evaluate, because each client needs its own test data.
+    example: |
+      A made-up keyboard model with 10 million weights. Ordinary federated learning trains all of them
+      jointly. In a shared-body, personal-head setup, the first 9.95 million weights are averaged across
+      phones each round, while the final 50,000 weights, which turn features into next-word
+      predictions, stay on each phone and train only on that owner's typing. A doctor's phone learns to
+      suggest "tachycardia"; a teenager's suggests slang, but both share what the body learned about
+      language from everyone.
+    confusions: "Personalized FL is not training separately on each device: clients still share learning. It is not plain federated learning followed by nothing: the point is that each client ends with a different model. And personalization does not by itself add privacy."
+    notesOriginal: |
+      Personalized FL (PFL): Type of Federated Learning, sometimes the data used aren't applicable to everyone involved, so the collaborative training still exists, but allows the participants to specialize the model
+    notesCorrection: null
+
+flashcards:
+  # --- interpretability -------------------------------------------------------
+  - id: interpretability-t2m
+    kind: term_to_meaning
+    conceptId: interpretability
+    front: "Interpretability"
+    back: |
+      How well people can understand why a model made a prediction: either a model readable by design
+      (linear weights, small trees, concept bottlenecks) or a method that explains a trained model
+      afterwards (saliency maps).
+
+      *Analogy:* the doctor who points to the X-ray shadow, not the one who says "trust me".
+  - id: interpretability-m2t
+    kind: meaning_to_term
+    conceptId: interpretability
+    front: "_____: the degree to which people can understand why a model predicted what it did, whether by reading a simple model directly or by explaining a black box afterwards."
+    back: "Interpretability (explainability)"
+
+  # --- saliency-map -----------------------------------------------------------
+  - id: saliency-map-t2m
+    kind: term_to_meaning
+    conceptId: saliency-map
+    front: "Saliency map"
+    back: |
+      A heatmap over an input image showing how strongly each pixel affects a class score; the simple
+      version is the absolute gradient of the score with respect to each pixel, found by
+      backpropagating all the way to the input.
+
+      *Analogy:* nudging each slider on a mixing desk to see which ones change the volume.
+  - id: saliency-map-m2t
+    kind: meaning_to_term
+    conceptId: saliency-map
+    front: "_____: a per-pixel heatmap built from the gradient of a class score with respect to the input image, used to see which pixels the classifier is sensitive to."
+    back: "Saliency map"
+  - id: saliency-map-cloze
+    kind: cloze
+    conceptId: saliency-map
+    front: "A gradient saliency map differentiates the class score with respect to the _____, while training differentiates the loss with respect to the weights."
+    back: "input pixels"
+  - id: compare-image-gradient-saliency-map
+    kind: compare
+    pairIds: [image-gradient, saliency-map]
+    front: "Image gradient vs saliency map: what is the difference?"
+    back: |
+      An **image gradient** (Module 14) measures how brightness changes from pixel to neighbouring pixel:
+      a property of the image alone, used to find edges. A **saliency map** measures how a model's class
+      score changes when each pixel changes: a property of the model on that image, used to explain it.
+  - id: compare-saliency-map-salient-tokens
+    kind: compare
+    pairIds: [saliency-map, salient-tokens]
+    front: "Saliency map vs salient tokens: what is the difference?"
+    back: |
+      Same question, different inputs. **Salient tokens** (Module 11) are the words whose change or
+      removal would change a language model's output. A **saliency map** scores every pixel of an image
+      the same way, usually with the gradient, and displays the scores as a heatmap.
+
+  # --- concept-bottleneck-model ----------------------------------------------
+  - id: concept-bottleneck-model-t2m
+    kind: term_to_meaning
+    conceptId: concept-bottleneck-model
+    front: "Concept bottleneck model (CBM)"
+    back: |
+      A model that first predicts human-named concepts from the input (red wings? crest?), then
+      predicts the answer from those concepts alone. Explanations and expert corrections come built
+      in, at a possible cost in accuracy and the need for concept labels.
+
+      *Analogy:* a bird form where boxes must be ticked before the species is named.
+  - id: concept-bottleneck-model-m2t
+    kind: meaning_to_term
+    conceptId: concept-bottleneck-model
+    front: "_____: an interpretable-by-design model whose final prediction may only use a middle layer of human-named concepts, so an expert can fix a wrong concept and see the answer change."
+    back: "Concept bottleneck model (CBM)"
+  - id: concept-bottleneck-model-cloze
+    kind: cloze
+    conceptId: concept-bottleneck-model
+    front: "In a concept bottleneck model, an expert can overwrite a wrongly predicted concept at test time and the prediction is recomputed; this is called an _____."
+    back: "intervention"
+
+  # --- concept-embedding-model -----------------------------------------------
+  - id: concept-embedding-model-t2m
+    kind: term_to_meaning
+    conceptId: concept-embedding-model
+    front: "Concept embedding model (CEM)"
+    back: |
+      A concept bottleneck model that gives each concept a learned vector (a mix of an "on" and an
+      "off" embedding, weighted by the concept's probability) instead of one number, recovering
+      accuracy while keeping concept explanations and interventions.
+
+      *Analogy:* tick boxes with a notes field beside each one.
+  - id: concept-embedding-model-m2t
+    kind: meaning_to_term
+    conceptId: concept-embedding-model
+    front: "_____: an improved concept bottleneck design in which every named concept is passed on as a vector rather than a single probability, so more detail reaches the final prediction."
+    back: "Concept embedding model (CEM)"
+  - id: compare-concept-bottleneck-model-concept-embedding-model
+    kind: compare
+    pairIds: [concept-bottleneck-model, concept-embedding-model]
+    front: "Concept bottleneck model vs concept embedding model: what is the difference?"
+    back: |
+      Both route predictions through human-named concepts and allow expert corrections. A **CBM** passes
+      one number per concept, so missing information costs accuracy. A **CEM** passes a learned vector
+      per concept (mixed by the concept's probability), so extra detail gets through and accuracy is
+      usually close to a plain network, at the price of some unnamed numbers.
+
+  # --- uncertainty-estimation ------------------------------------------------
+  - id: uncertainty-estimation-t2m
+    kind: term_to_meaning
+    conceptId: uncertainty-estimation
+    front: "Uncertainty estimation"
+    back: |
+      Measuring how much to trust each prediction. Aleatoric uncertainty is noise in the data (more data
+      won't fix it); epistemic uncertainty is the model's missing knowledge (more data will). Common
+      methods: ensembles and Monte Carlo dropout, measuring disagreement.
+
+      *Analogy:* five doctors who agree, agree it's ambiguous, or disagree wildly.
+  - id: uncertainty-estimation-m2t
+    kind: meaning_to_term
+    conceptId: uncertainty-estimation
+    front: "_____: attaching to each prediction a measure of how far it can be trusted, and splitting that doubt into noise in the data versus the model's lack of knowledge."
+    back: "Uncertainty estimation"
+  - id: uncertainty-estimation-cloze
+    kind: cloze
+    conceptId: uncertainty-estimation
+    front: "Uncertainty caused by noisy or ambiguous data, which more training data cannot remove, is called _____ uncertainty."
+    back: "aleatoric"
+  - id: compare-calibration-uncertainty-estimation
+    kind: compare
+    pairIds: [calibration, uncertainty-estimation]
+    front: "Model calibration vs uncertainty estimation: what is the difference?"
+    back: |
+      **Calibration** (Module 7) is an average property: of all predictions stated as 80%, are about 80%
+      right? **Uncertainty estimation** is about one prediction: how much should we trust this answer,
+      and is the doubt from noisy data or from the model's missing knowledge? Good uncertainty
+      estimates should themselves be calibrated.
+
+  # --- dataset-bias-fairness -------------------------------------------------
+  - id: dataset-bias-fairness-t2m
+    kind: term_to_meaning
+    conceptId: dataset-bias-fairness
+    front: "Dataset bias and fairness"
+    back: |
+      Dataset bias: training data misrepresent groups or the world (sampling bias, label bias, proxies),
+      so models learn skewed patterns. Fairness: checking that predictions don't systematically
+      disadvantage groups, using definitions such as demographic parity and equal opportunity, which
+      can conflict.
+
+      *Analogy:* a manager who learns "good employee" only from past hires.
+  - id: dataset-bias-fairness-m2t
+    kind: meaning_to_term
+    conceptId: dataset-bias-fairness
+    front: "_____: the problem of training data that skew toward some groups or encode past unfair decisions, and the competing ways of measuring whether a model treats groups equally."
+    back: "Dataset bias and fairness"
+  - id: dataset-bias-fairness-cloze
+    kind: cloze
+    conceptId: dataset-bias-fairness
+    front: "Equal opportunity requires the _____ (recall) to be the same in every group, while demographic parity requires the same approval rate."
+    back: "true positive rate"
+  - id: compare-class-imbalance-dataset-bias-fairness
+    kind: compare
+    pairIds: [class-imbalance, dataset-bias-fairness]
+    front: "Class imbalance vs dataset bias: what is the difference?"
+    back: |
+      **Class imbalance** (Module 4) is about the labels: one answer (say, fraud) is much rarer than the
+      others. **Dataset bias** is about who or what the data misrepresent: a group of people
+      under-sampled or labels that encode past unfairness. A dataset can have perfectly balanced
+      classes and still be badly biased.
+
+  # --- differential-privacy --------------------------------------------------
+  - id: differential-privacy-t2m
+    kind: term_to_meaning
+    conceptId: differential-privacy
+    front: "Differential privacy (DP)"
+    back: |
+      A guarantee that a released result or trained model would look almost the same with or without
+      any one person's data, achieved by adding calibrated random noise. Epsilon sets the strength:
+      smaller epsilon, more noise, more privacy. In training: DP-SGD (clip each example's gradient, add
+      Gaussian noise).
+
+      *Analogy:* survey answers hidden behind a secret coin flip.
+  - id: differential-privacy-m2t
+    kind: meaning_to_term
+    conceptId: differential-privacy
+    front: "_____: a mathematical promise, controlled by a parameter epsilon, that adding or removing one person's record barely changes the probability of any output, achieved with carefully sized noise."
+    back: "Differential privacy (DP)"
+  - id: differential-privacy-cloze
+    kind: cloze
+    conceptId: differential-privacy
+    front: "In differential privacy, a smaller epsilon means _____ noise and stronger privacy."
+    back: "more"
+  - id: compare-differential-privacy-federated-learning
+    kind: compare
+    pairIds: [differential-privacy, federated-learning]
+    front: "Differential privacy vs federated learning: what is the difference?"
+    back: |
+      **Federated learning** is a training setup: raw data stay on devices and only model updates
+      travel. It does not by itself guarantee privacy, because updates can leak information.
+      **Differential privacy** is a mathematical guarantee, achieved with noise, that outputs reveal
+      little about any one person. They are often combined: FL with noisy, clipped updates.
+
+  # --- federated-learning ----------------------------------------------------
+  - id: federated-learning-t2m
+    kind: term_to_meaning
+    conceptId: federated-learning
+    front: "Federated learning (FL)"
+    back: |
+      Training a shared model across devices or organisations that keep their data: each client trains
+      locally, sends only its updated model, and a server takes a weighted average (FedAvg) and sends
+      it back, round after round.
+
+      *Analogy:* kitchens that mail recipe edits to head office but never share their ingredients.
+  - id: federated-learning-m2t
+    kind: meaning_to_term
+    conceptId: federated-learning
+    front: "_____: a way to train one model on data spread across many phones or hospitals, where each trains locally and a server averages their updated weights, so raw data never move."
+    back: "Federated learning (FL)"
+  - id: federated-learning-cloze
+    kind: cloze
+    conceptId: federated-learning
+    front: "In FedAvg, the server averages client models weighted by each client's number of _____."
+    back: "training examples"
+  - id: compare-distributed-data-parallel-federated-learning
+    kind: compare
+    pairIds: [distributed-data-parallel, federated-learning]
+    front: "DDP vs federated learning: what is the difference?"
+    back: |
+      Both average work from many workers. **DDP** (Module 9) runs in one data centre, splits data evenly
+      on purpose, and averages gradients after every step for speed. **Federated learning** works with
+      data that already live apart (phones, hospitals) and must stay there, averages whole models after
+      several local epochs, and copes with uneven data and clients dropping out.
+
+  # --- personalized-fl -------------------------------------------------------
+  - id: personalized-fl-t2m
+    kind: term_to_meaning
+    conceptId: personalized-fl
+    front: "Personalized federated learning (PFL)"
+    back: |
+      Federated learning in which clients still train together but each ends up with its own adapted
+      model (local fine-tuning, shared body with a personal head, clustering), because their data
+      differ too much for one shared model.
+
+      *Analogy:* a cooking school where everyone learns shared techniques, then adjusts recipes to
+      their own family.
+  - id: personalized-fl-m2t
+    kind: meaning_to_term
+    conceptId: personalized-fl
+    front: "_____: a variant of collaborative on-device training where each participant keeps a model specialised to its own data, while still learning from everyone."
+    back: "Personalized federated learning (PFL)"
+  - id: compare-federated-learning-personalized-fl
+    kind: compare
+    pairIds: [federated-learning, personalized-fl]
+    front: "Federated learning vs personalized federated learning: what is the difference?"
+    back: |
+      **Plain FL** ends with one shared model for every client. **Personalized FL** still trains
+      together but gives each client its own version, for example by fine-tuning locally or keeping a
+      personal final layer, because non-IID data make one model a poor fit for everyone.
+
+questions:
+  # ===========================================================================
+  # interpretability
+  # ===========================================================================
+  - id: interpretability-mcq-1
+    type: mcq
+    conceptIds: [interpretability]
+    quickCheck: true
+    prompt: "An image classifier scores 95% on its test set. Why might you still want to interpret it?"
+    options:
+      - text: "Interpretation raises the test accuracy above 95%"
+        explanation: "Explaining a model does not change its predictions or its accuracy. It shows you why it predicts what it does."
+      - text: "It could be right for the wrong reasons, such as using the background, and only understanding its reasoning would reveal that"
+        explanation: "Correct. A shortcut like 'snow means wolf' can score well on a test set drawn from the same data, then fail in the real world."
+      - text: "A 95% model cannot be deployed until every weight has a name"
+        explanation: "No such rule exists, and deep networks' weights never have names. Interpretability aims for a human-readable account, not named weights."
+      - text: "Interpretation removes the need for a test set"
+        explanation: "Explanations complement measurement; they do not replace it. You still need test data to measure accuracy."
+    correctIndex: 1
+  - id: interpretability-recall
+    type: recall_term
+    conceptIds: [interpretability]
+    prompt: "What is the general name for how well people can understand why a model produced a given prediction?"
+    acceptedAnswers: ["explainable artificial intelligence", "model explainability"]
+
+  # ===========================================================================
+  # saliency-map
+  # ===========================================================================
+  - id: saliency-map-mcq-1
+    type: mcq
+    conceptIds: [saliency-map]
+    quickCheck: true
+    prompt: "What does a bright spot on a gradient saliency map for the class 'dog' tell you?"
+    options:
+      - text: "That pixel is one of the brightest pixels in the photo"
+        explanation: "Saliency is about the model's sensitivity, not the photo's brightness. A dark pixel can be very salient."
+      - text: "That pixel definitely caused the model to say 'dog'"
+        explanation: "Too strong. The map shows sensitivity to tiny changes, which hints at importance but is not proof of cause."
+      - text: "That pixel belongs to the dog, according to a segmentation model"
+        explanation: "A saliency map is not a segmentation. It can light up the background if the model relies on it."
+      - text: "A small change to that pixel would change the model's 'dog' score a lot"
+        explanation: "Correct. The map is the size of the gradient of the class score with respect to each pixel."
+    correctIndex: 3
+  - id: saliency-map-mcq-2
+    type: mcq
+    conceptIds: [saliency-map]
+    prompt: "How does computing a saliency map differ from a normal training step, in terms of Module 8's backpropagation?"
+    options:
+      - text: "It backpropagates the class score all the way to the input pixels and leaves the weights unchanged"
+        explanation: "Correct. Training uses the gradient with respect to the weights to update them; saliency uses the gradient with respect to the input to probe the model."
+      - text: "It skips backpropagation and compares neighbouring pixels' brightness"
+        explanation: "That is an image gradient (Module 14), which describes the image, not the model."
+      - text: "It updates the weights so the class score rises, then shows which weights moved most"
+        explanation: "Nothing is updated. The weights stay fixed, and the result is one value per pixel, not per weight."
+      - text: "It runs the forward pass only and reads off the attention weights"
+        explanation: "Attention weights are a different (and weaker) guide. A gradient saliency map needs a backward pass."
+    correctIndex: 0
+  - id: saliency-map-recall
+    type: recall_term
+    conceptIds: [saliency-map]
+    prompt: "What do we call the per-pixel heatmap showing how sensitive an image classifier's class score is to each input pixel?"
+    acceptedAnswers: ["saliency", "gradient saliency"]
+  - id: saliency-map-scenario
+    type: scenario
+    conceptIds: [saliency-map]
+    prompt: "Your wolf-vs-husky classifier is highly accurate, but you suspect it is using the snowy background rather than the animal. You want a quick look at which image regions drive its decisions on a few photos. What do you try first?"
+    options:
+      - text: "Compute the confusion matrix on the test set"
+        explanation: "It shows which classes get mixed up, but not which pixels the model relied on."
+      - text: "Retrain the model as a concept bottleneck model"
+        explanation: "That would need concept labels and a new model. You want a quick check of the existing one."
+      - text: "Compute saliency maps for the photos and see whether they light up the snow or the animal"
+        explanation: "Correct. A saliency map shows per pixel what the class score is sensitive to, a fast way to spot a background shortcut."
+      - text: "Run edge detection on the photos to see where the animal's outline is"
+        explanation: "Edge detection describes the photo, not the model. It cannot tell you what the classifier used."
+    correctIndex: 2
+  - id: saliency-map-explain
+    type: explain
+    conceptIds: [saliency-map]
+    prompt: "Explain how a gradient saliency map is computed and give two reasons not to take one at face value."
+    modelAnswer: "Run the image through the network and take the score for the class of interest, usually its logit. Backpropagate that score all the way to the input, with the weights fixed, to get its gradient with respect to every pixel: how much the score would change per tiny change in that pixel. Take absolute values (the max over colour channels) and display them as a heatmap. Bright regions are where the model is most sensitive. Cautions: raw gradients are noisy (SmoothGrad and Grad-CAM help); they only measure tiny changes, so where a ReLU is off or the score has levelled out the gradient is zero even if the pixel matters; and some saliency methods have been shown to give similar maps even for scrambled models, so a map is a hint, not proof."
+    rubric:
+      - "Says it uses the gradient of the class score with respect to the input pixels (not the weights)"
+      - "Says the gradient is obtained by backpropagating to the input, with the model unchanged"
+      - "Says absolute values are displayed as a heatmap where bright means high sensitivity"
+      - "Gives a limit: noisy maps, or zero gradients where a unit is switched off or saturated (local only)"
+      - "Notes maps may not be faithful to the model, so they are hints rather than proof"
+
+  # ===========================================================================
+  # concept-bottleneck-model
+  # ===========================================================================
+  - id: concept-bottleneck-model-mcq-1
+    type: mcq
+    conceptIds: [concept-bottleneck-model]
+    quickCheck: true
+    prompt: "What makes a concept bottleneck model interpretable?"
+    options:
+      - text: "It produces a saliency heatmap alongside each prediction"
+        explanation: "That is a post-hoc explanation method. A CBM's explanation comes from its structure."
+      - text: "Its final answer is computed only from a middle layer of human-named concepts, which people can read and correct"
+        explanation: "Correct. You can see which concepts led to the answer, and fix a wrong one."
+      - text: "It has very few weights, so each weight can be read"
+        explanation: "A CBM's concept predictor can be a large network. Interpretability comes from the concept layer, not from size."
+      - text: "It compresses the input into a small code of unnamed numbers"
+        explanation: "That is an autoencoder's bottleneck (Module 10). A CBM's bottleneck numbers each have a human-chosen name."
+    correctIndex: 1
+  - id: concept-bottleneck-model-mcq-2
+    type: mcq
+    conceptIds: [concept-bottleneck-model]
+    prompt: "Both a CBM and Module 10's autoencoder squeeze information through a narrow middle layer. What is the key difference between those middle layers?"
+    options:
+      - text: "The autoencoder's middle layer is wider, so it is called a bottleneck only loosely"
+        explanation: "Width is not the difference; both are narrow on purpose. What differs is what the numbers mean."
+      - text: "The CBM's middle layer is fixed by hand and never trained"
+        explanation: "The concept predictor is trained, using concept labels. The concepts' names are fixed by people, not their values."
+      - text: "The autoencoder's middle layer is used for classification, the CBM's for reconstruction"
+        explanation: "It is roughly the other way round: an autoencoder reconstructs its input; a CBM predicts a label."
+      - text: "Each number in the CBM's layer is a named, human-checkable concept trained against concept labels; the autoencoder's code is unnamed numbers the network invents"
+        explanation: "Correct. Naming and supervising the middle layer is what turns a bottleneck into an explanation."
+    correctIndex: 3
+  - id: concept-bottleneck-model-recall
+    type: recall_term
+    conceptIds: [concept-bottleneck-model]
+    prompt: "What do we call a model that must first predict human-named attributes, such as 'has a crest', and then predicts its final answer only from those attributes?"
+    acceptedAnswers: ["concept bottleneck", "concept bottleneck network"]
+  - id: concept-bottleneck-model-scenario
+    type: scenario
+    conceptIds: [concept-bottleneck-model]
+    prompt: "Radiologists want a knee X-ray model that grades arthritis and lets them correct its reasoning: if it misjudges, say, the joint space narrowing, they want to fix that finding and see the grade update. They can label such findings on the training images. Which design fits?"
+    options:
+      - text: "A concept bottleneck model that predicts the findings first, then the grade from them"
+        explanation: "Correct. The findings are the concepts; radiologists can overwrite a wrong one and the grade is recomputed."
+      - text: "A standard CNN classifier with a saliency map on each prediction"
+        explanation: "A saliency map shows sensitive pixels but gives no handle to correct a specific finding and update the grade."
+      - text: "An autoencoder whose bottleneck code is fed to a classifier"
+        explanation: "The code's numbers have no names, so radiologists could not find or fix 'joint space narrowing' in it."
+      - text: "A larger CNN trained longer to raise accuracy"
+        explanation: "Accuracy might rise, but it offers no readable reasoning to correct."
+    correctIndex: 0
+  - id: concept-bottleneck-model-explain
+    type: explain
+    conceptIds: [concept-bottleneck-model]
+    prompt: "Explain how a concept bottleneck model works, what you gain from it, and what it costs."
+    modelAnswer: "A CBM splits prediction in two. A concept predictor, such as a CNN, maps the input to scores for human-named concepts (red wings, crest), trained with concept labels. A label predictor, often a simple linear layer, then predicts the answer from those concept scores alone: the concepts are a bottleneck everything must pass through. You gain built-in explanations (the answer is due to these concepts) and interventions: an expert can overwrite a wrong concept at test time and the prediction updates. The costs are that every training example needs concept labels, and that if the concepts miss information the task needs, accuracy can fall below an end-to-end network. Soft concept scores can also leak extra information, weakening the explanation."
+    rubric:
+      - "Describes two stages: input to human-named concepts, then concepts to the final answer"
+      - "Says the final predictor sees only the concepts (the bottleneck), and concepts are trained with concept labels"
+      - "Mentions test-time interventions: an expert corrects a concept and the prediction changes"
+      - "Names the accuracy cost when the concept set is incomplete"
+      - "Names the cost of collecting concept labels (or the leakage problem)"
+
+  # ===========================================================================
+  # concept-embedding-model
+  # ===========================================================================
+  - id: concept-embedding-model-mcq-1
+    type: mcq
+    conceptIds: [concept-embedding-model]
+    quickCheck: true
+    prompt: "What problem with concept bottleneck models do concept embedding models address, and how?"
+    options:
+      - text: "CBMs need concept labels; CEMs learn concepts without any labels"
+        explanation: "CEMs still need concept labels to train the concept probabilities."
+      - text: "CBMs cannot be corrected by experts; CEMs add interventions"
+        explanation: "CBMs already support interventions. CEMs keep them."
+      - text: "One number per concept can lose information and accuracy; CEMs pass a learned vector per concept"
+        explanation: "Correct. The vector carries detail beyond yes or no, while the concept probability stays readable."
+      - text: "CBMs are too slow; CEMs remove the concept layer to speed up inference"
+        explanation: "CEMs keep the concept layer; removing it would remove the interpretability."
+    correctIndex: 2
+  - id: concept-embedding-model-recall
+    type: recall_term
+    conceptIds: [concept-embedding-model]
+    prompt: "What do we call the improved concept bottleneck design that passes each named concept on as a learned vector instead of a single number?"
+    acceptedAnswers: ["concept embedding", "concept embedding network"]
+
+  # ===========================================================================
+  # uncertainty-estimation
+  # ===========================================================================
+  - id: uncertainty-estimation-mcq-1
+    type: mcq
+    conceptIds: [uncertainty-estimation]
+    quickCheck: true
+    prompt: "Five models trained on the same data are shown a strange new image. Their 'cat' probabilities are 0.95, 0.10, 0.85, 0.20 and 0.40. What does this suggest?"
+    options:
+      - text: "The image itself is ambiguous, so more training data would not help"
+        explanation: "If the image were simply ambiguous, the models would tend to agree on something near 50%. Here they disagree strongly."
+      - text: "The models are confident, because two of them gave very high scores"
+        explanation: "A few high scores do not make the group confident; the wide spread is the signal."
+      - text: "The models are well calibrated on this image"
+        explanation: "Calibration is checked over many predictions, not read off one image's spread."
+      - text: "The image is unlike their training data: they lack knowledge here, and more such data would help"
+        explanation: "Correct. Strong disagreement signals epistemic uncertainty, which more data in this region reduces."
+    correctIndex: 3
+  - id: uncertainty-estimation-mcq-2
+    type: mcq
+    conceptIds: [uncertainty-estimation]
+    prompt: "How does Monte Carlo dropout use Module 8's dropout to estimate uncertainty?"
+    options:
+      - text: "It turns dropout off at inference so the prediction is exact, then reports the softmax score as the uncertainty"
+        explanation: "That is normal inference. A single softmax score can be confidently wrong and gives no spread to measure."
+      - text: "It keeps dropout on at inference, runs the input many times with different random sub-networks, and measures how much the outputs vary"
+        explanation: "Correct. Each run is like a different ensemble member, so the spread estimates uncertainty cheaply."
+      - text: "It raises the dropout rate during training until the model stops being overconfident"
+        explanation: "More dropout regularizes training but does not, by itself, give a per-prediction uncertainty."
+      - text: "It drops random training examples and retrains many times"
+        explanation: "That is closer to bagging (Module 6). MC dropout drops neurons at inference, with no retraining."
+    correctIndex: 1
+  - id: uncertainty-estimation-recall
+    type: recall_term
+    conceptIds: [uncertainty-estimation]
+    prompt: "What is the name for measuring how much each of a model's predictions should be trusted, including separating data noise from missing knowledge?"
+    acceptedAnswers: ["uncertainty estimate", "estimating uncertainty", "predictive uncertainty"]
+  - id: uncertainty-estimation-scenario
+    type: scenario
+    conceptIds: [uncertainty-estimation]
+    prompt: "A skin-lesion classifier will be used in clinics. You want it to flag images it should not be trusted on, such as unusual lesion types it never saw in training, so a doctor reviews them. What do you add?"
+    options:
+      - text: "Uncertainty estimation, such as a deep ensemble, flagging images where members disagree"
+        explanation: "Correct. Disagreement signals epistemic uncertainty, which is highest on inputs unlike the training data."
+      - text: "Flag any image whose top softmax score is below 0.5"
+        explanation: "Networks can give very high softmax scores to unfamiliar inputs, so many risky images would not be flagged."
+      - text: "Recalibrate the model so its 80% predictions are right 80% of the time"
+        explanation: "Calibration helps on average over familiar data, but does not reliably flag individual unfamiliar images."
+      - text: "Report the model's overall test accuracy next to each prediction"
+        explanation: "The same overall number for every image says nothing about whether this particular image is trustworthy."
+    correctIndex: 0
+  - id: uncertainty-estimation-explain
+    type: explain
+    conceptIds: [uncertainty-estimation]
+    prompt: "Explain the two kinds of uncertainty a model can have and how ensembles or Monte Carlo dropout estimate them."
+    modelAnswer: "Aleatoric uncertainty comes from the data itself: a blurry image or labels experts disagree on. More data does not remove it. Epistemic uncertainty is the model's lack of knowledge, largest on inputs unlike the training data, and more data there reduces it. A softmax score alone mixes these and can be confidently wrong on unfamiliar inputs. A deep ensemble trains several networks from different random starts; Monte Carlo dropout keeps dropout on at inference and runs the input many times. Average their predictions for the answer. If the members disagree, that is epistemic uncertainty; if they all agree the answer is near 50/50, that is aleatoric. Using entropy, total uncertainty is the entropy of the average prediction, aleatoric is the average of members' entropies, and epistemic is the difference. These approximate the Bayesian idea of averaging over many plausible weight settings, which Gaussian processes do exactly."
+    rubric:
+      - "Defines aleatoric uncertainty as noise in the data that more data cannot remove"
+      - "Defines epistemic uncertainty as missing knowledge, high far from the training data, reducible with more data"
+      - "Describes ensembles or MC dropout as producing several predictions for one input"
+      - "Says disagreement between members signals epistemic uncertainty, while agreement on an uncertain answer signals aleatoric"
+      - "Notes that a single softmax score can be confidently wrong, which is why these methods are needed"
+
+  # ===========================================================================
+  # dataset-bias-fairness
+  # ===========================================================================
+  - id: dataset-bias-fairness-mcq-1
+    type: mcq
+    conceptIds: [dataset-bias-fairness]
+    quickCheck: true
+    prompt: "A hiring model is trained on ten years of past hiring decisions, and the company rarely hired women for engineering roles back then. Why might the model treat women unfairly even if gender is removed from its inputs?"
+    options:
+      - text: "Removing gender makes the dataset too small to train on"
+        explanation: "Dropping one column barely changes the dataset's size. The problem is what the remaining data encode."
+      - text: "The labels reflect past biased decisions, and other features can stand in for gender, so the model can learn the old pattern anyway"
+        explanation: "Correct. Label bias plus proxies (such as clubs or schools that correlate with gender) let the bias survive."
+      - text: "The model needs more epochs; with enough training, bias disappears"
+        explanation: "Longer training fits the biased labels more closely, not less."
+      - text: "The classes are imbalanced, which is the only source of unfairness"
+        explanation: "Class imbalance is about how often each answer appears; this is label bias, a different problem."
+    correctIndex: 1
+  - id: dataset-bias-fairness-mcq-2
+    type: mcq
+    conceptIds: [dataset-bias-fairness]
+    prompt: "Group A has 50% qualified applicants and Group B has 20%. A perfect model approves exactly the qualified people in both groups. Which fairness definitions does it satisfy?"
+    options:
+      - text: "Both demographic parity and equal opportunity"
+        explanation: "Approval rates are 50% vs 20%, so demographic parity fails."
+      - text: "Demographic parity only"
+        explanation: "Demographic parity needs equal approval rates; 50% and 20% differ."
+      - text: "Equal opportunity only: recall is 100% in both groups, but approval rates differ"
+        explanation: "Correct. Equal opportunity compares recall among the qualified (Module 7); demographic parity compares approval rates, which follow the different base rates."
+      - text: "Neither, because a perfect model cannot be fair"
+        explanation: "It satisfies equal opportunity exactly. The point is that definitions conflict when base rates differ."
+    correctIndex: 2
+  - id: dataset-bias-fairness-recall
+    type: recall_term
+    conceptIds: [dataset-bias-fairness]
+    prompt: "What is the name for the topic covering skewed training data (sampling, label and proxy problems) and the competing measures of whether a model treats groups of people equally?"
+    acceptedAnswers: ["dataset bias", "fairness", "bias and fairness", "data bias and fairness"]
+  - id: dataset-bias-fairness-scenario
+    type: scenario
+    conceptIds: [dataset-bias-fairness]
+    prompt: "A face-unlock feature works well overall, but users with darker skin report it often fails for them. The training photos came mostly from lighter-skinned volunteers. What is the most likely cause, and the first thing to check?"
+    options:
+      - text: "Class imbalance between 'match' and 'no match' pairs; rebalance the classes"
+        explanation: "Match and no-match pairs may be balanced already; the complaint is about one group of people, not one answer."
+      - text: "Overfitting; add more dropout"
+        explanation: "Overfitting would hurt unseen data generally, not one specific group, and dropout does not fix missing data."
+      - text: "Label bias from past human decisions; relabel the photos"
+        explanation: "There is no sign the labels are wrong. The issue is who appears in the data."
+      - text: "Sampling bias; measure accuracy separately for each skin-tone group, then collect more representative data"
+        explanation: "Correct. Under-represented groups get worse performance, and per-group slices reveal it."
+    correctIndex: 3
+  - id: dataset-bias-fairness-explain
+    type: explain
+    conceptIds: [dataset-bias-fairness]
+    prompt: "Explain where dataset bias comes from and why choosing a fairness definition is a real decision."
+    modelAnswer: "Bias enters through the data. Sampling bias: some groups are under-represented, so the model works worse for them. Label bias: labels record past human decisions, which may have been unfair, so the model learns to repeat them. Proxy or measurement bias: the label measures something other than the real goal, such as healthcare spending instead of need. Removing a sensitive attribute does not fix this, because other features act as proxies. Fairness is measured by comparing groups, for example demographic parity (equal approval rates) or equal opportunity (equal recall among the truly qualified). When groups have different base rates, these definitions conflict: even a perfect predictor satisfies equal opportunity but not demographic parity, and forcing equal approval rates breaks equal recall. So you must choose which kind of fairness matters for the context."
+    rubric:
+      - "Names sampling bias (under-represented groups get worse performance)"
+      - "Names label bias (labels encode past human decisions) or proxy/measurement bias"
+      - "Explains that removing the sensitive attribute does not help because other features act as proxies"
+      - "Defines two fairness metrics correctly, e.g. demographic parity (equal approval rates) and equal opportunity (equal recall among qualified)"
+      - "Explains that these conflict when base rates differ, so a choice must be made"
+
+  # ===========================================================================
+  # differential-privacy
+  # ===========================================================================
+  - id: differential-privacy-mcq-1
+    type: mcq
+    conceptIds: [differential-privacy]
+    quickCheck: true
+    prompt: "What does differential privacy promise?"
+    options:
+      - text: "Results would be almost the same whether or not any one person's data was included, so they reveal little about that person"
+        explanation: "Correct. That is the core guarantee, achieved by adding carefully sized random noise."
+      - text: "Names and ID numbers are removed before the data are used"
+        explanation: "That is anonymization, which can often be undone by combining fields. DP is a guarantee about outputs, not a cleaning step."
+      - text: "The data never leave the device that collected them"
+        explanation: "That describes federated learning, which does not by itself guarantee privacy."
+      - text: "Results are exact, but only authorized people can see them"
+        explanation: "That is access control. DP results are deliberately noisy, and the guarantee holds no matter who sees them."
+    correctIndex: 0
+  - id: differential-privacy-mcq-2
+    type: mcq
+    conceptIds: [differential-privacy]
+    prompt: "In DP-SGD, why is each example's gradient clipped before noise is added, echoing Module 9's gradient clipping?"
+    options:
+      - text: "To prevent exploding gradients, exactly as in ordinary training"
+        explanation: "Ordinary clipping caps the whole batch's gradient for stability. DP-SGD caps each example's gradient for a different reason."
+      - text: "To make the gradients exact so no noise is needed"
+        explanation: "Clipping changes the gradients; it does not remove the need for noise."
+      - text: "To bound how much any one person can move the model, so a fixed amount of noise is enough to hide each person"
+        explanation: "Correct. Clipping sets the sensitivity; the noise is scaled to that cap."
+      - text: "To remove outliers from the dataset before training"
+        explanation: "No examples are removed. Each example's influence is capped, not deleted."
+    correctIndex: 2
+  - id: differential-privacy-recall
+    type: recall_term
+    conceptIds: [differential-privacy]
+    prompt: "What do we call the mathematical guarantee, tuned by epsilon, that an analysis's output barely changes when any one person's record is added or removed?"
+    acceptedAnswers: ["differentially private", "epsilon differential privacy"]
+  - id: differential-privacy-scenario
+    type: scenario
+    conceptIds: [differential-privacy]
+    prompt: "A health agency wants to publish a model trained on patient records and must ensure no one can learn much about any individual patient from the model, even an attacker who knows everyone else's records. What should it use?"
+    options:
+      - text: "Remove names and addresses from the records before training"
+        explanation: "Anonymized records can often be re-identified, and the model may still memorize details. This gives no guarantee against such an attacker."
+      - text: "Train with differential privacy, such as DP-SGD with a chosen epsilon"
+        explanation: "Correct. DP bounds how much any one patient can change the model, even against an attacker who knows all the other records."
+      - text: "Train with federated learning across hospitals"
+        explanation: "FL keeps data in each hospital, but the final model and its updates can still leak information. It is not a guarantee on its own."
+      - text: "Use a larger model so each patient's influence is diluted"
+        explanation: "Larger models tend to memorize more, not less."
+    correctIndex: 1
+  - id: differential-privacy-explain
+    type: explain
+    conceptIds: [differential-privacy]
+    prompt: "Explain what differential privacy guarantees, how noise achieves it, and what epsilon controls."
+    modelAnswer: "Differential privacy compares two datasets that differ in one person's record. A randomized method is epsilon-differentially private if the probability of any output changes by at most a factor of e to the epsilon between the two. So whatever is released reveals little about whether any individual was in the data. It is achieved by adding noise scaled to the sensitivity, the most one person can change the true answer, divided by epsilon, as in the Laplace mechanism for counts. In training, DP-SGD clips each example's gradient to bound its influence, then adds Gaussian noise. Smaller epsilon means more noise and stronger privacy but lower accuracy. Each extra release spends more of the privacy budget, and the guarantee protects individuals, not population-level facts."
+    rubric:
+      - "States the guarantee: output distribution almost the same with or without any one person's data"
+      - "Explains noise is scaled to sensitivity (how much one person can change the result)"
+      - "Says smaller epsilon means more noise and stronger privacy, at a cost in accuracy"
+      - "Describes DP-SGD: clip each example's gradient, then add Gaussian noise"
+      - "Mentions a caveat: privacy budget adds up across releases, or it protects individuals, not population facts"
+
+  # ===========================================================================
+  # federated-learning
+  # ===========================================================================
+  - id: federated-learning-mcq-1
+    type: mcq
+    conceptIds: [federated-learning]
+    quickCheck: true
+    prompt: "In federated learning, what do participants send to the central server?"
+    options:
+      - text: "Their raw training data, encrypted"
+        explanation: "The point of federated learning is that raw data stay with their owners, encrypted or not."
+      - text: "Their model's predictions on a shared test set"
+        explanation: "Predictions are not what gets averaged. Clients send the model they trained."
+      - text: "A summary of their data, such as the mean of each feature"
+        explanation: "Feature summaries are not used to build the model. Clients send updated weights."
+      - text: "Their locally updated model weights (or the changes), which the server averages"
+        explanation: "Correct. The server takes a weighted average of the clients' models and sends the result back for the next round."
+    correctIndex: 3
+  - id: federated-learning-mcq-2
+    type: mcq
+    conceptIds: [federated-learning]
+    prompt: "Both Module 9's DDP and federated learning average across many workers. Which difference matters most?"
+    options:
+      - text: "DDP averages models only at the end of training; FL averages after every step"
+        explanation: "It is roughly reversed: DDP averages gradients every step; FL averages after several local epochs."
+      - text: "DDP splits data on purpose inside one data centre and averages gradients every step; FL works on data that already live apart and must stay there, averaging models after local training"
+        explanation: "Correct. That shift brings uneven (non-IID) data, slow networks and clients dropping out."
+      - text: "DDP keeps data private; FL shares it"
+        explanation: "DDP is not a privacy method at all; FL is the one designed to keep raw data local."
+      - text: "FL needs every client to hold the same amount of data; DDP does not"
+        explanation: "FL handles very uneven amounts, which is why the average is weighted by examples."
+    correctIndex: 1
+  - id: federated-learning-recall
+    type: recall_term
+    conceptIds: [federated-learning]
+    prompt: "What do we call training a shared model across many phones or hospitals that keep their own data, with a server averaging their locally trained weights each round?"
+    acceptedAnswers: ["federated training", "FedAvg", "federated averaging"]
+  - id: federated-learning-scenario
+    type: scenario
+    conceptIds: [federated-learning]
+    prompt: "Five hospitals want to train a tumour-detection model together. Laws forbid moving patient scans outside each hospital, but they can exchange model files. What approach fits?"
+    options:
+      - text: "Distributed Data Parallel across the hospitals' GPUs"
+        explanation: "DDP assumes data you can split freely inside one cluster, and synchronizes every step over fast links. Neither holds here."
+      - text: "Pool all scans in a cloud bucket after removing names"
+        explanation: "Moving the scans is exactly what the law forbids, and anonymization is not a strong protection."
+      - text: "Federated learning: each hospital trains locally and a server averages the model updates each round"
+        explanation: "Correct. Scans stay in each hospital; only model updates travel, ideally with secure aggregation or differential privacy added."
+      - text: "Each hospital trains its own model and they pick the most accurate one"
+        explanation: "Then four hospitals' data go unused. FL lets every hospital's data improve one shared model."
+    correctIndex: 2
+  - id: federated-learning-explain
+    type: explain
+    conceptIds: [federated-learning]
+    prompt: "Explain how Federated Averaging works, how it differs from DDP, and why federated learning alone is not a privacy guarantee."
+    modelAnswer: "Each round, a server sends the current shared weights to a sample of clients, such as phones or hospitals. Each client trains for a few epochs of SGD on its own data and sends back its updated weights. The server averages them, weighting each by its number of examples, and sends the new model out for the next round. Raw data never leave the clients. Unlike DDP, which splits data evenly inside one data centre and averages gradients every step, FL works with data that already live apart: uneven, non-IID, over slow networks, with clients dropping out, so it averages less often. The updates are computed from private data and can leak information; training examples have sometimes been reconstructed from them. So FL is usually combined with secure aggregation or differential privacy."
+    rubric:
+      - "Describes a round: server sends weights, clients train locally on their own data, send updates back"
+      - "Says the server takes a weighted average by number of examples (FedAvg), repeated over many rounds"
+      - "Contrasts with DDP: one data centre, evenly split data, averaging every step"
+      - "Mentions non-IID or uneven client data as a challenge"
+      - "Explains that updates can leak information, so DP or secure aggregation is added"
+
+  # ===========================================================================
+  # personalized-fl
+  # ===========================================================================
+  - id: personalized-fl-mcq-1
+    type: mcq
+    conceptIds: [personalized-fl]
+    quickCheck: true
+    prompt: "Why would you choose personalized federated learning over plain federated learning?"
+    options:
+      - text: "Clients' data differ so much that one shared model fits many of them poorly, yet each has too little data to train alone"
+        explanation: "Correct. Personalized FL keeps the shared learning but adapts the model per client."
+      - text: "To stop clients sending any updates to the server"
+        explanation: "Clients still share updates; otherwise there would be no collaboration."
+      - text: "To guarantee privacy, which plain federated learning cannot do"
+        explanation: "Personalization is about fit, not privacy. Privacy guarantees come from differential privacy."
+      - text: "Because all clients have identical data, so one model is wasteful"
+        explanation: "With identical data one shared model would be ideal. Personalization helps when data differ."
+    correctIndex: 0
+  - id: personalized-fl-recall
+    type: recall_term
+    conceptIds: [personalized-fl]
+    prompt: "What do we call the variant of collaborative device-by-device training in which each participant ends up with a model specialised to its own data?"
+    acceptedAnswers: ["personalised FL", "personalized federated training"]

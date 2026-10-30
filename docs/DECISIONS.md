@@ -169,3 +169,14 @@ One line per judgment call. Newest at the bottom of each phase.
 - Notes that span several concepts are stored on each concept they describe (e.g. the one-stage detector line on SSD and RetinaNet; sub-bullets on their own concepts), joined with a blank line when a concept has notes in two files.
 - Part 4 cannot build on Part 6: GPU, bytes, wavelength, codec hardware and similar terms are explained in plain words where used and linked only via `related`.
 - Fact-check rulings: kept `homography` (any two photos of a scene are not related by a homography), `frame-cap` (a cap alone doesn't prevent tearing), the LiDAR "better than radar" correction on `lidar`, `radar` and `time-of-flight` (the same note line is shown on all three), and `isaac-lab`; downgraded `affine-transformation` (common loose use of "linear") and `screen-tearing` (incomplete, not wrong) to the explanations.
+
+## Phase 4: Content batch 5 (Part 5: Language, agents and generative AI)
+
+- Five modules written in parallel; the lead relayed a cross-module card warning (`compare-ai-agent-rl-agent` lives in Module 21) to the Module 23 writer mid-run.
+- Core share: M21 61%, M22 58%, M23 60%, M24 56%, M25 67%. Hard share 26-44% (M25's four hard concepts each have a real second layer).
+- Terms qualified for precise auto-linking: "AI agent" vs "Agent (reinforcement learning)"; RL basics as "State (RL)", "Action (RL)", "Reward (RL)", "Return (RL)", "Episode (RL)", "Environment (RL)", "Policy (RL)", "Advantage function"; "Prompt and system prompt"; "Search index"; "Faithfulness (groundedness)"; "Dataset bias and fairness"; "Personalized federated learning (PFL)".
+- Alias ownership: "SFT"/"supervised fine-tuning"/"instruction fine-tuning" belong to `instruction-tuning`; "ANN" to approximate nearest neighbour search; "tool calling" to `function-calling`; "action space" to `decision-space`; acronym plurals "VAEs"/"GANs" are aliases (case-sensitive linking).
+- The PRD's RLHF and GRPO "incomplete" notes are expanded in the explanations without callouts; the GAN-training and diffusion-examples corrections repeat on each concept that displays the same wrong note line (`gan`/`nash-equilibrium`, `diffusion-model`/`ddpm`).
+- "Perplexity" auto-links Module 10's t-SNE perplexity setting on purpose (same formula); the page explains the two uses.
+- Fact-check rulings: the extra `rlvr` correction was downgraded ("regular RL" in the note is shorthand for RLHF-style training; the learner's chess note shows they know environments give rewards); Modules 21, 22 and 25 notes stay correction-free apart from the PRD's function-calling correction.
+- Module 22's faithfulness wording follows Module 21's split of hallucination into factual vs faithfulness kinds, so the two modules agree.

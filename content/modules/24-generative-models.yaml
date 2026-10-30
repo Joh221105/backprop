@@ -1,0 +1,2501 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 24: Generative models.
+# How networks learn what data looks like well enough to make new examples.
+# Lessons: (1) generative models, VAEs and GANs, (2) diffusion models, (3) energy and score: the
+# theory behind diffusion, (4) text-to-image systems, image editing and evaluation.
+# Running example in lessons 2 and 4: one pixel scaled to the range -1 to 1, noised with the DDPM
+# linear schedule (1,000 steps, beta from 0.0001 to 0.02); latents of 64 x 64 x 4 for 512 x 512 images.
+
+moduleId: gen-models
+
+lessons:
+  - id: gen-models-1
+    moduleId: gen-models
+    title: "Generative models: VAEs and GANs"
+    order: 1
+    conceptIds: [generative-vs-discriminative, vae, gan, nash-equilibrium, mode-collapse]
+  - id: gen-models-2
+    moduleId: gen-models
+    title: "Diffusion models: from noise to image"
+    order: 2
+    conceptIds: [diffusion-model, noise-schedule, ddpm, sampling-steps]
+  - id: gen-models-3
+    moduleId: gen-models
+    title: "Energy and score: the theory behind diffusion"
+    order: 3
+    conceptIds: [energy-based-model, score-function, score-based-generative-model]
+  - id: gen-models-4
+    moduleId: gen-models
+    title: "Text-to-image, image editing and measuring quality"
+    order: 4
+    conceptIds: [latent-diffusion, classifier-free-guidance, text-to-image, image-inpainting, super-resolution, fid]
+
+concepts:
+  # ===========================================================================
+  # Lesson 1: Generative models: VAEs and GANs
+  # ===========================================================================
+  - id: generative-vs-discriminative
+    term: "Generative vs discriminative models"
+    aliases: ["generative model", "discriminative model"]
+    lessonId: gen-models-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [probability-distribution, conditional-probability, bayes-rule, logistic-regression]
+    related: [vae, gan, diffusion-model, text-to-image, llm, next-token-prediction]
+    compareWith: []
+    bridges:
+      - conceptId: logistic-regression
+        relation: contrasts
+        sentence: "Logistic regression (Module 6) is the classic discriminative model: it learns the probability of a label given an input, and nothing about what inputs look like."
+      - conceptId: bayes-rule
+        relation: extends
+        sentence: "A generative classifier learns how each class produces inputs, then flips that around with Bayes' rule (Module 3) to get the probability of the label."
+    definition: "A discriminative model learns to tell inputs apart: the probability of a label given an input. A generative model learns what the data itself looks like, its probability distribution, so it can judge how typical an input is and create new examples."
+    analogy: "An art critic can tell a Monet from a Van Gogh by spotting a few telltale brushstrokes, but cannot paint either. A forger has studied how each painter works so thoroughly that they can paint a brand-new 'Monet'. The critic learned the boundary between styles; the forger learned each whole style."
+    analogyLimit: "Critic and forger are different people with different skills. A generative model can also classify, by asking which class makes the input most likely, and the line blurs in practice: a large language model is generative but is often used to answer classification questions."
+    simpleExplanation: null
+    deepExplanation: |
+      Most models so far were **discriminative**. Logistic regression (Module 6) or an image classifier
+      learns $p(y \mid x)$: the probability of label $y$ given input $x$ (the bar reads "given",
+      Module 3). It only has to find the boundary between classes. It never learns what a cat photo
+      looks like as a whole.
+
+      A **generative** model learns the distribution of the data itself: $p(x)$, or $p(x \mid y)$ for
+      each label (how class $y$ produces inputs). That is much harder, because an image has thousands or
+      millions of numbers that all have to fit together. In return, it can:
+
+      - **sample:** draw brand-new examples from the distribution (new faces, new sentences);
+      - **score:** say how typical an input is, which helps spot outliers;
+      - **classify:** combine $p(x \mid y)$ with each class's prior $p(y)$ using Bayes' rule.
+
+      Generating images, audio or text is exactly sampling from a learned $p(x)$. This module covers the
+      main deep-learning families for doing it: VAEs, GANs, energy-based models and diffusion models.
+      Large language models (Module 21) are generative too: they learn the distribution of text one
+      token at a time.
+
+      Rule of thumb: if you only need a label, a discriminative model is simpler and usually more
+      accurate. If you need new data, you need a generative model.
+    example: |
+      A spam filter, with made-up numbers: 30% of email is spam; the word "free" appears in 60% of spam
+      and 10% of normal email.
+
+      **Generative route.** Learn $p(\text{spam}) = 0.3$, $p(\text{free} \mid \text{spam}) = 0.6$ and
+      $p(\text{free} \mid \text{normal}) = 0.1$. Then for an email containing "free":
+
+      - spam and "free": $0.3 \times 0.6 = 0.18$
+      - normal and "free": $0.7 \times 0.1 = 0.07$
+      - $p(\text{spam} \mid \text{free}) = 0.18 / (0.18 + 0.07) = 0.72$
+
+      **Discriminative route.** Logistic regression learns the 0.72 directly from labelled emails,
+      without ever modelling how often "free" appears in each class.
+
+      Both reach the same answer, but only the generative model knows what spam looks like, so only it
+      could write a new, fake spam email word by word.
+    confusions: "Generative does not mean unsupervised: a generative model can use labels (a text-to-image model learns images given captions). Discriminative does not mean worse: for plain labelling it is usually the better tool. And in everyday speech 'generative AI' means models that create content; technically, 'generative' is about learning the data's distribution, which is what makes creating content possible."
+
+  - id: vae
+    term: "Variational autoencoder (VAE)"
+    aliases: ["VAE", "variational autoencoder", "VAEs"]
+    lessonId: gen-models-1
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [autoencoder, bottleneck-encoder-decoder, latent-space, gaussian-distribution, kl-divergence, unet, generative-vs-discriminative]
+    related: [gan, diffusion-model, latent-diffusion, maximum-likelihood-estimation, bayesian-inference, likelihood, backpropagation]
+    compareWith: [autoencoder, unet]
+    bridges:
+      - conceptId: autoencoder
+        relation: extends
+        sentence: "A VAE is Module 10's autoencoder with one change at the bottleneck: each input is encoded as a small Gaussian cloud of codes instead of a single point, which turns a compressor into a generator."
+      - conceptId: kl-divergence
+        relation: extends
+        sentence: "Its loss adds a KL divergence term (Module 3) that pulls every input's cloud toward one standard bell curve, so the code space has no gaps."
+      - conceptId: unet
+        relation: contrasts
+        sentence: "It shares U-Net's encoder-decoder shape (Module 18) but has no skip connections, because shortcuts around the bottleneck would let the decoder ignore the code."
+    definition: "A generative model built like an autoencoder, except the encoder outputs a probability distribution (a mean and a spread) for each input's code, and training keeps those distributions close to a standard bell curve. New data is made by drawing a random code from that bell curve and decoding it."
+    analogy: "Return to Module 10's phone game, where a describer sends words and an artist sketches a face. In the VAE version, the describer must name a fuzzy region rather than an exact spot ('around here, give or take this much'), the artist sketches from a random point inside it, and a referee fines the describer for regions far from a shared middle ground. Regions end up overlapping and crowded around the middle, so the artist learns to draw a sensible face from any point there, even one picked at random."
+    analogyLimit: "The game's regions sit on a map with a few named directions; a VAE's code space has many unnamed dimensions, and the referee's fine is an exact KL penalty traded against reconstruction quality. Make the fine too large and every sketch comes out as the same blurry average face."
+    simpleExplanation: |
+      A plain autoencoder squeezes each input to a code and rebuilds it, but its codes are scattered with
+      gaps, so decoding a random code gives garbage. A VAE fixes this in two ways. Its encoder outputs a
+      small fuzzy region for each input instead of a single point, and the decoder must rebuild the input
+      from a random point in that region. A penalty also pulls every region toward one shared,
+      bell-shaped cloud. The result is a smooth code space without gaps, so you can pick a random code
+      from the cloud and decode it into a brand-new, plausible example.
+    deepExplanation: |
+      **The encoder outputs a distribution.** For input $\mathbf{x}$, the encoder outputs a mean
+      $\boldsymbol{\mu}$ and a standard deviation $\boldsymbol{\sigma}$ for every latent number. Together
+      they describe a Gaussian over codes (Module 3), written $q(\mathbf{z} \mid \mathbf{x})$.
+
+      **Sample, then decode.** The code is $\mathbf{z} = \boldsymbol{\mu} + \boldsymbol{\sigma} \odot
+      \boldsymbol{\epsilon}$, where $\boldsymbol{\epsilon}$ is random noise from a standard Gaussian (mean
+      0, standard deviation 1) and $\odot$ means multiply entry by entry. This **reparameterization
+      trick** keeps the randomness in $\boldsymbol{\epsilon}$, so backpropagation can still reach
+      $\boldsymbol{\mu}$, $\boldsymbol{\sigma}$ and the encoder. The decoder turns $\mathbf{z}$ into a
+      reconstruction $\hat{\mathbf{x}}$.
+
+      **A two-part loss.**
+
+      $$L = \text{reconstruction error}(\mathbf{x}, \hat{\mathbf{x}}) + D_{\mathrm{KL}}\big(q(\mathbf{z} \mid \mathbf{x}) \,\|\, \mathcal{N}(\mathbf{0}, \mathbf{I})\big)$$
+
+      The first term is the autoencoder's. The second is the KL divergence from the encoder's Gaussian to
+      the standard Gaussian $\mathcal{N}(\mathbf{0}, \mathbf{I})$, called the **prior**. Per latent
+      number it is $\tfrac{1}{2}(\mu^2 + \sigma^2 - 1 - \ln \sigma^2)$, which is 0 only when $\mu = 0$ and
+      $\sigma = 1$. Reconstruction pushes different inputs' codes apart so they can be told apart; KL
+      pulls them toward one cloud and keeps each one fuzzy. The balance packs overlapping regions with no
+      gaps. (A popular variant, the beta-VAE, multiplies the KL term by a weight.)
+
+      **Generating.** Skip the encoder: draw $\mathbf{z}$ from $\mathcal{N}(\mathbf{0}, \mathbf{I})$ and
+      decode.
+
+      **Where the loss comes from.** It is the negative of the **evidence lower bound (ELBO)**, a lower
+      bound on the log-likelihood of the data (Module 3). The true likelihood would need a sum over every
+      possible code; the bound is computable. This is the "fit a simpler distribution" approximation that
+      Module 3 mentioned for Bayesian inference, which is what "variational" refers to.
+
+      **No skip connections.** U-Net's shortcuts would carry detail around the bottleneck, the decoder
+      could ignore the code, and decoding a random code would fail.
+
+      **Edge cases.** Samples tend to be blurry, because the loss rewards hedging between possible
+      details. If the KL term wins, the decoder can learn to ignore $\mathbf{z}$ (**posterior collapse**).
+      Today VAEs live on mainly as image compressors: latent diffusion (lesson 4) generates inside a
+      VAE-style code space and decodes at the end. Kingma and Welling introduced VAEs in 2013 (published
+      2014).
+    example: |
+      One latent number, made-up values. For an image of a "3", the encoder outputs $\mu = 0.5$,
+      $\sigma = 0.8$.
+
+      - **Sample:** with $\epsilon = -1.25$, the code is $z = 0.5 + 0.8 \times (-1.25) = -0.5$.
+      - **KL penalty:** $\tfrac{1}{2}(0.5^2 + 0.8^2 - 1 - \ln 0.64) = \tfrac{1}{2}(0.25 + 0.64 - 1 + 0.446) \approx 0.168$.
+      - **A point-like code far from the middle**, $\mu = 2$, $\sigma = 0.1$ (what a plain autoencoder
+        tends to learn): $\tfrac{1}{2}(4 + 0.01 - 1 - \ln 0.01) = \tfrac{1}{2}(4 + 0.01 - 1 + 4.605) \approx 3.81$.
+        The penalty is over 20 times larger, so training pushes codes toward fuzzy clouds near 0.
+
+      **Generating:** draw $z = 0.3$ from the standard bell curve and decode it; because the space has no
+      gaps, the output is a plausible new digit.
+    confusions: "A VAE is not U-Net: it has no skip connections. It is not a plain autoencoder: it encodes distributions, adds a KL term, and can generate. 'Variational' refers to variational inference (approximating a hard distribution with a simpler one), not to variance. And VAE samples are usually blurrier than GAN or diffusion samples."
+    visual:
+      kind: diagram
+      spec: "Left to right: input digit -> encoder -> two small boxes 'mean' and 'std dev' -> a sampling node 'z = mean + std dev x noise' fed by a small bell curve -> decoder -> reconstructed digit. Loss labels: 'reconstruction error' between input and output, 'KL to standard bell curve' on the mean/std boxes. Inset: two 2D latent maps side by side, a plain autoencoder's scattered points with gaps vs a VAE's overlapping fuzzy blobs packed around the origin. A dashed path 'generate: draw z from bell curve -> decoder'."
+    notesOriginal: |
+      VAE (Variational Autoencoder): similar to UNET with a downsample and upsample, but is focused on generating new images with the features learned from the original image
+    notesCorrection: "A VAE shares U-Net's encoder-decoder (downsample, then upsample) shape, but it has no skip connections: they would let information bypass the bottleneck, so the narrow middle would no longer force a compact code. It also encodes each input as a distribution (a mean and a variance per latent number), samples a code from it, and decodes that sample. The sampling, plus a KL term pulling every distribution toward a standard bell curve, is what lets it generate new images."
+
+  - id: gan
+    term: "Generative adversarial network (GAN)"
+    aliases: ["GAN", "generative adversarial network", "GANs"]
+    lessonId: gen-models-1
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [generative-vs-discriminative, cross-entropy, backpropagation, transposed-convolution, vae]
+    related: [nash-equilibrium, mode-collapse, fid, super-resolution, image-inpainting, diffusion-model, checkpoint]
+    compareWith: [vae]
+    bridges:
+      - conceptId: generative-vs-discriminative
+        relation: extends
+        sentence: "A GAN trains a discriminative model and a generative model against each other: the classifier's judgement is the generator's only teacher."
+      - conceptId: cross-entropy
+        relation: extends
+        sentence: "The discriminator is an ordinary real-vs-fake classifier trained with the cross-entropy loss from Module 5; the generator is trained to push that same loss the other way."
+      - conceptId: vae
+        relation: contrasts
+        sentence: "A VAE learns by rebuilding inputs and is graded pixel by pixel, which blurs; a GAN never rebuilds anything and is graded by a learned critic, which gives sharp images but unstable training."
+    definition: "A generative model made of two networks trained against each other: a generator turns random noise into fake samples, and a discriminator tries to tell fakes from real data. The generator improves by learning to fool the discriminator."
+    analogy: "A counterfeiter and an art expert locked in a contest, as in your notes. The counterfeiter paints fakes; the expert looks at a mix of real and fake paintings and calls each one. After every round the expert studies their mistakes, and the counterfeiter learns exactly which features gave the fakes away. As each one improves, the other is forced to improve too."
+    analogyLimit: "A counterfeiter studies real paintings; a generator never sees a real image. It learns only through the discriminator's gradient, a signal saying how to change each pixel to look more real. And unlike human rivals, the two networks can chase each other in circles indefinitely without either getting better."
+    simpleExplanation: |
+      A GAN pits two networks against each other. The generator starts from random noise and produces an
+      image. The discriminator is shown real images and generated ones and must say which is which. The
+      discriminator is rewarded for catching fakes, and the generator is rewarded for fooling it. As the
+      discriminator gets sharper, the generator is pushed to make ever more realistic images, until, when
+      training goes well, its images look like they came from the real dataset.
+    deepExplanation: |
+      **The players.** The generator $G$ maps a random noise vector $\mathbf{z}$ (say 100 numbers drawn
+      from a Gaussian) to a fake sample $G(\mathbf{z})$. For images, its layers grow a small feature map
+      into a full picture, often with transposed convolutions (Module 16). The discriminator $D$ is a
+      binary classifier: $D(\mathbf{x})$ is its probability that $\mathbf{x}$ is real.
+
+      **The objective.** Goodfellow and colleagues (2014) wrote it as a two-player game:
+
+      $$\min_G \max_D \; \mathbb{E}_{\mathbf{x} \sim \text{data}}[\log D(\mathbf{x})] + \mathbb{E}_{\mathbf{z}}[\log(1 - D(G(\mathbf{z})))]$$
+
+      $\mathbb{E}$ means "average over", and $\mathbf{x} \sim \text{data}$ means real examples. $D$ wants
+      both terms large (high scores on real, low on fakes), which is the same as minimizing its
+      cross-entropy. $G$ wants the second term small, meaning $D(G(\mathbf{z}))$ near 1.
+
+      **The training loop.** Alternate two steps. (1) Show $D$ a batch of real images and a batch of
+      fakes, and update only $D$ to classify them better. (2) Make fresh fakes, pass them through $D$,
+      backpropagate through $D$ into $G$, and update only $G$ so its fakes score as more real. In practice
+      $G$ maximizes $\log D(G(\mathbf{z}))$ instead (the **non-saturating** loss): early on, $D$ rejects
+      fakes so confidently that the original term gives $G$ almost no gradient.
+
+      **The ideal end point.** For a fixed generator, the best discriminator is
+      $D^*(\mathbf{x}) = p_{\text{data}}(\mathbf{x}) / (p_{\text{data}}(\mathbf{x}) + p_G(\mathbf{x}))$,
+      where $p_{\text{data}}$ and $p_G$ are the probabilities the real data and the generator give to
+      $\mathbf{x}$. If $G$ matches the data exactly, $D^* = \tfrac{1}{2}$ everywhere: a coin flip. That is
+      the game's Nash equilibrium (next concept).
+
+      **Reality.** Training often never settles: losses oscillate, one network overpowers the other, or
+      the generator falls into mode collapse, making only a few kinds of output (later this lesson). Many
+      fixes exist (the Wasserstein loss, careful normalization, architectures such as StyleGAN).
+      Practitioners track sample quality with FID, a score comparing statistics of generated and real
+      images (end of this module), and by looking at samples, and keep the best checkpoint.
+
+      **Strengths.** One network pass per sample, so generation is fast, and samples are sharp. GANs led
+      image generation until diffusion models (next lesson) overtook them on quality and variety around
+      2021. They are still used for super-resolution (enlarging images with invented fine detail) and as
+      an extra "looks real" loss inside other generators.
+    example: |
+      One round with made-up discriminator outputs (natural logs):
+
+      | Image | $D$ says "real" with probability |
+      | --- | --- |
+      | a real photo | 0.9 |
+      | a fake | 0.2 |
+
+      - **Discriminator loss** (cross-entropy on both): $-\ln 0.9 - \ln(1 - 0.2) \approx 0.105 + 0.223 = 0.328$.
+      - **Generator loss** (non-saturating): $-\ln 0.2 \approx 1.609$. After its update the next fake
+        scores 0.4, and the loss falls to $-\ln 0.4 \approx 0.916$.
+      - **At the ideal equilibrium** every image scores 0.5: discriminator loss
+        $-2 \ln 0.5 \approx 1.386$, generator loss $\ln 2 \approx 0.693$. Neither can do better.
+    confusions: "The generator never copies training images directly; it only sees the discriminator's feedback. A GAN is not a VAE: there is no encoder and no reconstruction. A falling generator loss does not mean better images, because each loss depends on the other network, which keeps changing. Judge GANs by their samples and by metrics such as FID."
+    visual:
+      kind: diagram
+      spec: "The GAN loop. Left: random noise vector z -> Generator -> fake image. Bottom: a stack of real images from the dataset. Both feed the Discriminator -> output 'P(real)'. Step 1 (blue arrows): discriminator loss compares outputs with the true labels (real = 1, fake = 0), update D only. Step 2 (orange arrows): gradient flows back through the frozen D into G, labelled 'make fakes score as real', update G only. A small caption: 'alternate steps 1 and 2; ideal end: D outputs 0.5 everywhere'."
+    notesOriginal: |
+      GANs: two neural networks who are trained simultaneously, one is the counterfeiter (given a random noise vector, i.e. random noisy image, they try to generate an image out of it) and an art expert (whose job is to try and see if it can tell the art given by the counterfeiter is real or fake)
+      - Counterfeiter gets rewarded if it tricks the expert, and the expert gets rewarded if it guesses correctly
+      - Training stops when it reaches Nash Equilibrium (the counterfeiter gets so good that the expert can only distinguish it 50% of the time, i.e. random chance)
+
+      *   **Generative Adversarial Networks (GANs):** Dual-network framework (Generator vs. Discriminator) used for tasks like image synthesis, style transfer (CycleGAN), and super-resolution.
+    notesCorrection: "Nash equilibrium is the theoretical ideal, where the generator's images match the real data and the discriminator can do no better than a coin flip. Real GAN training rarely settles there: it is unstable, can oscillate, and can suffer mode collapse (the generator making only a few kinds of output). In practice, training is stopped, and the best checkpoint chosen, using sample-quality metrics such as FID together with looking at samples."
+
+  - id: nash-equilibrium
+    term: "Nash equilibrium"
+    aliases: []
+    lessonId: gen-models-1
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [gan, local-vs-global-minimum]
+    related: [mode-collapse, fid, convergence]
+    compareWith: []
+    bridges:
+      - conceptId: gan
+        relation: extends
+        sentence: "A GAN's ideal end point, where the discriminator can only guess, is a Nash equilibrium of the game between generator and discriminator."
+      - conceptId: local-vs-global-minimum
+        relation: contrasts
+        sentence: "Ordinary training looks for a minimum of one loss (Module 2); a Nash equilibrium is a balance point between two players each minimizing their own loss, which gradient steps can circle without ever reaching."
+    definition: "In game theory, a set of strategies where no player can do better by changing their own strategy while the others keep theirs. For a GAN, it is the ideal point where generated samples match the real data and the discriminator can only guess, scoring 50%."
+    analogy: "Two coffee shops on one street settle on prices where neither gains by changing alone: if one cuts its price it loses money on every cup, and if it raises its price customers walk next door. Nobody forces them to stay; staying is simply each one's best reply to the other."
+    analogyLimit: "Shops change prices a few times a year and can reason about each other. GAN networks take millions of tiny gradient steps, each seeing only its own loss, so they can spiral around the equilibrium without ever landing on it."
+    simpleExplanation: null
+    deepExplanation: |
+      John Nash defined the idea in 1950. Each player picks a strategy, and a set of strategies is a
+      **Nash equilibrium** if each one is the best response to the others: nobody gains by moving alone.
+
+      **In a GAN** the players are the generator and the discriminator, and the game is zero-sum: what
+      one gains, the other loses. The theoretical equilibrium is that the generator's distribution equals
+      the real data's, and the discriminator outputs $\tfrac{1}{2}$ for every input, because real and fake
+      can no longer be told apart. Neither can improve: no discriminator beats a coin flip, and any change
+      to the generator would make fakes easier to spot.
+
+      **Why training does not simply stop there.** Gradient descent is built to find the minimum of one
+      loss. In a game, each player's step reshapes the other's loss, so updates can orbit the equilibrium
+      instead of settling. With finite networks and data, the exact equilibrium may not even be reachable.
+      Practitioners therefore watch sample quality (FID, looking at images) and stop when it stops
+      improving. A discriminator at 50% accuracy is not proof of success either: it can also mean the
+      discriminator has stopped learning.
+    example: |
+      **Matching pennies.** Two players each show heads or tails. Player A wins 1 point if they match; B
+      wins 1 point if they differ. Any predictable strategy can be exploited: if A always shows heads, B
+      always shows tails.
+
+      The only equilibrium is for both to pick 50/50 at random. If B plays 50/50 and A shows heads, A's
+      average score is $0.5 \times (+1) + 0.5 \times (-1) = 0$, and the same holds for tails, so A cannot
+      gain by changing. The same logic holds for B.
+
+      A GAN discriminator at equilibrium is in A's position: facing a generator whose fakes are
+      indistinguishable from real images, the best it can do is 50%.
+    confusions: "A Nash equilibrium is not the point where both players are doing well; it is where neither can do better alone. It is not a minimum of a single loss. And reaching it is not how GAN training ends in practice: training is stopped using sample-quality measures."
+    notesOriginal: |
+      - Training stops when it reaches Nash Equilibrium (the counterfeiter gets so good that the expert can only distinguish it 50% of the time, i.e. random chance)
+    notesCorrection: "Nash equilibrium is the theoretical ideal, where the generator's images match the real data and the discriminator can do no better than a coin flip. Real GAN training rarely settles there: it is unstable, can oscillate, and can suffer mode collapse (the generator making only a few kinds of output). In practice, training is stopped, and the best checkpoint chosen, using sample-quality metrics such as FID together with looking at samples."
+
+  - id: mode-collapse
+    term: "Mode collapse"
+    aliases: []
+    lessonId: gen-models-1
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [gan, nash-equilibrium, probability-distribution, overfitting]
+    related: [fid, diffusion-model, vae, classifier-free-guidance, entropy-collapse]
+    compareWith: []
+    bridges:
+      - conceptId: gan
+        relation: extends
+        sentence: "Mode collapse is the classic way GAN training goes wrong: the generator finds a few outputs that fool the discriminator and stops producing anything else."
+      - conceptId: overfitting
+        relation: contrasts
+        sentence: "Overfitting (Module 4) memorizes the training data; a collapsed generator can make outputs that are new but all alike, a failure of variety rather than of copying."
+    definition: "A failure where a generative model produces only a few kinds of output, ignoring much of the variety in its training data. A collapsed face generator might make convincing faces that all look like nearly the same person."
+    analogy: "A street caricaturist notices that tourists always buy one particular cartoon of the Eiffel Tower, so they stop drawing anything else. Each drawing is good and sells; the variety is gone."
+    analogyLimit: "The artist chooses to specialize. A generator has no plan: collapse comes from the back-and-forth of training, where it keeps jumping to whatever few outputs the discriminator currently accepts."
+    simpleExplanation: null
+    deepExplanation: |
+      A **mode** is a peak of a probability distribution (Module 3): a region where many examples sit.
+      Real data has many modes: the digits 0 to 9, countless kinds of face, hundreds of dog breeds. A good
+      generator covers all of them in the right proportions.
+
+      **Why GANs collapse.** The generator is rewarded only for fooling the discriminator, never for
+      variety. If one kind of output fools it, say a convincing "1", the generator can pile its samples
+      onto that. The discriminator then learns to reject "1"s, and the generator jumps to another mode,
+      say "7". The pair can chase each other from mode to mode without ever covering them all. Partial
+      collapse, where some modes are merely rare, is more common than total collapse.
+
+      **Spotting it.** Look at many samples side by side; sort samples with a classifier and compare the
+      counts with the real data; or use FID (end of this module), which rises when variety drops because
+      it compares the spread of features, not just their average.
+
+      **Remedies.** Losses that give smoother feedback (Wasserstein GAN, 2017), letting the discriminator
+      look at whole batches so it can spot sameness, and other stabilizing tricks. VAEs and diffusion
+      models are trained to account for every training example, so they rarely collapse, which is one
+      reason diffusion models overtook GANs. Very strong guidance in diffusion sampling can still shrink
+      variety (lesson 4).
+    example: |
+      A GAN is trained on handwritten digits, an equal share of each digit 0 to 9. A digit classifier
+      sorts 1,000 of its samples (made-up result):
+
+      | Digit | Samples | Expected if variety were kept |
+      | --- | --- | --- |
+      | 1 | 610 | about 100 |
+      | 7 | 280 | about 100 |
+      | 4 | 110 | about 100 |
+      | all others | 0 | about 700 |
+
+      Every sample looks like a fine digit, yet 7 of the 10 modes are missing entirely. Looking at a
+      handful of samples would not reveal this; counting does.
+    confusions: "Mode collapse is not overfitting: the samples need not be copies of training images. It is not low image quality: each sample can look perfect. And it is not the discriminator 'winning': it is the generator narrowing its output, often while its loss looks fine."
+
+  # ===========================================================================
+  # Lesson 2: Diffusion models: from noise to image
+  # ===========================================================================
+  - id: diffusion-model
+    term: "Diffusion model"
+    aliases: ["diffusion models"]
+    lessonId: gen-models-2
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [generative-vs-discriminative, gaussian-distribution, image-noise, mean-squared-error, unet, gan]
+    related: [ddpm, noise-schedule, sampling-steps, score-function, latent-diffusion, text-to-image, transformer, vision-language-action-model, ordinary-differential-equation]
+    compareWith: [gan]
+    bridges:
+      - conceptId: image-noise
+        relation: contrasts
+        sentence: "Module 14 treated noise as damage to filter out; a diffusion model adds Gaussian noise on purpose, then learns to remove it step by step."
+      - conceptId: unet
+        relation: extends
+        sentence: "Its denoising network is often a U-Net (Module 18), because the job is image in, same-size image out; newer systems often use transformers instead."
+      - conceptId: gan
+        relation: contrasts
+        sentence: "A GAN makes an image in one jump and learns from an adversary; a diffusion model makes it in many small denoising steps and learns from a plain regression loss, which trains far more stably."
+    definition: "A generative model that learns to undo a gradual noising process. Training adds Gaussian noise to real images step by step and teaches a network to remove noise; generation starts from pure noise and denoises it, step by step, into a new image."
+    analogy: "Drop ink into a glass of water and film it spreading until the glass is evenly tinted. Running that film forward needs no skill: physics does it. A diffusion model learns to run the film backward one frame at a time: from any frame, guess what the slightly less spread frame looked like. Start from an evenly tinted glass that never held a drop, apply the learned backward steps, and a new, never-seen drop pattern appears."
+    analogyLimit: "Real ink cannot un-spread, and one evenly tinted glass could have come from countless drops. That is exactly why the backward steps are guesses, not reversals: the model invents a plausible earlier frame, which is why it creates new images instead of recovering old ones. And image noise is random static, not a smooth spreading."
+    simpleExplanation: |
+      Take a real photo and add a little random static, then a little more, over many steps, until only
+      static is left. That direction is easy and needs no learning. A diffusion model is a network trained
+      to go the other way: shown a noisy image, it predicts the noise so that some can be removed. To make
+      a new image, you start from fresh random static and apply the network over and over, each step
+      making the image a bit cleaner, until a brand-new realistic picture emerges. Because every step is a
+      small, simple correction, training is stable and the results are detailed and varied.
+    deepExplanation: |
+      **Forward process (fixed, no learning).** Start from a real image $\mathbf{x}_0$. For
+      $t = 1, \dots, T$ (often $T = 1000$), make $\mathbf{x}_t$ by shrinking $\mathbf{x}_{t-1}$ slightly and
+      adding a little Gaussian noise. How much per step is set by the **noise schedule** (next concept).
+      By step $T$ the image is indistinguishable from pure noise. You can also jump straight to any step:
+
+      $$\mathbf{x}_t = \sqrt{\bar\alpha_t}\,\mathbf{x}_0 + \sqrt{1 - \bar\alpha_t}\,\boldsymbol{\epsilon}$$
+
+      where $\boldsymbol{\epsilon}$ is fresh Gaussian noise (mean 0, standard deviation 1) and
+      $\bar\alpha_t$ ("alpha-bar") falls from about 1 to about 0 as $t$ grows: the share of the original
+      signal that survives.
+
+      **Reverse process (learned).** A network, the **denoiser**, takes a noisy image $\mathbf{x}_t$ and
+      the step number $t$, and predicts the noise $\boldsymbol{\epsilon}$ in it. (Some variants predict
+      the clean image instead; the two are interchangeable after rescaling.) Removing part of the
+      predicted noise gives a slightly cleaner $\mathbf{x}_{t-1}$.
+
+      **Training.** Pick a real image, a random step $t$ and random noise; build $\mathbf{x}_t$ with the
+      jump formula; ask the network for the noise; the loss is the mean squared error (Module 5) between
+      predicted and true noise. That is plain regression, with no adversary to balance, so training is
+      stable.
+
+      **Generation.** Draw $\mathbf{x}_T$ as pure noise. For $t = T$ down to 1, predict the noise, remove
+      some of it, and (in most samplers) add back a little fresh noise. The final $\mathbf{x}_0$ is a new
+      image. Each step is a full network pass, so the number of **sampling steps** (end of this lesson)
+      sets the cost.
+
+      **The denoiser.** Input and output are same-size images, so U-Nets (Module 18) were the standard
+      choice; many newer systems use transformers (Module 11) over image patches. Conditions such as a
+      text prompt are fed in as extra inputs.
+
+      **Why it works so well.** Many easy steps replace one very hard jump from noise to image. And
+      because the loss covers every training image at every noise level, the model tends to cover the
+      whole data distribution instead of collapsing onto a few modes. The idea dates from 2015
+      (Sohl-Dickstein and colleagues) and became competitive with DDPM in 2020. Diffusion-family methods
+      now underlie many leading image, video, audio and even robot-action generators.
+    example: |
+      Watch one pixel (value 0.6, with pixels scaled to the range −1 to 1) through DDPM's 1,000-step linear
+      schedule. The jump formula gives the multipliers on the pixel and on the noise:
+
+      | Step $t$ | Signal multiplier $\sqrt{\bar\alpha_t}$ | Noise multiplier $\sqrt{1-\bar\alpha_t}$ | Pixel's contribution |
+      | --- | --- | --- | --- |
+      | 0 | 1.00 | 0.00 | 0.60 |
+      | 250 | 0.72 | 0.69 | 0.43 |
+      | 500 | 0.28 | 0.96 | 0.17 |
+      | 750 | 0.06 | 1.00 | 0.03 |
+      | 1000 | 0.006 | 1.00 | 0.004 |
+
+      By step 750 the noise is typically nearly 30 times larger than what is left of the pixel. Generation
+      runs this table backwards:
+      1,000 denoiser passes starting from pure noise. For a 256 × 256 colour image, every pass predicts
+      $256 \times 256 \times 3 = 196{,}608$ noise values at once.
+    confusions: "A diffusion model is not a denoising filter like a Gaussian blur: it is trained to predict noise, and run from pure noise it invents images. Generation is not one pass: it takes many steps. DDPM is one specific diffusion method, not a synonym. And products such as Sora, Flux, DALL-E 2 and DALL-E 3 are systems built on diffusion-family methods, not methods themselves."
+    visual:
+      kind: diagram
+      spec: "Diffusion forward and reverse process. Top row, left to right: a clean photo x_0, then x_250, x_500, x_750 and x_1000 (pure static), with arrows labelled 'forward: add Gaussian noise (fixed, no learning)'. Bottom row, right to left: static -> progressively cleaner images -> a new photo, with arrows labelled 'reverse: denoiser predicts and removes noise (learned)'. A box under the reverse arrows: 'denoiser (U-Net or transformer); inputs: noisy image x_t, step t, optional prompt; output: predicted noise'. Under each column, the signal multiplier from the linear schedule (1.00, 0.72, 0.28, 0.06, 0.006)."
+    notesOriginal: |
+      Diffusion model: training involves taking a clean image and adding noise to it until it is just a punch of noncoherent colored pixels (complete noise), and the model predicts how much noise is added at each step and undos the noise. After training, you can give the model an incoherent noisy image, and it can generate a new image out of it by "cleaning" it up
+      - Types include: DDPM (old), Sora, Flux, DALL-E, etc.
+
+      *   **Diffusion Models:** Generative models that learn to reverse a gradual Gaussian noise degradation process to synthesize images from latent noise.
+    notesCorrection: "These are not all the same kind of thing. DDPM is a method: a specific way to train and sample a diffusion model (2020). Sora, Flux, and DALL-E 2 and 3 are products built on diffusion-family methods (not every detail of them is public). The original DALL-E (2021) was not a diffusion model at all: it generated images as a sequence of tokens with a transformer."
+
+  - id: noise-schedule
+    term: "Noise schedule"
+    aliases: ["variance schedule", "beta schedule"]
+    lessonId: gen-models-2
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [diffusion-model, variance, learning-rate-schedule]
+    related: [ddpm, sampling-steps, cosine-decay]
+    compareWith: [learning-rate-schedule]
+    bridges:
+      - conceptId: diffusion-model
+        relation: extends
+        sentence: "The noise schedule is the dial inside a diffusion model's forward process: how much noise each step adds."
+      - conceptId: learning-rate-schedule
+        relation: contrasts
+        sentence: "A learning rate schedule (Module 9) sets the size of each training step over time; a noise schedule sets how much noise each diffusion step adds. Both are curves over steps, but they control different things."
+    definition: "The plan for how much noise a diffusion model's forward process adds at each step, from almost none at the start to pure noise at the end. It decides how quickly the original image fades."
+    analogy: "A lighting program for fading out a stage: dim the lights evenly, or hold them bright for a while and then fade. Same start and finish, but the audience loses sight of the actors at different moments, which changes which moments of the fade matter most."
+    analogyLimit: "Stage lights fade smoothly and can be brought back exactly; added noise is random, and what it hides cannot be recovered exactly. The denoiser also trains on every noise level the schedule visits, so the schedule shapes what it practises most, which has no counterpart on a stage."
+    simpleExplanation: null
+    deepExplanation: |
+      At each forward step $t$, the schedule gives a small number $\beta_t$ ("beta"), the variance of the
+      noise added at that step (variance is a measure of spread, Module 3). The share of the original
+      signal left after $t$ steps is $\bar\alpha_t = (1-\beta_1)(1-\beta_2)\cdots(1-\beta_t)$: the image is
+      scaled by $\sqrt{\bar\alpha_t}$ and the noise by $\sqrt{1-\bar\alpha_t}$.
+
+      **Linear schedule.** DDPM (2020) raised $\beta_t$ in equal steps from 0.0001 to 0.02 over 1,000
+      steps. The catch: the image is nearly gone well before the end, so many late steps are spent on
+      what is already almost pure noise.
+
+      **Cosine schedule.** Nichol and Dhariwal (2021) instead shaped $\bar\alpha_t$ like a cosine curve,
+      so the signal fades slowly at first and survives longer. This improved results, especially on
+      small images.
+
+      **Why it matters.** The schedule decides how training effort is spread across noise levels, and
+      sampling must use a matching schedule. Large images often need schedules shifted toward more noise:
+      neighbouring pixels in a big image are so alike that the same amount of noise hides less of the
+      picture.
+    example: |
+      Signal multiplier $\sqrt{\bar\alpha_t}$ (how much of the original image's scale remains) for the
+      two schedules over 1,000 steps:
+
+      | Step | Linear | Cosine |
+      | --- | --- | --- |
+      | 250 | 0.72 | 0.92 |
+      | 500 | 0.28 | 0.70 |
+      | 750 | 0.06 | 0.38 |
+      | 1000 | 0.006 | about 0 |
+
+      Halfway through, the linear schedule keeps 28% of the signal's scale and the cosine schedule 70%.
+      With the linear schedule, roughly the last quarter of the steps show almost nothing but noise.
+    confusions: "A noise schedule is not a learning rate schedule: it shapes the noise in the data, not the size of weight updates. It is usually fixed by hand, not learned. And it is not the number of sampling steps, though samplers that skip steps must still follow the same schedule."
+    visual:
+      kind: diagram
+      spec: "Line chart: x-axis diffusion step 0 to 1000, y-axis signal multiplier sqrt(alpha-bar) from 0 to 1. Two curves: linear schedule (drops steeply, near 0 by step 750) and cosine schedule (stays high longer, falls through the middle). A dotted vertical line at step 500 with the values 0.28 and 0.70 marked."
+
+  - id: ddpm
+    term: "Denoising diffusion probabilistic model (DDPM)"
+    aliases: ["DDPM", "denoising diffusion probabilistic model"]
+    lessonId: gen-models-2
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [diffusion-model, noise-schedule, mean-squared-error, vae]
+    related: [sampling-steps, score-function, score-based-generative-model, unet, latent-diffusion, likelihood]
+    compareWith: [diffusion-model]
+    bridges:
+      - conceptId: diffusion-model
+        relation: special-case-of
+        sentence: "DDPM is one specific recipe for a diffusion model: a fixed 1,000-step linear schedule, a network that predicts the added noise, and a plain squared-error loss."
+      - conceptId: mean-squared-error
+        relation: extends
+        sentence: "Its training loss is Module 5's mean squared error, applied to the noise: how far the predicted noise is from the noise actually added."
+      - conceptId: vae
+        relation: extends
+        sentence: "Its loss starts, like the VAE's, from a lower bound on the data's likelihood, which DDPM then simplifies to plain noise prediction."
+    definition: "Denoising diffusion probabilistic models: the 2020 method by Ho, Jain and Abbeel that made diffusion models competitive. It trains a network to predict the noise added to an image using a squared-error loss, and generates by removing predicted noise over about 1,000 steps."
+    analogy: "A restorer trained with a strict drill: an assistant takes a clean painting, splashes on a measured amount of grime, and asks the restorer exactly what grime was added. Thousands of paintings, every level of grime, the same question each time. After enough drills, the restorer can take a canvas that is nothing but grime and peel it back, layer by layer, into a painting."
+    analogyLimit: "A restorer uncovers a painting that really exists under the grime. Starting DDPM from pure noise uncovers nothing hidden: each predicted layer is a plausible guess, so the painting it reveals is newly invented. DDPM also adds a little fresh noise back at every step, which no restorer would do."
+    simpleExplanation: |
+      DDPM is the recipe that made diffusion models practical. In training, it takes a real image, picks a
+      random noise level, adds that much random noise, and asks the network one question: what noise did I
+      add? The network is graded on how close its guess is. To generate, it starts from pure noise and,
+      about a thousand times over, subtracts part of the predicted noise and adds back a little fresh
+      randomness, ending with a new image. The simple training question gave stable, high-quality results,
+      at the cost of slow generation.
+    deepExplanation: |
+      **Forward process.** Each step draws $\mathbf{x}_t$ from a Gaussian centred on
+      $\sqrt{1-\beta_t}\,\mathbf{x}_{t-1}$ with variance $\beta_t$, using $T = 1000$ steps and a linear
+      schedule from $10^{-4}$ to $0.02$. Chaining the steps gives the jump formula
+      $\mathbf{x}_t = \sqrt{\bar\alpha_t}\,\mathbf{x}_0 + \sqrt{1-\bar\alpha_t}\,\boldsymbol{\epsilon}$.
+
+      **Training objective.** The paper derived a lower bound on the likelihood, much like the VAE's ELBO,
+      then found that a simplified version trains better:
+
+      $$L = \big\lVert \boldsymbol{\epsilon} - \boldsymbol{\epsilon}_\theta(\mathbf{x}_t, t) \big\rVert^2$$
+
+      $\boldsymbol{\epsilon}_\theta$ is the network with weights $\theta$, and $\lVert \cdot \rVert^2$ is the
+      sum of squared differences over every pixel value: mean squared error up to a constant factor. Each
+      training step samples an image, a step $t$ uniformly from 1 to $T$, and noise $\boldsymbol{\epsilon}$;
+      builds $\mathbf{x}_t$; and takes one gradient step on $L$.
+
+      **Sampling.** Start with $\mathbf{x}_T$ drawn from a standard Gaussian. For $t = T, \dots, 1$:
+
+      $$\mathbf{x}_{t-1} = \frac{1}{\sqrt{1-\beta_t}}\Big(\mathbf{x}_t - \frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\,\boldsymbol{\epsilon}_\theta(\mathbf{x}_t, t)\Big) + \sigma_t \mathbf{z}$$
+
+      In words: subtract a scaled share of the predicted noise, rescale, then add fresh Gaussian noise
+      $\mathbf{z}$ of size $\sigma_t$ (skipped at the last step). The fresh noise keeps sampling random, so
+      the same starting noise can lead to different images, and it helps correct small errors made in
+      earlier steps.
+
+      **Why "probabilistic".** Each reverse step is a Gaussian whose centre the network sets, so the model
+      defines a full probability distribution over images. That is what makes the likelihood bound
+      possible.
+
+      **Why it mattered.** DDPM reached image quality competitive with the best GANs of its time, without
+      adversarial instability. It also noted that predicting noise is equivalent to estimating the score
+      function (next lesson), joining two lines of research.
+
+      **The cost.** 1,000 network passes per image. Faster samplers skip most of them; see sampling steps,
+      next.
+    example: |
+      One training step for one pixel (made-up values; pixels scaled to −1 to 1):
+
+      1. Clean pixel $x_0 = 0.6$. The random step $t$ has $\bar\alpha_t = 0.64$, so
+         $\sqrt{\bar\alpha_t} = 0.8$ and $\sqrt{1-\bar\alpha_t} = 0.6$.
+      2. Random noise $\epsilon = -1.0$, so $x_t = 0.8 \times 0.6 + 0.6 \times (-1.0) = 0.48 - 0.6 = -0.12$.
+      3. The network sees $x_t = -0.12$ and $t$, and predicts $\hat\epsilon = -0.9$.
+      4. Loss: $(-1.0 - (-0.9))^2 = 0.01$.
+      5. The prediction also implies a guess at the clean pixel: $(x_t - 0.6\,\hat\epsilon) / 0.8 = (-0.12 + 0.54) / 0.8 = 0.525$,
+         close to the true 0.6.
+
+      A real image repeats this for every value at once (196,608 for a 256 × 256 colour image), and
+      training repeats it for millions of image, step and noise combinations.
+    confusions: "DDPM is a method, not a product and not a synonym for diffusion models in general. It predicts the noise, not the clean image (though either can be converted into the other). Its 1,000 steps are not a law: later samplers generate from the same kind of trained network in far fewer steps."
+    notesOriginal: |
+      - Types include: DDPM (old), Sora, Flux, DALL-E, etc.
+    notesCorrection: "These are not all the same kind of thing. DDPM is a method: a specific way to train and sample a diffusion model (2020). Sora, Flux, and DALL-E 2 and 3 are products built on diffusion-family methods (not every detail of them is public). The original DALL-E (2021) was not a diffusion model at all: it generated images as a sequence of tokens with a transformer."
+
+  - id: sampling-steps
+    term: "Sampling steps"
+    aliases: ["denoising steps", "number of sampling steps"]
+    lessonId: gen-models-2
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [ddpm, gradient-descent]
+    related: [noise-schedule, latent-diffusion, text-to-image, ordinary-differential-equation, distillation]
+    compareWith: []
+    bridges:
+      - conceptId: ddpm
+        relation: extends
+        sentence: "DDPM uses about 1,000 sampling steps; the number of steps is the main dial between a diffusion model's generation speed and its image quality."
+      - conceptId: gradient-descent
+        relation: contrasts
+        sentence: "Like gradient descent (Module 5), sampling takes many small steps; but these steps change the image during generation, not the network's weights during training."
+    definition: "The number of denoising passes a diffusion model makes to turn noise into an image. More steps usually give better images but take proportionally longer, since each step runs the whole network."
+    analogy: "Walking down a dark staircase: you can take every step carefully, or skip two or three at a time once you know the stairs. Skipping is faster, but skip too many and you stumble."
+    analogyLimit: "A staircase has a fixed number of steps; a trained diffusion model can be sampled with almost any number. Clever samplers estimate where several small steps would have landed, so fewer steps need not mean a cruder image, up to a point."
+    simpleExplanation: null
+    deepExplanation: |
+      Each sampling step is one full forward pass of the denoiser, so time per image grows roughly in
+      proportion to the number of steps. DDPM used all 1,000 steps of its forward process.
+
+      **Fewer steps.** Later samplers take bigger jumps along the same path. DDIM (2020) made sampling
+      deterministic and showed that about 50 steps could come close to 1,000-step quality. Treating
+      generation as solving a differential equation (an equation describing how something changes over
+      time, Module 12) brought in classic solvers that often need 20 to 50 steps.
+
+      **Very few steps.** Distillation (training a fast "student" model to copy a slow "teacher") and
+      related methods such as consistency models (2023) cut generation to 1 to 4 steps, usually with some
+      loss of quality or variety.
+
+      **The trade-off.** Too few steps for a given sampler gives blurry, smeared or noisy images; beyond a
+      point, extra steps add time but no visible gain. The right number depends on the sampler, the model
+      and the noise schedule. Image tools expose it as a "steps" setting.
+    example: |
+      Made-up timing: one denoiser pass takes 0.05 seconds.
+
+      | Steps | Time per image |
+      | --- | --- |
+      | 1,000 (DDPM) | 50 s |
+      | 50 (a fast sampler) | 2.5 s |
+      | 4 (a distilled model) | 0.2 s |
+
+      Going from 1,000 to 4 steps is a 250-fold speed-up, which is why step-reduction research matters so
+      much for interactive tools.
+    confusions: "Sampling steps are not training steps or epochs: they happen every time an image is generated. They are not the forward-process length T: a model trained with 1,000 noise levels can be sampled in 50 steps. And more is not always better: past a sampler's sweet spot, extra steps only cost time."
+
+  # ===========================================================================
+  # Lesson 3: Energy and score: the theory behind diffusion
+  # ===========================================================================
+  - id: energy-based-model
+    term: "Energy-based model (EBM)"
+    aliases: ["EBM", "energy-based model"]
+    lessonId: gen-models-3
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [probability-distribution, generative-vs-discriminative, gradient-descent, maximum-likelihood-estimation]
+    related: [score-function, score-based-generative-model, diffusion-model, simulated-annealing, monte-carlo-estimation]
+    compareWith: []
+    bridges:
+      - conceptId: probability-distribution
+        relation: extends
+        sentence: "An EBM defines a probability distribution indirectly: it scores every input with an energy, and low energy means high probability."
+      - conceptId: gradient-descent
+        relation: extends
+        sentence: "Sampling from an EBM is the foggy-hill descent of Module 5 applied to the input instead of the weights: move the data downhill in energy, with a little random jiggle."
+    definition: "A model that gives every possible input a single number, its energy: low for realistic inputs, high for unrealistic ones. Probability is high where energy is low, and new samples are made by moving random inputs downhill in energy."
+    analogy: "The foggy-hill hiker from Module 5, on a different landscape. Here every spot on the ground is a possible image: valleys are realistic images and peaks are nonsense. The model's job is to shape that terrain. To make an image, drop a ball at a random spot and let it roll downhill, shaking it a little so it doesn't stick in the first small dip; it ends up in a valley, a realistic image. Your notes use the same picture."
+    analogyLimit: "A rolling ball settles at the bottom of one valley. Proper sampling keeps jiggling, so samples spread across valleys in proportion to how deep they are instead of all landing at the lowest point. And the landscape has as many directions as the image has pixel values."
+    simpleExplanation: null
+    deepExplanation: |
+      An EBM is a function $E_\theta(\mathbf{x})$, usually a neural network with weights $\theta$, that
+      outputs one number for any input $\mathbf{x}$. It defines a probability distribution:
+
+      $$p_\theta(\mathbf{x}) = \frac{e^{-E_\theta(\mathbf{x})}}{Z}$$
+
+      Lower energy means exponentially higher probability. $Z$ is the **normalizing constant**: the sum of
+      $e^{-E}$ over every possible input, which makes the probabilities add up to 1.
+
+      **The catch.** For images, $Z$ is a sum over every possible image, which cannot be computed. So exact
+      probabilities are out of reach, and plain maximum likelihood (Module 3) does not work directly.
+      Training instead pushes energy down on real data and up on samples drawn from the model itself, which
+      needs slow sampling inside the training loop.
+
+      **Sampling.** Start from noise and repeatedly step downhill in energy, adding a little random noise
+      at each step (a method called **Langevin dynamics**). The noise is what makes the result a fair sample
+      rather than just the nearest valley floor.
+
+      **Why it matters for this module.** Comparing two inputs needs no $Z$: the ratio of their
+      probabilities is $e^{E(\mathbf{x}_2) - E(\mathbf{x}_1)}$. And the downhill direction is exactly the
+      score function (next concept), which does not involve $Z$ either. Score-based and diffusion models
+      exploit this by learning the slope directly instead of the energy. EBMs go back to Hopfield networks
+      and Boltzmann machines in the 1980s.
+    example: |
+      One-number inputs with a made-up energy $E(x) = (x - 3)^2 / 2$:
+
+      | $x$ | Energy | Relative probability $e^{-E}$ |
+      | --- | --- | --- |
+      | 3 | 0 | 1 |
+      | 5 | 2 | $e^{-2} \approx 0.135$ |
+      | 0 | 4.5 | $e^{-4.5} \approx 0.011$ |
+
+      So $x = 3$ is $e^2 \approx 7.4$ times as likely as $x = 5$, worked out without ever computing $Z$.
+      (This particular energy gives a Gaussian with mean 3 and standard deviation 1.)
+
+      **One downhill step** from $x = 5$: the slope of the energy is $x - 3 = 2$; with step size 0.1,
+      $x \to 5 - 0.1 \times 2 = 4.8$, plus a little random noise in real sampling.
+    confusions: "Energy here has nothing to do with electricity or compute power: it is just a score where lower means more realistic. An EBM does not directly give probabilities, because the normalizing constant is unknown. And it is not a diffusion model, though diffusion models can be seen as learning the slope of a series of energy landscapes."
+    notesOriginal: |
+      EBMs: assigns an input (image or text) an energy level (low = realistic, high = unrealistic), have the input roll down to the valleys
+    notesCorrection: null
+
+  - id: score-function
+    term: "Score function"
+    aliases: ["Stein score"]
+    lessonId: gen-models-3
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [gradient, logarithm, gaussian-distribution, energy-based-model, ddpm]
+    related: [score-based-generative-model, diffusion-model, likelihood, maximum-likelihood-estimation, classifier-free-guidance]
+    compareWith: [gradient]
+    bridges:
+      - conceptId: gradient
+        relation: extends
+        sentence: "The score is a gradient (Module 2) of the log probability, taken with respect to the data itself rather than of a loss with respect to the weights."
+      - conceptId: energy-based-model
+        relation: extends
+        sentence: "The score is the energy-based model's downhill direction, minus the slope of the energy, and the troublesome normalizing constant drops out."
+      - conceptId: ddpm
+        relation: extends
+        sentence: "DDPM's predicted noise, flipped in sign and rescaled, is an estimate of the score: a noise-predicting network is secretly a score model."
+    definition: "For a probability distribution over data, the score at a point is the direction in which probability rises fastest: the gradient of the log probability with respect to the data. Following it moves a sample toward regions where real data is dense."
+    analogy: "A city at night, seen from a hill. At any spot, an arrow points toward where the lights get denser fastest; follow the arrows and you walk into a busy downtown, even from a dark field. The full map of arrows is the score. It never tells you how bright any spot is, only which way is brighter."
+    analogyLimit: "A city has a few centres on a flat map; image data has countless dense regions in a space with one direction per pixel value. And following arrows alone would pile everyone into the brightest spots, so sampling adds random jiggle to land samples in proportion to density."
+    simpleExplanation: |
+      Picture all realistic images as crowds in a vast space, with empty nonsense regions in between. The
+      score function is a map of arrows: at any point, even a noisy mess, it points the way that makes the
+      image more like real data. You never need to know how likely an image is overall, only which
+      direction is more likely. Start from noise, follow the arrows with a little randomness added, and you
+      walk into a realistic image. Diffusion models learn exactly these arrows.
+    deepExplanation: |
+      For a distribution $p(\mathbf{x})$, the score is
+
+      $$\mathbf{s}(\mathbf{x}) = \nabla_{\mathbf{x}} \log p(\mathbf{x})$$
+
+      $\nabla_{\mathbf{x}}$ is the gradient (Module 2) with respect to the data $\mathbf{x}$, so the score
+      is a vector the same size as $\mathbf{x}$: one arrow component per pixel value, saying which way to
+      nudge it.
+
+      **Why the log helps.** If $p(\mathbf{x}) = e^{-E(\mathbf{x})}/Z$ (an energy-based model), then
+      $\log p(\mathbf{x}) = -E(\mathbf{x}) - \log Z$. $Z$ is a constant, so its gradient is zero and
+      $\mathbf{s}(\mathbf{x}) = -\nabla_{\mathbf{x}} E(\mathbf{x})$. The uncomputable normalizing constant
+      disappears: you can learn and use the score without ever computing a probability.
+
+      **Learning it.** The true score of image data is never observed. **Denoising score matching**
+      (Vincent, 2011, building on Hyvärinen's score matching, 2005) gets around this: add Gaussian noise of
+      size $\sigma$ to a data point, $\tilde{\mathbf{x}} = \mathbf{x} + \sigma\boldsymbol{\epsilon}$, and
+      train a network to output $-\boldsymbol{\epsilon}/\sigma$, the added noise flipped and scaled. That
+      target points from the noisy point back toward the clean one. This is why a noise-predicting diffusion
+      model is a score model: in DDPM, $\mathbf{s}(\mathbf{x}_t) \approx -\boldsymbol{\epsilon}_\theta(\mathbf{x}_t, t)/\sqrt{1-\bar\alpha_t}$.
+
+      **Sampling with it.** Langevin dynamics repeats
+      $\mathbf{x} \leftarrow \mathbf{x} + \eta\,\mathbf{s}(\mathbf{x}) + \sqrt{2\eta}\,\mathbf{z}$, with a
+      small step size $\eta$ ("eta") and fresh Gaussian noise $\mathbf{z}$. Without the noise term, every
+      sample would slide to the nearest peak.
+
+      **Edge case: empty regions.** Far from the data there are no examples, so a learned score is
+      unreliable exactly where sampling starts. The fix is to learn the score of the data blurred by noise
+      at many levels: heavy noise fills space and gives good arrows far away, light noise gives precise
+      arrows near the data. That is the score-based generative model (next concept).
+
+      **Name clash.** In statistics, "score" also means the gradient of the log-likelihood with respect to
+      a model's *parameters* (it appears in maximum likelihood estimation). Same shape of formula,
+      different variable: here the gradient is with respect to the data.
+    example: |
+      A standard Gaussian (mean 0, standard deviation 1): $\log p(x) = -x^2/2$ plus a constant, so the
+      score is $s(x) = -x$.
+
+      | $x$ | Score | Meaning |
+      | --- | --- | --- |
+      | 2 | −2 | strong push left, toward the peak at 0 |
+      | −0.5 | 0.5 | gentle push right |
+      | 0 | 0 | at the peak: no push |
+
+      **One Langevin step** from $x = 2$, with $\eta = 0.1$ and a made-up noise draw $z = 0.3$:
+      $2 + 0.1 \times (-2) + \sqrt{0.2} \times 0.3 \approx 2 - 0.2 + 0.134 = 1.934$. The sample moves toward
+      the dense middle, with a random wobble.
+
+      In general, a Gaussian with mean $\mu$ and standard deviation $\sigma$ has score
+      $-(x - \mu)/\sigma^2$: it always points back toward the mean, more strongly when the curve is narrow.
+    confusions: "The score is not a quality rating like an F1 score or a confidence score: it is a vector of arrows. It is a gradient with respect to the data, not the training gradient with respect to the weights. It does not give the probability itself, only the direction in which probability rises. And it is not the same as the statistics 'score', which is taken with respect to parameters."
+    visual:
+      kind: diagram
+      spec: "A 2D plane with two bright clusters of data points (two modes). Overlaid, a field of small arrows: everywhere, arrows point toward the nearer cluster, longer far away and near the clusters' edges, shrinking to nothing at the cluster centres. One sample path starts at a random point, follows the arrows with small random wiggles, and ends inside a cluster. Caption: 'score = direction of steepest increase in log probability'."
+    notesOriginal: |
+      Score Function: vector field (map of arrows) that points to where the data is most dense, helps guide messy pixels into forming a realistic image
+    notesCorrection: null
+
+  - id: score-based-generative-model
+    term: "Score-based generative model (SGM)"
+    aliases: ["SGM", "score-based model", "score-based generative model"]
+    lessonId: gen-models-3
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [score-function, diffusion-model, ddpm, ordinary-differential-equation]
+    related: [energy-based-model, sampling-steps, noise-schedule]
+    compareWith: [diffusion-model]
+    bridges:
+      - conceptId: score-function
+        relation: extends
+        sentence: "An SGM is a network trained to estimate the score function of noise-blurred data at many noise levels, then used to walk noise toward data."
+      - conceptId: diffusion-model
+        relation: contrasts
+        sentence: "Diffusion models and SGMs began as separate lines of work, one predicting noise and one predicting score arrows, and turned out to be two descriptions of the same family."
+    definition: "A generative model that learns the score function of the data blurred by noise at many levels, and generates by following those arrows from pure noise to a clean sample. Score-based models and diffusion models were shown in 2020 to be one family seen two ways."
+    analogy: "Finding camp in fog. Far from camp in thick fog, a rough arrow ('camp is roughly north') is all you can use; as you get closer and the fog thins, you switch to precise directions. An SGM learns arrows for every fog level and uses the rough ones first and the precise ones last."
+    analogyLimit: "In real woods the fog is weather; in an SGM the 'fog' is noise the model deliberately adds and then removes on a schedule. And there are countless campsites (realistic images): where you end up depends on random choices along the way."
+    simpleExplanation: null
+    deepExplanation: |
+      Your note, "a model that uses the score function", is right; the key detail is *which* score. The
+      true score of image data is unreliable away from the data (previous concept). So an SGM trains one
+      network $\mathbf{s}_\theta(\mathbf{x}, \sigma)$ to estimate the score of the data blurred by Gaussian
+      noise of size $\sigma$, for many values of $\sigma$ from large to small.
+
+      **Generating.** Start from heavy noise and follow the large-$\sigma$ arrows; then lower $\sigma$
+      level by level, taking a few Langevin steps at each (Song and Ermon, 2019).
+
+      **Unification.** Song and colleagues (2020, published 2021) described the noising as a continuous
+      random process over time: a **stochastic differential equation (SDE)**, like Module 12's ordinary
+      differential equations but with a random push at every instant. Running it backward needs only the
+      score at each moment. DDPM's discrete steps and the earlier SGM are two ways of slicing this one
+      process, and a noise-predicting network is a score estimator after rescaling. The same paper gave a
+      deterministic version, an ordinary differential equation with the same distribution of results,
+      which led to faster samplers.
+
+      **In practice**, "diffusion model" is the everyday name for the whole family; "score-based" stresses
+      the score view.
+    example: |
+      One-number data with two equally common values, −2 and +2. The score of the noise-blurred data at a
+      few points:
+
+      | Noise level $\sigma$ | Point $x$ | Score | What it says |
+      | --- | --- | --- | --- |
+      | 3 (heavy) | 9 | ≈ −0.79 | "head back toward the middle" |
+      | 3 (heavy) | 0.5 | ≈ −0.03 | nearly flat: the two values are blurred into one hump |
+      | 0.5 (light) | 1.5 | ≈ +2.0 | "go to +2" |
+      | 0.5 (light) | −1.5 | ≈ −2.0 | "go to −2" |
+
+      Heavy noise gives reliable directions far from the data but cannot separate the two values; light
+      noise picks a value precisely. Sampling uses heavy-noise arrows first, light-noise arrows last.
+    confusions: "An SGM is not a different kind of model from a diffusion model in practice: the two are equivalent descriptions. It is not an energy-based model, although its arrows are what an EBM's downhill direction would be. And it does not learn one score but a score for every noise level."
+    notesOriginal: |
+      SGMs: model that uses score function
+    notesCorrection: null
+
+  # ===========================================================================
+  # Lesson 4: Text-to-image, image editing and measuring quality
+  # ===========================================================================
+  - id: latent-diffusion
+    term: "Latent diffusion model (LDM)"
+    aliases: ["LDM", "latent diffusion", "latent diffusion model"]
+    lessonId: gen-models-4
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [diffusion-model, vae, latent-space, attention]
+    related: [text-to-image, classifier-free-guidance, clip, unet, transformer, sampling-steps, gpu]
+    compareWith: []
+    bridges:
+      - conceptId: diffusion-model
+        relation: extends
+        sentence: "Latent diffusion runs the same diffusion process, but on an autoencoder's compact latent codes instead of on pixels."
+      - conceptId: latent-space
+        relation: extends
+        sentence: "It cashes in on Module 10's small latent space: each denoising step works on 16,384 numbers instead of 786,432."
+      - conceptId: vae
+        relation: extends
+        sentence: "Its compressor is an autoencoder, usually trained VAE-style with a small KL penalty, whose decoder turns the finished latent into pixels."
+    definition: "A diffusion model that works in the compressed latent space of a pretrained autoencoder rather than on raw pixels. The diffusion model makes a small latent code, and the autoencoder's decoder turns it into a full-size image."
+    analogy: "An architect sketches and revises floor plans on paper, then hands the final plan to a builder. Revising a sketch a hundred times is cheap; rebuilding a house a hundred times is not. The diffusion model revises the cheap sketch (the latent), and the decoder builds the house once."
+    analogyLimit: "A builder follows the plan exactly. The decoder fills in fine textures the latent does not spell out, and if the autoencoder is weak, small details such as text or fingers can come out wrong however good the diffusion model is."
+    simpleExplanation: null
+    deepExplanation: |
+      **The problem.** Pixel-space diffusion runs a big network over every pixel at every one of many
+      steps. A 512 × 512 colour image is 786,432 numbers per pass, and much of the effort goes on fine
+      detail the eye barely notices.
+
+      **The fix** (Rombach and colleagues, 2021, published 2022) splits the job in two:
+
+      1. **Train an autoencoder once.** Its encoder compresses an image to a small latent, typically 8 times
+         smaller in height and width with a few channels; its decoder rebuilds the image. It is trained
+         with a reconstruction loss, a small KL penalty (as in a VAE) and usually an adversarial loss (as in
+         a GAN) for sharp detail.
+      2. **Train diffusion on latents.** Encode every training image, then train the denoiser (a U-Net, or
+         in newer models a transformer) to generate latents.
+
+      **Generating:** run the sampling loop on a latent that starts as pure noise, then decode once.
+
+      **Conditioning.** A text prompt is turned into vectors by a text encoder (Stable Diffusion's first
+      versions used CLIP's, Module 20) and fed in through **cross-attention**: attention (Module 11) in which
+      each position of the latent image asks questions of the prompt's tokens.
+
+      **Impact.** The work shrinks so much that latent diffusion runs on a single consumer graphics card (a
+      processor built for many parallel calculations). Stable Diffusion (2022) is the best-known example,
+      and generating in a latent space is now the usual approach for image and video generators.
+    example: |
+      A 512 × 512 colour image versus its latent (Stable Diffusion's original setting):
+
+      | | Shape | Numbers |
+      | --- | --- | --- |
+      | Image | 512 × 512 × 3 | 786,432 |
+      | Latent | 64 × 64 × 4 | 16,384 |
+
+      Each denoising pass handles $786{,}432 / 16{,}384 = 48$ times fewer numbers. With 50 sampling steps,
+      the denoiser runs 50 times on the small latent, and the decoder runs just once at the end.
+    confusions: "Latent diffusion is still a diffusion model; only the space changes. The autoencoder is trained separately and then frozen, not learned together with the denoiser. The latent is not a tiny image you can view directly: its channels are learned codes. And Stable Diffusion is one product built on latent diffusion, not another name for the method."
+    visual:
+      kind: diagram
+      spec: "Two rows. Training row: real image 512x512x3 -> encoder -> latent 64x64x4 -> add noise -> denoiser learns to predict noise. Generation row: random latent 64x64x4 -> denoiser repeated N steps (a text prompt enters through a text encoder and cross-attention arrows) -> clean latent -> decoder -> new 512x512 image. Labels: 'diffusion happens here (48x fewer numbers)' over the latent region, 'decoder runs once' over the decoder."
+
+  - id: classifier-free-guidance
+    term: "Classifier-free guidance (CFG)"
+    aliases: ["CFG", "classifier-free guidance"]
+    lessonId: gen-models-4
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [diffusion-model, conditional-probability, temperature-sampling, score-function, latent-diffusion]
+    related: [text-to-image, mode-collapse, dropout, bayes-rule]
+    compareWith: [temperature-sampling]
+    bridges:
+      - conceptId: conditional-probability
+        relation: extends
+        sentence: "CFG compares the model's conditional prediction (given the prompt, Module 3's 'given') with its unconditional one (no prompt), and exaggerates the difference."
+      - conceptId: temperature-sampling
+        relation: contrasts
+        sentence: "Like temperature (Module 11), the guidance scale trades variety against predictability; but temperature reshapes a distribution over tokens, while guidance amplifies how much the prompt changes each denoising step."
+      - conceptId: score-function
+        relation: extends
+        sentence: "In score terms, the gap between prompted and unprompted arrows points toward 'matches the prompt', and CFG lengthens that arrow."
+    definition: "A sampling technique for conditional diffusion models: at each step the model predicts the noise both with and without the prompt, and the final prediction is pushed past the prompted one, away from the unprompted one. A guidance scale sets how strongly images follow the prompt."
+    analogy: "A sound engineer isolates the singer by subtracting the backing track from the full recording, then turns that voice track up. CFG subtracts the 'no prompt' prediction from the 'with prompt' prediction to isolate what the prompt contributes, then turns that up."
+    analogyLimit: "Turning up a voice track only makes it louder. Turning up the prompt's contribution changes what gets drawn, and past a point images become oversaturated, harsh and less varied, because the model is pushed beyond anything it learned."
+    simpleExplanation: |
+      A text-to-image diffusion model can denoise an image while reading your prompt, or while ignoring it.
+      Classifier-free guidance runs both at every step and looks at the difference, which is what your
+      prompt is adding. It then exaggerates that difference, so the image leans harder toward the prompt. A
+      setting called the guidance scale controls how much. Low settings give varied images that follow the
+      prompt loosely; high settings follow it closely but look less natural and less varied.
+    deepExplanation: |
+      **The problem.** A diffusion model given a prompt often produces images that match it only loosely.
+      The earlier fix, **classifier guidance** (Dhariwal and Nichol, 2021), steered each step with the
+      gradient of a separate classifier trained on noisy images: extra work, and limited to a fixed list of
+      classes.
+
+      **The trick** (Ho and Salimans, 2021). Train *one* network both ways: during training, replace the
+      condition $c$ (the prompt) with an empty "null" condition $\varnothing$ some of the time, often 10 to
+      20%. The network learns a conditional prediction $\boldsymbol{\epsilon}_\theta(\mathbf{x}_t, c)$ and an
+      unconditional one $\boldsymbol{\epsilon}_\theta(\mathbf{x}_t, \varnothing)$. Your note describes
+      exactly this. At each sampling step, compute both and combine:
+
+      $$\tilde{\boldsymbol{\epsilon}} = \boldsymbol{\epsilon}_\theta(\mathbf{x}_t, \varnothing) + w\,\big(\boldsymbol{\epsilon}_\theta(\mathbf{x}_t, c) - \boldsymbol{\epsilon}_\theta(\mathbf{x}_t, \varnothing)\big)$$
+
+      $w$ is the **guidance scale**. $w = 0$ ignores the prompt, $w = 1$ is the plain conditional model,
+      and $w > 1$ extrapolates, moving further in the direction the prompt pushes. Image tools commonly use
+      values around 4 to 8; 7.5 is a widely used Stable Diffusion default. (The original paper writes the
+      same formula with $w$ shifted by 1, so check which convention a tool uses.)
+
+      **Why it works.** In score terms (lesson 3), the conditional score minus the unconditional score is,
+      by Bayes' rule, the gradient of $\log p(c \mid \mathbf{x})$: an implicit classifier saying how well the
+      image matches the prompt. Scaling it up is classifier guidance without a separate classifier, hence
+      the name.
+
+      **Trade-offs.** Higher $w$ gives closer prompt matching and often crisper images, but less variety,
+      oversaturated colours and eventually artifacts. Every step needs two network passes (usually run
+      together in one batch), doubling the cost. "Negative prompts" in image tools replace the empty
+      condition with a description of what to avoid, so guidance pushes away from it.
+    example: |
+      One noise value at one step (made-up numbers): without the prompt the model predicts 0.2; with the
+      prompt, 0.5. The prompt's contribution is $0.5 - 0.2 = 0.3$.
+
+      | Guidance scale $w$ | Combined prediction $0.2 + w \times 0.3$ | Effect |
+      | --- | --- | --- |
+      | 0 | 0.2 | prompt ignored |
+      | 1 | 0.5 | plain conditional model |
+      | 7.5 | 2.45 | prompt's effect amplified 7.5 times |
+
+      Applied to every value at every step, this is what turns "a red bicycle" from a loosely red, vaguely
+      bicycle-ish scene into an unmistakable red bicycle.
+    confusions: "CFG does not use a classifier; that is its point. It is not a training method alone: it needs a model trained with dropped prompts, but the guidance itself happens during sampling. A higher guidance scale is not always better: it trades variety and naturalness for prompt adherence. And it is not temperature: it changes denoising predictions, not a softmax over tokens."
+    visual:
+      kind: formula
+      spec: "\\tilde{\\epsilon} = \\epsilon_\\theta(x_t, \\varnothing) + w\\,\\big(\\epsilon_\\theta(x_t, c) - \\epsilon_\\theta(x_t, \\varnothing)\\big)"
+    notesOriginal: |
+      CFG: how closely a image generating AI follows your text prompt (low = ignore your prompt)
+      - Main model is trained on how to generate based on prompt and also how to generate on empty prompt
+    notesCorrection: null
+
+  - id: text-to-image
+    term: "Text-to-image model"
+    aliases: ["text-to-image generation", "text-to-image generator"]
+    lessonId: gen-models-4
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [latent-diffusion, classifier-free-guidance, clip, multimodal-model]
+    related: [image-captioning, vision-language-model, diffusion-model, gan, synthetic-data, dataset-bias-fairness, hallucination, transformer]
+    compareWith: []
+    bridges:
+      - conceptId: latent-diffusion
+        relation: extends
+        sentence: "Most current text-to-image generators are latent diffusion models, or close relatives, conditioned on a text prompt."
+      - conceptId: clip
+        relation: extends
+        sentence: "Many borrow a CLIP-style text encoder (Module 20) to turn the prompt into vectors; CLIP itself only scores matches and cannot draw."
+    definition: "A model that generates an image from a written description, the prompt. Today's systems are mostly diffusion-family models guided by a text encoder's reading of the prompt."
+    analogy: "A courtroom sketch artist drawing a scene from a witness's description: they turn words into a picture and fill in everything the witness didn't mention with the most typical choices."
+    analogyLimit: "The sketch artist aims for one true scene. A text-to-image model has no true answer: each run invents a different image that fits the words, and it can misread counts, positions or text in ways a person rarely would."
+    simpleExplanation: null
+    deepExplanation: |
+      **A typical pipeline.**
+
+      1. A text encoder turns the prompt into a sequence of vectors: CLIP's text encoder (Module 20) in
+         early Stable Diffusion, larger language-model encoders in later systems.
+      2. A diffusion model, usually latent diffusion, denoises a random latent while attending to those
+         vectors.
+      3. Classifier-free guidance strengthens prompt adherence.
+      4. A decoder turns the final latent into pixels.
+
+      **Training data.** Hundreds of millions to billions of image-caption pairs collected from the web,
+      sometimes with captions rewritten by captioning models (Module 20) for more detail. What is in that
+      data shapes what the model can draw, including its biases (Module 25).
+
+      **A short history.** The original DALL-E (2021) generated images as a sequence of tokens with a
+      transformer, not by diffusion. GLIDE (2021), DALL-E 2 and Imagen (2022) moved to diffusion, and Stable
+      Diffusion (2022) brought latent diffusion to the public. Many current products, Flux among them, use
+      diffusion-family methods with transformer denoisers; not every detail of closed systems is public.
+      Video generators such as Sora extend the same ideas across time.
+
+      **Weak spots.** Exact counts, spatial relations ("left of"), legible text and hands have historically
+      been hard, though newer models handle them much better.
+    example: |
+      Generating "a red bicycle leaning against a blue door, morning light" with an early Stable Diffusion
+      model:
+
+      1. The prompt is split into tokens (up to 77) and encoded into 77 vectors of 768 numbers each.
+      2. A random 64 × 64 × 4 latent is drawn; a different random seed gives a different image.
+      3. 50 sampling steps, each with two denoiser passes (with and without the prompt, for CFG): 100
+         passes in all.
+      4. The decoder turns the final latent into a 512 × 512 image.
+    confusions: "A text-to-image model is not CLIP: CLIP scores image-text matches but cannot draw. It is not image captioning, which goes the other way (image to text). It does not retrieve existing pictures: it generates new ones, though it can reproduce training images it saw many times. And not every text-to-image system is a diffusion model: the original DALL-E was not."
+
+  - id: image-inpainting
+    term: "Image inpainting"
+    aliases: ["inpainting"]
+    lessonId: gen-models-4
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [mask, diffusion-model, gan]
+    related: [median-blur, text-to-image, autoencoder, image-noise, super-resolution]
+    compareWith: [super-resolution]
+    bridges:
+      - conceptId: mask
+        relation: extends
+        sentence: "A mask (Module 18) marks which pixels to fill; inpainting generates content for exactly those pixels and leaves the rest alone."
+      - conceptId: diffusion-model
+        relation: extends
+        sentence: "Diffusion inpainting denoises the hole while repeatedly re-imposing the known pixels, so the new content fits its surroundings."
+    definition: "Filling in missing, damaged or unwanted parts of an image with plausible content that blends with the rest. A mask marks the region to fill."
+    analogy: "A restorer repairing a damaged fresco studies the surrounding scene and paints in what most likely belonged there, matching colours, lines and style so the patch disappears."
+    analogyLimit: "A restorer may consult old photographs of the original. An inpainting model has only the rest of the image and what it learned from training data: it invents plausible content, not the content that was really there, so its output is never evidence of what was hidden."
+    simpleExplanation: null
+    deepExplanation: |
+      Inpainting takes an image plus a **mask** (Module 18) marking the pixels to replace, and produces
+      content for those pixels that fits their surroundings.
+
+      **Classical methods** spread nearby colours inward or copy matching patches from elsewhere in the same
+      image. They work for thin scratches and repetitive textures such as grass or brick, but cannot invent
+      a missing face or object.
+
+      **Learned methods.** An encoder-decoder network can be trained by cutting random holes in images and
+      scoring its fill against the original, often with a GAN loss for sharpness. **Diffusion inpainting**
+      is now common. One simple version runs normal sampling but, at each step, overwrites the known region
+      with an equally noised copy of the real pixels, so only the hole is truly generated. Dedicated
+      inpainting models instead take the masked image and the mask as extra inputs. Adding a text prompt
+      steers the fill ("replace the car with a tree"), which is how many photo editors' generative-fill
+      tools work. **Outpainting** extends an image beyond its borders in the same way.
+
+      Uses include removing unwanted objects, restoring damaged photos and editing parts of generated images.
+    example: |
+      A 512 × 512 photo with a 100 × 100 hole where a passer-by was removed:
+
+      - pixels to generate: $100 \times 100 = 10{,}000$
+      - total pixels: $512 \times 512 = 262{,}144$
+      - share generated: $10{,}000 / 262{,}144 \approx 3.8\%$
+
+      The other 96.2% comes straight from the original photo and acts as context: the model must continue the
+      pavement's pattern and the shadows' direction into the hole.
+    confusions: "Inpainting is not denoising: it replaces a marked region entirely rather than cleaning the whole image. It does not recover what was really behind an object, only something plausible. And it is not super-resolution, which adds detail everywhere instead of filling a hole."
+    notesOriginal: |
+      *   **Image Inpainting:** Filling in missing or damaged parts of an image plausibly.
+    notesCorrection: null
+
+  - id: super-resolution
+    term: "Super-resolution"
+    aliases: ["image super-resolution", "single-image super-resolution"]
+    lessonId: gen-models-4
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [resolution, upsampling, gan, diffusion-model]
+    related: [image-compression, video-encoding-decoding, mean-squared-error, image-inpainting, text-to-image]
+    compareWith: [upsampling, image-inpainting]
+    bridges:
+      - conceptId: upsampling
+        relation: contrasts
+        sentence: "Upsampling (Module 16) only enlarges, by copying or interpolating pixels; super-resolution also invents plausible fine detail learned from data."
+      - conceptId: resolution
+        relation: extends
+        sentence: "It raises an image's resolution (Module 13), but the new detail is a prediction, not a measurement."
+    definition: "Producing a higher-resolution version of an image, filling in fine detail that the low-resolution input does not contain. Learned models predict plausible detail from what they saw in training."
+    analogy: "An experienced mapmaker is handed a small-scale city map and redraws it at large scale, adding individual houses, pavements and trees where the small map showed only grey blocks. The result looks detailed and believable, but the specific houses are the mapmaker's best guess."
+    analogyLimit: "The mapmaker knows they are guessing. A super-resolution model presents its guesses as crisp detail with no warning, which is why it must not be used to 'enhance' evidence, such as reading a blurry number plate."
+    simpleExplanation: null
+    deepExplanation: |
+      **The problem.** Shrinking an image throws information away: many different large images shrink to
+      the same small one. Plain upsampling (such as bicubic interpolation, Module 16) can only smooth
+      between existing pixels, so results look soft.
+
+      **Learned super-resolution.** Train on pairs made by shrinking high-resolution images, so the network
+      learns to map small to large. SRCNN (2014) was an early CNN for this. Trained with plain pixel error,
+      outputs stay somewhat blurry, because the network averages over all the details that could be there
+      (the same hedging that blurs VAE samples). Adding a GAN loss (SRGAN, 2017) rewards textures that look
+      real instead, giving sharp results. Diffusion-based super-resolution (for example SR3, 2021) samples
+      one plausible detailed image conditioned on the small one.
+
+      **Where it is used.** Restoring old photos and video, sharpening digital zoom on phones, rendering
+      video games at low resolution and upscaling each frame in real time, and as the final stages of some
+      text-to-image systems, which generate small and then enlarge.
+
+      **Caution.** The added detail is plausible, not true. That is fine for viewing and risky for medical,
+      forensic or scientific measurement.
+    example: |
+      4× super-resolution from 256 × 256 to 1024 × 1024:
+
+      - input pixels: $256 \times 256 = 65{,}536$
+      - output pixels: $1024 \times 1024 = 1{,}048{,}576$, which is 16 times as many
+
+      So 15 of every 16 output pixels are predicted rather than observed. A sharp, convincing result tells
+      you the model is good at plausible detail, not that the detail is real.
+    confusions: "Super-resolution is not upsampling: upsampling only interpolates, super-resolution adds learned detail. It does not recover the true original detail. And it is not inpainting: it adds detail across the whole image rather than filling a marked hole."
+    notesOriginal: |
+      *   **Super-Resolution:** Upscaling low-resolution imagery while reconstructing high-frequency details.
+    notesCorrection: null
+
+  - id: fid
+    term: "Fréchet Inception Distance (FID)"
+    aliases: ["FID", "Frechet Inception Distance"]
+    lessonId: gen-models-4
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [gaussian-distribution, mean, variance, euclidean-distance, embedding, imagenet, mode-collapse]
+    related: [gan, diffusion-model, benchmark, text-to-image, clip]
+    compareWith: []
+    bridges:
+      - conceptId: gaussian-distribution
+        relation: extends
+        sentence: "FID fits a Gaussian (Module 3) to the features of real images and another to the features of generated images, then measures how far apart the two Gaussians are."
+      - conceptId: euclidean-distance
+        relation: extends
+        sentence: "Its first part is the squared Euclidean distance (Module 1) between the two sets' average feature vectors."
+      - conceptId: mode-collapse
+        relation: fixes-flaw-in
+        sentence: "Judging single samples misses mode collapse; FID compares the spread of whole sets, so a generator that has lost variety scores worse."
+    definition: "A score for generative image models that compares statistics of features extracted, by an image classifier called Inception, from real and from generated images. Lower is better, and 0 means the two sets of statistics match exactly."
+    analogy: "Judging a copycat cookie factory without tasting cookies one by one: measure every cookie on a few traits (size, colour, sweetness) for the real bakery and for the copycat, then compare the two batches' averages and spreads. A copycat whose cookies are all identical fails on spread, even if its average is perfect."
+    analogyLimit: "Cookie traits are named and chosen by people. FID's 2,048 'traits' are whatever a network trained on ImageNet learned to notice, which can miss things people care about, such as correct text or hands."
+    simpleExplanation: null
+    deepExplanation: |
+      Judging generated images by eye doesn't scale, and there is no correct answer to compare each image
+      with. FID (Heusel and colleagues, 2017) compares whole **sets** instead:
+
+      1. Pass many real and many generated images (commonly 10,000 to 50,000 each) through **Inception-v3**,
+         an image classifier trained on ImageNet (Module 16), and keep a 2,048-number feature vector per
+         image (an embedding, Module 10).
+      2. For each set, compute the mean vector $\boldsymbol{\mu}$ and the **covariance matrix** $\Sigma$: a
+         table of how every pair of features varies together, with each feature's variance (Module 3) on
+         its diagonal.
+      3. Measure the distance between the two Gaussians these describe:
+
+      $$\text{FID} = \lVert \boldsymbol{\mu}_r - \boldsymbol{\mu}_g \rVert^2 + \operatorname{Tr}\big(\Sigma_r + \Sigma_g - 2(\Sigma_r \Sigma_g)^{1/2}\big)$$
+
+      $r$ is real, $g$ generated, $\operatorname{Tr}$ adds up a matrix's diagonal, and $(\cdot)^{1/2}$ is a
+      matrix square root. The first term compares average content; the second compares spread, so a
+      collapsed generator scores badly even when its average looks right.
+
+      **Cautions.** FID depends on sample size (small samples inflate it), on image resizing and the exact
+      code used, and on Inception's ImageNet view of the world. Compare FIDs only when computed the same way,
+      and pair them with human judgement; for text-to-image, also check prompt match.
+    example: |
+      Pretend each image gives just one feature, so the covariance is a variance and the second term becomes
+      $(\sigma_r - \sigma_g)^2$, with $\sigma$ the standard deviation. Real images: mean 0, standard deviation
+      1. Made-up generators:
+
+      | Generator | Mean | Std dev | Mean term | Spread term | FID |
+      | --- | --- | --- | --- | --- | --- |
+      | A | 0.5 | 2.0 | 0.25 | 1.00 | 1.25 |
+      | B (collapsed) | 0 | 0.1 | 0 | 0.81 | 0.81 |
+      | C | 0.2 | 0.9 | 0.04 | 0.01 | 0.05 |
+
+      B's average is perfect, yet its lack of variety costs it 0.81. C is best on both counts.
+    confusions: "Lower FID is better (it is a distance), unlike accuracy. It scores a set of images, not a single image. It does not check whether an image matches its prompt. And FID numbers from different papers are only comparable if computed with the same sample size, image processing and code."
+    visual:
+      kind: formula
+      spec: "\\text{FID} = \\lVert \\mu_r - \\mu_g \\rVert^2 + \\operatorname{Tr}\\big(\\Sigma_r + \\Sigma_g - 2(\\Sigma_r \\Sigma_g)^{1/2}\\big)"
+    notesOriginal: |
+      *   **Fréchet Inception Distance (FID):** Metric evaluating the quality and diversity of images generated by generative models compared to real dataset distributions.
+    notesCorrection: null
+
+flashcards:
+  # --- generative-vs-discriminative ------------------------------------------
+  - id: generative-vs-discriminative-t2m
+    kind: term_to_meaning
+    conceptId: generative-vs-discriminative
+    front: "Generative vs discriminative models"
+    back: |
+      Discriminative: learns the probability of a label given an input (the boundary between classes),
+      e.g. logistic regression. Generative: learns the distribution of the data itself, so it can sample
+      new examples, judge how typical an input is, and classify via Bayes' rule.
+
+      *Analogy:* an art critic who can tell styles apart vs a forger who can paint a new work in any style.
+  - id: generative-vs-discriminative-m2t
+    kind: meaning_to_term
+    conceptId: generative-vs-discriminative
+    front: "_____: the split between models that learn only the probability of a label given an input, and models that learn the distribution of the inputs themselves and can therefore create new examples."
+    back: "Generative vs discriminative models"
+  - id: generative-vs-discriminative-cloze
+    kind: cloze
+    conceptId: generative-vs-discriminative
+    front: "A generative classifier learns how each class produces inputs, then uses _____ to turn that into the probability of each label given the input."
+    back: "Bayes' rule"
+
+  # --- vae --------------------------------------------------------------------
+  - id: vae-t2m
+    kind: term_to_meaning
+    conceptId: vae
+    front: "Variational autoencoder (VAE)"
+    back: |
+      An autoencoder whose encoder outputs a distribution (mean and standard deviation) per input. A code is
+      sampled from it and decoded; a KL term pulls every distribution toward a standard bell curve, so the
+      code space has no gaps. Generate by sampling a code from the bell curve and decoding.
+
+      *Analogy:* the phone-description game where the describer names fuzzy regions and is fined for
+      straying from the shared middle ground.
+  - id: vae-m2t
+    kind: meaning_to_term
+    conceptId: vae
+    front: "_____: an encoder-decoder generator that encodes each input as a mean and a spread, samples a code from that cloud, and adds a KL penalty so random codes decode to plausible new data."
+    back: "Variational autoencoder (VAE)"
+  - id: vae-cloze
+    kind: cloze
+    conceptId: vae
+    front: "The VAE's _____ trick writes the sampled code as mean + standard deviation × random noise, so gradients can flow back to the encoder."
+    back: "reparameterization"
+
+  # --- gan --------------------------------------------------------------------
+  - id: gan-t2m
+    kind: term_to_meaning
+    conceptId: gan
+    front: "Generative adversarial network (GAN)"
+    back: |
+      Two networks trained against each other: a generator turns random noise into fakes, a discriminator
+      classifies real vs fake. Training alternates updating each; the generator learns only through the
+      discriminator's gradient. Fast, sharp samples; unstable training.
+
+      *Analogy:* a counterfeiter and an art expert, each forcing the other to improve.
+  - id: gan-m2t
+    kind: meaning_to_term
+    conceptId: gan
+    front: "_____: a generator that turns noise into images, trained by alternating rounds against a real-vs-fake classifier whose mistakes teach it what to fix."
+    back: "Generative adversarial network (GAN)"
+  - id: gan-cloze
+    kind: cloze
+    conceptId: gan
+    front: "In practice a GAN's generator maximizes log D(G(z)), the _____ loss, because the original loss gives it almost no gradient early in training."
+    back: "non-saturating"
+
+  # --- nash-equilibrium -------------------------------------------------------
+  - id: nash-equilibrium-t2m
+    kind: term_to_meaning
+    conceptId: nash-equilibrium
+    front: "Nash equilibrium"
+    back: |
+      A set of strategies where no player gains by changing their own strategy alone. For a GAN: the
+      generator matches the data and the discriminator can only guess (0.5 everywhere). A theoretical
+      ideal; real GAN training rarely settles there.
+
+      *Analogy:* two coffee shops at prices where neither gains by moving first.
+  - id: nash-equilibrium-m2t
+    kind: meaning_to_term
+    conceptId: nash-equilibrium
+    front: "_____: the game-theory balance point where each player's strategy is already the best reply to the others', such as both players choosing 50/50 in matching pennies."
+    back: "Nash equilibrium"
+
+  # --- mode-collapse ----------------------------------------------------------
+  - id: mode-collapse-t2m
+    kind: term_to_meaning
+    conceptId: mode-collapse
+    front: "Mode collapse"
+    back: |
+      A generative model producing only a few kinds of output and ignoring much of the data's variety (for
+      example only 1s, 7s and 4s from a digit GAN). Classic GAN failure; each sample can still look perfect.
+      Spotted by counting sample types or by FID.
+
+      *Analogy:* a caricaturist who only ever draws the one cartoon that sells.
+  - id: mode-collapse-m2t
+    kind: meaning_to_term
+    conceptId: mode-collapse
+    front: "_____: when a generator's samples each look realistic but cover only a few of the many kinds of example in the training data."
+    back: "Mode collapse"
+
+  # --- diffusion-model --------------------------------------------------------
+  - id: diffusion-model-t2m
+    kind: term_to_meaning
+    conceptId: diffusion-model
+    front: "Diffusion model"
+    back: |
+      A generator that learns to undo gradual noising. Forward (fixed): add Gaussian noise over many steps
+      until only noise is left. Reverse (learned): a denoiser, often a U-Net or transformer, predicts the
+      noise. Generation starts from pure noise and denoises step by step.
+
+      *Analogy:* filming ink spreading in water, then learning to play the film backward.
+  - id: diffusion-model-m2t
+    kind: meaning_to_term
+    conceptId: diffusion-model
+    front: "_____: a generative model trained to predict the noise added to images at every noise level, which creates new images by starting from pure static and cleaning it up over many steps."
+    back: "Diffusion model"
+  - id: diffusion-model-cloze
+    kind: cloze
+    conceptId: diffusion-model
+    front: "A diffusion model's forward process is fixed and needs no learning; only the _____ process, done by the denoiser network, is learned."
+    back: "reverse"
+
+  # --- noise-schedule ---------------------------------------------------------
+  - id: noise-schedule-t2m
+    kind: term_to_meaning
+    conceptId: noise-schedule
+    front: "Noise schedule"
+    back: |
+      How much noise each forward diffusion step adds, which sets how fast the image fades. DDPM's linear
+      schedule (beta 0.0001 to 0.02 over 1,000 steps) wipes the image out early; the cosine schedule keeps
+      it longer (signal at step 500: 0.28 vs 0.70).
+
+      *Analogy:* a lighting program that fades a stage evenly or holds the light and then fades.
+  - id: noise-schedule-m2t
+    kind: meaning_to_term
+    conceptId: noise-schedule
+    front: "_____: the per-step plan, often linear or cosine, that sets how strongly each step of a diffusion model's forward process corrupts the image."
+    back: "Noise schedule"
+
+  # --- ddpm -------------------------------------------------------------------
+  - id: ddpm-t2m
+    kind: term_to_meaning
+    conceptId: ddpm
+    front: "Denoising diffusion probabilistic model (DDPM)"
+    back: |
+      The 2020 diffusion method (Ho, Jain and Abbeel): 1,000 steps, linear schedule, a network trained to
+      predict the added noise with a squared-error loss; sampling subtracts predicted noise and adds a little
+      fresh noise at each of the 1,000 steps. A method, not a product.
+
+      *Analogy:* a restorer drilled on "what grime was added?", then peeling a canvas of pure grime back
+      layer by layer.
+  - id: ddpm-m2t
+    kind: meaning_to_term
+    conceptId: ddpm
+    front: "_____: the 2020 recipe that made diffusion competitive: noise an image to a random level, train the network to name the noise with a squared-error loss, and sample over about 1,000 steps."
+    back: "Denoising diffusion probabilistic model (DDPM)"
+
+  # --- sampling-steps ---------------------------------------------------------
+  - id: sampling-steps-t2m
+    kind: term_to_meaning
+    conceptId: sampling-steps
+    front: "Sampling steps"
+    back: |
+      The number of denoiser passes used to turn noise into an image. Cost grows with the count: DDPM used
+      1,000; fast samplers use about 20 to 50; distilled models 1 to 4, often with some quality loss.
+
+      *Analogy:* taking a staircase one step at a time vs skipping steps.
+  - id: sampling-steps-m2t
+    kind: meaning_to_term
+    conceptId: sampling-steps
+    front: "_____: the setting in an image generator that says how many denoising passes to run, trading generation time against image quality."
+    back: "Sampling steps"
+
+  # --- energy-based-model -----------------------------------------------------
+  - id: energy-based-model-t2m
+    kind: term_to_meaning
+    conceptId: energy-based-model
+    front: "Energy-based model (EBM)"
+    back: |
+      A model giving every input an energy: low for realistic, high for unrealistic. Probability is
+      proportional to e^(−energy), with a normalizing constant that can't be computed for images. Sample by
+      rolling inputs downhill in energy with random jiggle (Langevin dynamics).
+
+      *Analogy:* the foggy-hill landscape, but over images: valleys are realistic images.
+  - id: energy-based-model-m2t
+    kind: meaning_to_term
+    conceptId: energy-based-model
+    front: "_____: a model that scores every possible input with one number, low for realistic and high for nonsense, and makes samples by moving random inputs downhill on that landscape."
+    back: "Energy-based model (EBM)"
+
+  # --- score-function ---------------------------------------------------------
+  - id: score-function-t2m
+    kind: term_to_meaning
+    conceptId: score-function
+    front: "Score function"
+    back: |
+      The gradient of the log probability with respect to the data: at any point, the direction in which
+      data gets more likely fastest. The normalizing constant drops out. Diffusion models estimate it (the
+      predicted noise, flipped and scaled).
+
+      *Analogy:* arrows on a night-time city map pointing toward where the lights get denser.
+  - id: score-function-m2t
+    kind: meaning_to_term
+    conceptId: score-function
+    front: "_____: a field of arrows over data space, each pointing the way probability rises fastest, computed as the gradient of log probability with respect to the data."
+    back: "Score function"
+  - id: score-function-cloze
+    kind: cloze
+    conceptId: score-function
+    front: "For a standard Gaussian, the score at x is _____, so it always points back toward the mean."
+    back: "−x"
+
+  # --- score-based-generative-model -------------------------------------------
+  - id: score-based-generative-model-t2m
+    kind: term_to_meaning
+    conceptId: score-based-generative-model
+    front: "Score-based generative model (SGM)"
+    back: |
+      A generator that learns the score of noise-blurred data at many noise levels and samples by following
+      those arrows from heavy noise to clean data. Song and colleagues (2020) showed SGMs and diffusion models
+      are one family, described by a stochastic differential equation.
+
+      *Analogy:* rough directions in thick fog far from camp, precise ones as the fog thins.
+  - id: score-based-generative-model-m2t
+    kind: meaning_to_term
+    conceptId: score-based-generative-model
+    front: "_____: a model that estimates score arrows for the data blurred at many noise levels, using rough large-noise arrows first and precise small-noise arrows last."
+    back: "Score-based generative model (SGM)"
+
+  # --- latent-diffusion -------------------------------------------------------
+  - id: latent-diffusion-t2m
+    kind: term_to_meaning
+    conceptId: latent-diffusion
+    front: "Latent diffusion model (LDM)"
+    back: |
+      Diffusion run in a pretrained autoencoder's latent space instead of on pixels: a 512 × 512 × 3 image
+      becomes a 64 × 64 × 4 latent, 48 times fewer numbers. Generate a latent, decode once. The basis of
+      Stable Diffusion (Rombach and colleagues, 2021/2022).
+
+      *Analogy:* revising cheap floor-plan sketches, then building the house once.
+  - id: latent-diffusion-m2t
+    kind: meaning_to_term
+    conceptId: latent-diffusion
+    front: "_____: generating images by denoising a small compressed code from a pretrained autoencoder, then running the autoencoder's decoder once to get pixels."
+    back: "Latent diffusion model (LDM)"
+
+  # --- classifier-free-guidance -----------------------------------------------
+  - id: classifier-free-guidance-t2m
+    kind: term_to_meaning
+    conceptId: classifier-free-guidance
+    front: "Classifier-free guidance (CFG)"
+    back: |
+      At each sampling step, predict the noise with and without the prompt and combine:
+      unconditional + w × (conditional − unconditional). w = 0 ignores the prompt, w = 1 is plain
+      conditional, w > 1 amplifies the prompt (common: about 4 to 8). Needs training with prompts dropped
+      some of the time.
+
+      *Analogy:* subtract the backing track to isolate the singer, then turn the voice up.
+  - id: classifier-free-guidance-m2t
+    kind: meaning_to_term
+    conceptId: classifier-free-guidance
+    front: "_____: steering a diffusion sampler toward its prompt by exaggerating the difference between its prompted and unprompted predictions, controlled by a guidance scale."
+    back: "Classifier-free guidance (CFG)"
+  - id: classifier-free-guidance-cloze
+    kind: cloze
+    conceptId: classifier-free-guidance
+    front: "To make classifier-free guidance possible, the prompt is replaced with an empty condition for a fraction of _____ examples, often 10 to 20%."
+    back: "training"
+
+  # --- text-to-image ----------------------------------------------------------
+  - id: text-to-image-t2m
+    kind: term_to_meaning
+    conceptId: text-to-image
+    front: "Text-to-image model"
+    back: |
+      A model that generates an image from a written prompt. Typical pipeline: text encoder -> latent
+      diffusion denoiser attending to the prompt -> classifier-free guidance -> decoder. The original DALL-E
+      (2021) was a token-by-token transformer, not diffusion.
+
+      *Analogy:* a courtroom sketch artist drawing from a witness's words.
+  - id: text-to-image-m2t
+    kind: meaning_to_term
+    conceptId: text-to-image
+    front: "_____: a system that takes a written description and produces a new picture matching it, today usually with a diffusion-family model."
+    back: "Text-to-image model"
+
+  # --- image-inpainting -------------------------------------------------------
+  - id: image-inpainting-t2m
+    kind: term_to_meaning
+    conceptId: image-inpainting
+    front: "Image inpainting"
+    back: |
+      Filling a masked region of an image with plausible content that blends in. Classical: spread nearby
+      colours or copy patches. Learned: encoder-decoders with GAN losses, now often diffusion that keeps
+      re-imposing the known pixels. Invents content; does not recover it.
+
+      *Analogy:* a restorer painting in the damaged part of a fresco.
+  - id: image-inpainting-m2t
+    kind: meaning_to_term
+    conceptId: image-inpainting
+    front: "_____: generating new content for a marked hole in a photo so it blends with the surrounding pixels, as when removing a passer-by."
+    back: "Image inpainting"
+
+  # --- super-resolution -------------------------------------------------------
+  - id: super-resolution-t2m
+    kind: term_to_meaning
+    conceptId: super-resolution
+    front: "Super-resolution"
+    back: |
+      Making a higher-resolution image while inventing plausible fine detail the input lacks (unlike plain
+      upsampling, which only interpolates). Pixel-error training blurs; GAN or diffusion training gives sharp
+      but guessed detail. At 4×, 15 of every 16 pixels are predicted.
+
+      *Analogy:* a mapmaker redrawing a small map at large scale, adding houses they had to guess.
+  - id: super-resolution-m2t
+    kind: meaning_to_term
+    conceptId: super-resolution
+    front: "_____: enlarging a low-resolution image with a learned model that predicts the missing fine detail, rather than just interpolating between pixels."
+    back: "Super-resolution"
+
+  # --- fid --------------------------------------------------------------------
+  - id: fid-t2m
+    kind: term_to_meaning
+    conceptId: fid
+    front: "Fréchet Inception Distance (FID)"
+    back: |
+      Compares real and generated image sets: extract 2,048 Inception-v3 features per image, fit a Gaussian
+      (mean and covariance) to each set, and measure the distance between them. Lower is better; the spread
+      term penalizes lost variety. Only comparable when computed the same way.
+
+      *Analogy:* comparing two cookie batches' average and spread of traits.
+  - id: fid-m2t
+    kind: meaning_to_term
+    conceptId: fid
+    front: "_____: a lower-is-better score that compares the mean and covariance of image-classifier features between a set of real images and a set of generated images."
+    back: "Fréchet Inception Distance (FID)"
+
+  # --- compare cards ----------------------------------------------------------
+  - id: compare-autoencoder-vae
+    kind: compare
+    pairIds: [autoencoder, vae]
+    front: "Autoencoder vs variational autoencoder (VAE): what is the difference?"
+    back: |
+      An **autoencoder** maps each input to one code point and is trained only to rebuild it; its code space
+      has gaps, so random codes decode to garbage. A **VAE** encodes each input as a Gaussian cloud, decodes a
+      sample from it, and adds a KL term pulling clouds toward a standard bell curve, so random codes decode
+      to plausible new data.
+  - id: compare-unet-vae
+    kind: compare
+    pairIds: [unet, vae]
+    front: "U-Net vs VAE: both downsample then upsample. What is the difference?"
+    back: |
+      **U-Net** has skip connections that carry encoder detail straight to the decoder; it maps an input to a
+      same-size output (a mask, or a denoised image). A **VAE** has no skip connections, because everything
+      must pass through its bottleneck as a sampled code; that is what lets it generate from a random code.
+  - id: compare-gan-vae
+    kind: compare
+    pairIds: [gan, vae]
+    front: "GAN vs VAE: how do they learn to generate?"
+    back: |
+      A **VAE** has an encoder and decoder and is trained to rebuild inputs plus a KL term: stable, but
+      samples tend to be blurry. A **GAN** has no encoder and never rebuilds anything: its generator learns
+      only from a discriminator's verdict. Samples are sharp, but training is unstable and can mode-collapse.
+  - id: compare-diffusion-model-gan
+    kind: compare
+    pairIds: [diffusion-model, gan]
+    front: "Diffusion model vs GAN: what is the difference?"
+    back: |
+      A **GAN** makes an image in one network pass and learns by fooling a discriminator: fast sampling, but
+      unstable training and mode collapse. A **diffusion model** makes an image in many denoising steps and
+      learns by plain noise regression: stable training and good coverage of variety, but slower sampling.
+  - id: compare-learning-rate-schedule-noise-schedule
+    kind: compare
+    pairIds: [learning-rate-schedule, noise-schedule]
+    front: "Learning rate schedule vs noise schedule: what is the difference?"
+    back: |
+      A **learning rate schedule** changes the size of weight updates over the course of training. A **noise
+      schedule** fixes how much noise each step of a diffusion model's forward process adds to the data. Both
+      are curves over steps (cosine versions of each exist), but one shapes optimization, the other the data.
+  - id: compare-ddpm-diffusion-model
+    kind: compare
+    pairIds: [ddpm, diffusion-model]
+    front: "DDPM vs diffusion model: are they the same thing?"
+    back: |
+      **Diffusion model** is the whole family: learn to reverse gradual noising. **DDPM** is one specific
+      method in it (2020): linear schedule, 1,000 steps, noise-prediction loss, stochastic sampling. Products
+      such as Stable Diffusion or Flux are neither: they are systems built on diffusion-family methods.
+  - id: compare-gradient-score-function
+    kind: compare
+    pairIds: [gradient, score-function]
+    front: "Gradient (in training) vs score function: both are gradients. What is the difference?"
+    back: |
+      The training **gradient** is the slope of the loss with respect to the model's weights; stepping
+      against it changes the model. The **score** is the slope of the log probability with respect to the
+      data; stepping along it changes the sample, moving it toward realistic data.
+  - id: compare-diffusion-model-score-based-generative-model
+    kind: compare
+    pairIds: [diffusion-model, score-based-generative-model]
+    front: "Diffusion model vs score-based generative model: what is the difference?"
+    back: |
+      Mostly the point of view. **Diffusion models** (DDPM) train a network to predict added noise; **SGMs**
+      train it to predict score arrows of noise-blurred data. Since 2020 they are known to be equivalent: the
+      predicted noise, flipped and rescaled, is the score. "Diffusion" is the everyday name for both.
+  - id: compare-classifier-free-guidance-temperature-sampling
+    kind: compare
+    pairIds: [classifier-free-guidance, temperature-sampling]
+    front: "Classifier-free guidance scale vs temperature: both trade variety for predictability. How do they differ?"
+    back: |
+      **Temperature** rescales a language model's logits before softmax, sharpening or flattening the
+      distribution over the next token. **CFG** works on a diffusion model's denoising predictions,
+      amplifying the difference between prompted and unprompted predictions. High guidance means closer
+      prompt adherence and less variety; low temperature means more predictable tokens.
+  - id: compare-image-inpainting-super-resolution
+    kind: compare
+    pairIds: [image-inpainting, super-resolution]
+    front: "Image inpainting vs super-resolution: what does each generate?"
+    back: |
+      **Inpainting** fills a masked hole with new content and leaves the other pixels as they are.
+      **Super-resolution** keeps the whole scene but adds fine detail everywhere to make a larger image. Both
+      invent plausible pixels rather than recovering true ones.
+  - id: compare-super-resolution-upsampling
+    kind: compare
+    pairIds: [super-resolution, upsampling]
+    front: "Super-resolution vs upsampling: what is the difference?"
+    back: |
+      **Upsampling** enlarges by copying or interpolating existing pixels (or, inside a network, grows feature
+      maps); it adds no new detail, so enlarged photos look soft. **Super-resolution** uses a model trained on
+      high-resolution images to predict plausible fine detail that was never in the input.
+
+questions:
+  # ===========================================================================
+  # generative-vs-discriminative
+  # ===========================================================================
+  - id: generative-vs-discriminative-mcq-1
+    type: mcq
+    conceptIds: [generative-vs-discriminative]
+    quickCheck: true
+    prompt: "What can a generative model do that a purely discriminative model cannot?"
+    options:
+      - text: "Assign a label to an input"
+        explanation: "Both can do this. Labelling is exactly what a discriminative model is built for."
+      - text: "Learn from labelled examples"
+        explanation: "Both kinds can use labels; that is not the difference."
+      - text: "Create new examples that look like the training data"
+        explanation: "Correct. A generative model learns what the data itself looks like, so it can sample new examples from that distribution."
+      - text: "Draw a decision boundary between classes"
+        explanation: "That is the discriminative model's whole job, not something it lacks."
+    correctIndex: 2
+  - id: generative-vs-discriminative-mcq-2
+    type: mcq
+    conceptIds: [generative-vs-discriminative]
+    prompt: "Logistic regression (Module 6) is called discriminative. Why?"
+    options:
+      - text: "It models the probability of the label given the input, and nothing about how the inputs themselves are distributed"
+        explanation: "Correct. It only learns the boundary between classes, so it cannot tell you what a typical input looks like or produce one."
+      - text: "It can only separate two classes"
+        explanation: "Multi-class versions exist, and the number of classes is not what makes a model discriminative."
+      - text: "It is trained without labels"
+        explanation: "Logistic regression needs labels. Being discriminative is about what it models, not about supervision."
+      - text: "It uses a sigmoid, which discriminates between large and small numbers"
+        explanation: "The sigmoid turns a score into a probability; 'discriminative' refers to modelling the label given the input."
+    correctIndex: 0
+  - id: generative-vs-discriminative-recall
+    type: recall_term
+    conceptIds: [generative-vs-discriminative]
+    prompt: "What is the name for the distinction between models that learn only the probability of a label given an input, and models that learn the distribution of the inputs themselves?"
+    acceptedAnswers: ["generative vs discriminative", "discriminative vs generative", "generative versus discriminative models", "generative and discriminative models"]
+  - id: generative-vs-discriminative-scenario
+    type: scenario
+    conceptIds: [generative-vs-discriminative]
+    prompt: "A factory wants two things from its camera data: (1) flag photos of parts that look unlike anything seen before, even defects nobody has labelled, and (2) produce extra realistic part images for training. Which kind of model serves both needs?"
+    options:
+      - text: "A discriminative classifier trained on 'good' vs 'known defect' labels"
+        explanation: "It only learns the boundary between the labelled classes. It cannot produce new images, and an unseen defect may land confidently on either side of the boundary."
+      - text: "A generative model of what normal part images look like"
+        explanation: "Correct. Knowing the distribution lets it score how typical a photo is (unusual photos score low) and sample new realistic images."
+      - text: "A logistic regression on hand-picked features"
+        explanation: "Still discriminative: it models labels given inputs, so it can neither generate images nor judge typicality."
+      - text: "A decision threshold tuned for high recall"
+        explanation: "A threshold adjusts an existing classifier's trade-off; it adds neither image generation nor detection of never-seen defects."
+    correctIndex: 1
+  - id: generative-vs-discriminative-explain
+    type: explain
+    conceptIds: [generative-vs-discriminative]
+    prompt: "Explain the difference between generative and discriminative models, what each is good for, and how a generative model can still classify."
+    modelAnswer: "A discriminative model, such as logistic regression or an image classifier, learns the probability of a label given an input: it only finds the boundary between classes. A generative model learns the distribution of the data itself, p(x) or p(x given y). That is harder, but it lets the model sample brand-new examples, score how typical an input is, and classify by combining p(x given y) with the class prior through Bayes' rule. If you only need labels, a discriminative model is usually simpler and more accurate; if you need new data, as in image or text generation, you need a generative model."
+    rubric:
+      - "Says a discriminative model learns the label given the input (the boundary), e.g. logistic regression"
+      - "Says a generative model learns the distribution of the inputs themselves (p(x) or p(x given y))"
+      - "Names at least one extra ability of generative models: sampling new data or scoring typicality"
+      - "Explains classification via Bayes' rule from p(x given y) and the prior"
+      - "Gives the trade-off: discriminative is simpler/better for labels only; generative is needed to create data"
+
+  # ===========================================================================
+  # vae
+  # ===========================================================================
+  - id: vae-mcq-1
+    type: mcq
+    conceptIds: [vae]
+    quickCheck: true
+    prompt: "What is the key change that turns a plain autoencoder into a VAE?"
+    options:
+      - text: "Adding skip connections from the encoder to the decoder"
+        explanation: "That is U-Net's design. A VAE avoids skip connections, since they would let information bypass the bottleneck."
+      - text: "Making the bottleneck wider so more detail fits through"
+        explanation: "Width alone does not make a generator; a wider plain autoencoder still has gaps between its codes."
+      - text: "Training a second network to judge whether outputs look real"
+        explanation: "That describes a GAN's discriminator, not a VAE."
+      - text: "Encoding each input as a fuzzy region of codes and pulling all regions toward one shared bell-shaped cloud"
+        explanation: "Correct. Sampling from fuzzy regions plus the pull toward one cloud removes the gaps, so random codes decode to plausible data."
+    correctIndex: 3
+  - id: vae-mcq-2
+    type: mcq
+    conceptIds: [vae]
+    prompt: "A VAE and a U-Net both downsample and then upsample. Why does a VAE deliberately have no skip connections?"
+    options:
+      - text: "Skip connections would carry detail around the bottleneck, so the decoder could ignore the sampled code and generating from a random code would fail"
+        explanation: "Correct. The VAE's ability to generate depends on all information passing through the sampled code."
+      - text: "Skip connections only work on segmentation masks"
+        explanation: "Skip connections work on any same-size output, including the denoised images in diffusion models."
+      - text: "Skip connections would make the KL term negative"
+        explanation: "KL divergence is never negative, and skip connections have nothing to do with its sign."
+      - text: "VAEs are too small for skip connections to fit"
+        explanation: "Size is not the reason; the problem is that skips would bypass the bottleneck."
+    correctIndex: 0
+  - id: vae-recall
+    type: recall_term
+    conceptIds: [vae]
+    prompt: "Which generative model encodes each input as a mean and standard deviation, samples a code from that distribution, decodes it, and adds a KL penalty toward a standard bell curve?"
+    acceptedAnswers: ["variational auto-encoder"]
+  - id: vae-scenario
+    type: scenario
+    conceptIds: [vae]
+    prompt: "You trained a plain autoencoder on faces. Decoding random codes gives smeared garbage, though it rebuilds training faces well. You want to sample new faces from random codes with the least change to your setup. What should you do?"
+    options:
+      - text: "Make the bottleneck smaller"
+        explanation: "A smaller bottleneck compresses more but still leaves gaps between codes, so random codes still decode to garbage."
+      - text: "Add skip connections from encoder to decoder"
+        explanation: "That would let detail bypass the bottleneck, making random codes even less meaningful."
+      - text: "Train longer with a lower learning rate"
+        explanation: "Better reconstructions do not organize the code space; the gaps remain."
+      - text: "Turn it into a VAE: output a mean and spread per code number, sample the code, and add a KL term toward a standard Gaussian"
+        explanation: "Correct. This fills the gaps in the code space, so codes drawn from the standard Gaussian decode to plausible faces."
+    correctIndex: 3
+  - id: vae-explain
+    type: explain
+    conceptIds: [vae]
+    prompt: "Explain how a VAE works, why its two loss terms are needed, and how it differs from both a plain autoencoder and U-Net."
+    modelAnswer: "A VAE's encoder outputs a mean and a standard deviation for each latent number, describing a Gaussian over codes. A code is sampled as mean plus standard deviation times random noise (the reparameterization trick, so gradients still reach the encoder) and decoded. The loss has a reconstruction term, which keeps codes informative, and a KL divergence term that pulls each input's Gaussian toward a standard Gaussian, keeping codes fuzzy and crowded around the origin. Together they fill the gaps a plain autoencoder leaves, so a code drawn from the standard Gaussian decodes to a plausible new example. Unlike U-Net, a VAE has no skip connections, because they would let the decoder bypass the bottleneck. Its samples tend to be blurry."
+    rubric:
+      - "Says the encoder outputs a distribution (mean and standard deviation) and a code is sampled from it"
+      - "Explains the reconstruction term keeps codes informative and the KL term pulls distributions toward a standard Gaussian"
+      - "Says the result is a gap-free code space, so random codes from the standard Gaussian decode to new data"
+      - "Contrasts with a plain autoencoder (single points with gaps, cannot generate)"
+      - "Contrasts with U-Net: no skip connections, because they would bypass the bottleneck"
+
+  # ===========================================================================
+  # gan
+  # ===========================================================================
+  - id: gan-mcq-1
+    type: mcq
+    conceptIds: [gan]
+    quickCheck: true
+    prompt: "In a GAN, what does the generator learn from?"
+    options:
+      - text: "Comparing each fake image pixel by pixel with a matching real image"
+        explanation: "That would be a reconstruction loss, as in an autoencoder. A GAN's generator never compares against a specific real image."
+      - text: "The discriminator's verdicts: it is rewarded when the discriminator mistakes its fakes for real"
+        explanation: "Correct. The discriminator's feedback is the generator's only teacher."
+      - text: "Labels saying what object each fake image shows"
+        explanation: "A basic GAN uses no labels at all; real vs fake is the only signal."
+      - text: "Noise predictions at many noise levels"
+        explanation: "That is how diffusion models are trained."
+    correctIndex: 1
+  - id: gan-mcq-2
+    type: mcq
+    conceptIds: [gan]
+    prompt: "Early in GAN training the discriminator rejects fakes very confidently. Why do practitioners switch the generator to the 'non-saturating' loss, maximizing log D(G(z))?"
+    options:
+      - text: "It makes the discriminator learn faster"
+        explanation: "The change is to the generator's loss; the discriminator's training is unchanged."
+      - text: "It removes the need for real images"
+        explanation: "The discriminator still needs real images to learn what real looks like."
+      - text: "It prevents mode collapse completely"
+        explanation: "It helps the generator get a learning signal, but it does not stop mode collapse."
+      - text: "With the original loss, a confidently rejected fake gives the generator almost no gradient; the non-saturating version gives a strong signal exactly then"
+        explanation: "Correct. When D(G(z)) is near 0, log(1 − D(G(z))) is nearly flat, while −log D(G(z)) is steep."
+    correctIndex: 3
+  - id: gan-recall
+    type: recall_term
+    conceptIds: [gan]
+    prompt: "Which generative model trains a noise-to-image network by having it compete against a second network that classifies images as real or fake?"
+    acceptedAnswers: ["generative adversarial net", "adversarial network"]
+  - id: gan-scenario
+    type: scenario
+    conceptIds: [gan]
+    prompt: "A game studio needs a generator that produces a sharp new face texture in a single fast network pass, to run live on players' machines. Training stability matters less, since experts will tune it. Which approach fits best?"
+    options:
+      - text: "A plain autoencoder decoding random codes"
+        explanation: "Random codes fall into gaps in a plain autoencoder's code space and decode to garbage."
+      - text: "A pixel-space diffusion model with 1,000 sampling steps"
+        explanation: "High quality, but 1,000 network passes per image is far too slow for live use."
+      - text: "A GAN"
+        explanation: "Correct. One generator pass per sample with sharp results is the GAN's strength; the cost is tricky training, which the experts can handle."
+      - text: "A VAE trained with a strong KL term"
+        explanation: "Fast to sample, but VAE samples tend to be blurry, and a strong KL term makes them blurrier."
+    correctIndex: 2
+  - id: gan-explain
+    type: explain
+    conceptIds: [gan]
+    prompt: "Explain how a GAN is trained, what its theoretical end point is, and why real training is hard to judge and stop."
+    modelAnswer: "A GAN has a generator that maps random noise to fake samples and a discriminator, a binary classifier that outputs the probability an input is real. Training alternates: update the discriminator to classify a batch of real and fake images correctly (a cross-entropy loss), then update the generator, with gradients flowing back through the frozen discriminator, so its fakes score as real. The theoretical end point is a Nash equilibrium where the generator's distribution matches the data and the best discriminator outputs 0.5 everywhere. In practice the two networks can oscillate, one can overpower the other, or the generator can mode-collapse, and losses don't directly show image quality, so people monitor metrics such as FID and look at samples, keeping the best checkpoint."
+    rubric:
+      - "Describes the generator (noise to fake) and the discriminator (real-vs-fake classifier)"
+      - "Describes alternating updates, with the generator learning through the discriminator's gradient"
+      - "States the ideal: generator matches the data, discriminator at 0.5 (Nash equilibrium)"
+      - "Names a practical failure: instability/oscillation or mode collapse"
+      - "Says training is stopped or judged by sample quality (FID, looking at samples), not by reaching equilibrium or by the loss"
+
+  # ===========================================================================
+  # nash-equilibrium
+  # ===========================================================================
+  - id: nash-equilibrium-mcq-1
+    type: mcq
+    conceptIds: [nash-equilibrium]
+    quickCheck: true
+    prompt: "What defines a Nash equilibrium in a two-player game?"
+    options:
+      - text: "Both players reach their highest possible score"
+        explanation: "Not required: in many equilibria both players could do better together. The condition is only about changing alone."
+      - text: "Neither player can do better by changing only their own strategy"
+        explanation: "Correct. Each strategy is already the best reply to the other."
+      - text: "The game has ended because one player won"
+        explanation: "An equilibrium is a stable pair of strategies, not the end of a game."
+      - text: "Both players' losses have reached a minimum of one shared loss function"
+        explanation: "In a game each player has their own objective; an equilibrium is a balance between them, not a minimum of one loss."
+    correctIndex: 1
+  - id: nash-equilibrium-recall
+    type: recall_term
+    conceptIds: [nash-equilibrium]
+    prompt: "What game-theory term names a set of strategies in which no player can improve by changing their own strategy alone, such as a GAN's ideal point where the discriminator outputs 0.5?"
+    acceptedAnswers: ["Nash equilibrium point"]
+
+  # ===========================================================================
+  # mode-collapse
+  # ===========================================================================
+  - id: mode-collapse-mcq-1
+    type: mcq
+    conceptIds: [mode-collapse]
+    quickCheck: true
+    prompt: "A digit generator's samples all look like convincing digits, but almost all are 1s and 7s. What is this called?"
+    options:
+      - text: "Overfitting"
+        explanation: "Overfitting is memorizing training examples. These samples need not be copies; the problem is missing variety."
+      - text: "Posterior collapse"
+        explanation: "That is a VAE failure where the decoder ignores the code, not a narrowing of output variety."
+      - text: "Mode collapse"
+        explanation: "Correct. The generator covers only a few of the data's modes (here 2 of 10 digits)."
+      - text: "Vanishing gradient"
+        explanation: "Vanishing gradients stall learning in deep networks; they don't explain good-looking but narrow output."
+    correctIndex: 2
+  - id: mode-collapse-mcq-2
+    type: mcq
+    conceptIds: [mode-collapse]
+    prompt: "Why are GANs especially prone to mode collapse, while diffusion models rarely suffer from it?"
+    options:
+      - text: "A GAN's generator is rewarded only for fooling the discriminator, never for variety, while a diffusion model's loss covers every training image"
+        explanation: "Correct. If one kind of output fools the discriminator, nothing forces the GAN to make others; diffusion training is scored on every example."
+      - text: "GANs use smaller networks than diffusion models"
+        explanation: "Size is not the cause: large GANs can collapse too. The cause is what the training rewards."
+      - text: "Diffusion models are trained on more data"
+        explanation: "Data size does not explain it; a GAN trained on huge data can still collapse."
+      - text: "GANs start from random noise and diffusion models do not"
+        explanation: "Both start generation from random noise."
+    correctIndex: 0
+  - id: mode-collapse-recall
+    type: recall_term
+    conceptIds: [mode-collapse]
+    prompt: "What is the failure called when a generative model produces only a few kinds of output and ignores much of its training data's variety?"
+    acceptedAnswers: ["mode dropping", "GAN mode collapse"]
+  - id: mode-collapse-scenario
+    type: scenario
+    conceptIds: [mode-collapse]
+    prompt: "Your GAN for product photos produces stunning shoes, but your team suspects it has stopped making bags and hats, which make up two-thirds of the training set. What is the most direct check?"
+    options:
+      - text: "Watch whether the generator's loss keeps falling"
+        explanation: "The generator's loss depends on the changing discriminator and can look fine during collapse."
+      - text: "Look closely at the five best-looking samples"
+        explanation: "A handful of good samples cannot reveal what is missing; collapse hides behind good individual images."
+      - text: "Check whether the discriminator's accuracy is near 50%"
+        explanation: "50% accuracy can happen during collapse too, and it says nothing about which categories appear."
+      - text: "Classify a large batch of samples by category and compare the proportions with the training set"
+        explanation: "Correct. Counting reveals missing modes directly; a feature-spread metric such as FID would also rise."
+    correctIndex: 3
+  - id: mode-collapse-explain
+    type: explain
+    conceptIds: [mode-collapse]
+    prompt: "Explain what mode collapse is, why it happens in GANs, and how you would detect it."
+    modelAnswer: "A mode is a peak of the data distribution, such as one digit or one kind of face. Mode collapse is when a generator covers only a few modes: its samples may each look perfect, but much of the training data's variety is missing. It happens in GANs because the generator is rewarded only for fooling the discriminator, never for variety; it can pile its samples onto one convincing kind of output, then jump to another when the discriminator adapts. It is not overfitting, since samples need not copy training images. You detect it by viewing many samples together, counting sample categories against the real data, or with FID, whose spread term penalizes lost variety."
+    rubric:
+      - "Defines it as the generator covering only a few modes, losing variety, while individual samples can look good"
+      - "Explains the cause: the generator is rewarded only for fooling the discriminator, not for variety"
+      - "Mentions the chase between modes or partial collapse"
+      - "Distinguishes it from overfitting (new but alike vs memorized copies)"
+      - "Gives a detection method: counting categories, viewing many samples, or FID"
+
+  # ===========================================================================
+  # diffusion-model
+  # ===========================================================================
+  - id: diffusion-model-mcq-1
+    type: mcq
+    conceptIds: [diffusion-model]
+    quickCheck: true
+    prompt: "In a diffusion model, which part is learned?"
+    options:
+      - text: "The forward process that adds noise to images"
+        explanation: "The forward process is fixed by a schedule; adding noise needs no learning."
+      - text: "The noise itself, so that it looks like real images"
+        explanation: "The noise is ordinary random Gaussian noise; nothing about it is learned."
+      - text: "The reverse process: a network that predicts the noise in a noisy image so it can be removed step by step"
+        explanation: "Correct. Generation runs this learned denoiser repeatedly, starting from pure noise."
+      - text: "A discriminator that decides when the image looks real enough to stop"
+        explanation: "There is no discriminator; that belongs to GANs. Sampling runs a set number of steps."
+    correctIndex: 2
+  - id: diffusion-model-mcq-2
+    type: mcq
+    conceptIds: [diffusion-model]
+    prompt: "Compared with a GAN, why does a diffusion model train so stably?"
+    options:
+      - text: "It uses a smaller network"
+        explanation: "Diffusion denoisers are often large. Stability comes from the loss, not the size."
+      - text: "Its training is plain regression (predict the added noise, scored by squared error), with no adversary whose changes keep moving the target"
+        explanation: "Correct. A GAN's generator chases a discriminator that keeps changing; a diffusion model's target is fixed noise."
+      - text: "It skips backpropagation"
+        explanation: "Diffusion models are trained with backpropagation like any deep network."
+      - text: "It only generates one step at a time, so errors cannot build up"
+        explanation: "Generating in steps is about sampling, not training stability, and small errors can build up across steps."
+    correctIndex: 1
+  - id: diffusion-model-recall
+    type: recall_term
+    conceptIds: [diffusion-model]
+    prompt: "Which kind of generative model is trained by adding Gaussian noise to real images and learning to remove it, then generates by starting from pure noise and denoising step by step?"
+    acceptedAnswers: ["diffusion", "denoising diffusion model", "diffusion probabilistic model"]
+  - id: diffusion-model-scenario
+    type: scenario
+    conceptIds: [diffusion-model]
+    prompt: "A research team needs a generator for highly varied, detailed images of many animal species. Their GAN attempts kept collapsing onto a few species, and generation time per image is not a concern. Which approach fits best?"
+    options:
+      - text: "A diffusion model"
+        explanation: "Correct. Its noise-regression loss covers every training image, so it tends to keep variety, at the cost of slower, multi-step sampling, which is acceptable here."
+      - text: "A larger GAN with the same loss"
+        explanation: "More capacity does not remove the cause: the generator is still rewarded only for fooling the discriminator."
+      - text: "A plain autoencoder"
+        explanation: "It cannot generate from random codes because of gaps in its code space."
+      - text: "An image classifier trained on the species labels"
+        explanation: "A discriminative classifier labels images; it cannot create new ones."
+    correctIndex: 0
+  - id: diffusion-model-explain
+    type: explain
+    conceptIds: [diffusion-model]
+    prompt: "Explain how a diffusion model is trained and how it generates an image, and why this approach works well."
+    modelAnswer: "The forward process is fixed: it adds a little Gaussian noise to a real image over many steps until only noise is left, and any noise level can be reached in one jump. A denoiser network, often a U-Net or a transformer, is trained to take a noisy image and its step number and predict the added noise, scored by mean squared error. To generate, you start from pure noise and repeatedly predict and remove part of the noise, often adding a little fresh noise, until a clean new image remains. It works well because many small, easy denoising steps replace one hard jump, training is plain regression with no adversary, and the loss covers every training image, so it keeps variety. The cost is slow sampling, since each step is a full network pass."
+    rubric:
+      - "Describes the fixed forward process: gradually adding Gaussian noise until pure noise"
+      - "Says a network is trained to predict the noise (or clean image) from a noisy image and step, with a squared-error loss"
+      - "Describes generation: start from pure noise and denoise step by step"
+      - "Gives a reason it works: stable regression training, many easy steps, or good coverage of variety"
+      - "Notes the cost: many network passes make sampling slow"
+
+  # ===========================================================================
+  # noise-schedule
+  # ===========================================================================
+  - id: noise-schedule-mcq-1
+    type: mcq
+    conceptIds: [noise-schedule]
+    quickCheck: true
+    prompt: "What does a diffusion model's noise schedule control?"
+    options:
+      - text: "How much noise each forward step adds, and so how quickly the original image fades"
+        explanation: "Correct. It sets the per-step noise amounts, from almost none at the start to pure noise at the end."
+      - text: "How large each weight update is during training"
+        explanation: "That is a learning rate schedule, which controls optimization, not the noise in the data."
+      - text: "How many sampling steps are used at generation time"
+        explanation: "The step count is a separate setting; samplers that skip steps still follow the schedule."
+      - text: "How strongly the image follows the text prompt"
+        explanation: "That is the guidance scale in classifier-free guidance."
+    correctIndex: 0
+  - id: noise-schedule-recall
+    type: recall_term
+    conceptIds: [noise-schedule]
+    prompt: "What is the name for the per-step plan, such as DDPM's linear version or the later cosine version, that sets how fast a diffusion model's forward process destroys the image?"
+    acceptedAnswers: ["diffusion schedule", "noise scheduler"]
+
+  # ===========================================================================
+  # ddpm
+  # ===========================================================================
+  - id: ddpm-mcq-1
+    type: mcq
+    conceptIds: [ddpm]
+    quickCheck: true
+    prompt: "What question is a DDPM network trained to answer for each noisy training image?"
+    options:
+      - text: "Is this image real or generated?"
+        explanation: "That is a GAN discriminator's question."
+      - text: "Which class does this image belong to?"
+        explanation: "That is a classifier's question; DDPM needs no labels."
+      - text: "How should this image be compressed into a short code?"
+        explanation: "That is an encoder's job in an autoencoder or VAE."
+      - text: "What noise was added to the clean image?"
+        explanation: "Correct. DDPM predicts the added noise and is scored by squared error against the true noise."
+    correctIndex: 3
+  - id: ddpm-mcq-2
+    type: mcq
+    conceptIds: [ddpm]
+    prompt: "During DDPM sampling, each step subtracts part of the predicted noise and then adds a little fresh Gaussian noise. Why add noise back?"
+    options:
+      - text: "To make the image look grainier, like film"
+        explanation: "The final step adds no noise, and the result is clean; graininess is not the goal."
+      - text: "It keeps sampling random, so the same start can lead to different images, and it helps correct small errors from earlier steps"
+        explanation: "Correct. Each reverse step is a Gaussian, and sampling from it, not just taking its centre, is part of DDPM's probabilistic design."
+      - text: "It is needed to compute the training loss"
+        explanation: "The loss is computed during training, not during sampling."
+      - text: "It reverses the forward process exactly, step by step"
+        explanation: "No step reverses noise exactly; the model makes plausible guesses."
+    correctIndex: 1
+  - id: ddpm-recall
+    type: recall_term
+    conceptIds: [ddpm]
+    prompt: "What is the name of the 2020 diffusion method by Ho, Jain and Abbeel that trains a network to predict added noise with a squared-error loss and samples over about 1,000 steps?"
+    acceptedAnswers: ["denoising diffusion probabilistic models", "denoising diffusion"]
+  - id: ddpm-scenario
+    type: scenario
+    conceptIds: [ddpm]
+    prompt: "A student's notes list 'DDPM, Stable Diffusion, Flux, DALL-E' as four examples of the same kind of thing. Which correction is accurate?"
+    options:
+      - text: "They are all diffusion methods, so the list is fine"
+        explanation: "They are not all methods: Stable Diffusion and Flux are products, and the original DALL-E was not diffusion at all."
+      - text: "DDPM is a product; the others are research methods"
+        explanation: "It is the other way around: DDPM is a published method."
+      - text: "DDPM is a training and sampling method; Stable Diffusion and Flux are products built on diffusion-family methods; the original DALL-E was not a diffusion model"
+        explanation: "Correct. DDPM is a recipe; the others are systems, and the first DALL-E generated image tokens with a transformer."
+      - text: "All four are GANs"
+        explanation: "None of them is a GAN."
+    correctIndex: 2
+  - id: ddpm-explain
+    type: explain
+    conceptIds: [ddpm]
+    prompt: "Explain DDPM's training objective and sampling procedure, and why it was an important step for diffusion models."
+    modelAnswer: "DDPM uses a fixed 1,000-step forward process with a linear noise schedule, and a jump formula lets it build a noisy version of an image at any step directly. Training samples an image, a random step and random Gaussian noise, builds the noisy image, and trains the network to predict the added noise with a squared-error loss; this simplified objective came from a likelihood bound like the VAE's. Sampling starts from pure noise and, for each of the 1,000 steps, subtracts a scaled share of the predicted noise, rescales, and adds a little fresh noise (except at the last step). It mattered because it reached image quality competitive with the best GANs without adversarial instability, and its noise prediction turned out to be equivalent to estimating the score function. Its cost is slow sampling."
+    rubric:
+      - "Says training noises an image to a random step and trains the network to predict the added noise"
+      - "Names the loss as squared error (MSE) between predicted and true noise"
+      - "Describes sampling: from pure noise, about 1,000 steps, subtracting predicted noise and adding a little fresh noise"
+      - "Says why it mattered: GAN-competitive quality with stable training (or the link to score estimation)"
+      - "Notes the drawback: many steps make sampling slow"
+
+  # ===========================================================================
+  # sampling-steps
+  # ===========================================================================
+  - id: sampling-steps-mcq-1
+    type: mcq
+    conceptIds: [sampling-steps]
+    quickCheck: true
+    prompt: "An image tool generates in 50 sampling steps. A user changes it to 10. What is the most likely result?"
+    options:
+      - text: "Generation is about 5 times faster, and image quality may drop, depending on the sampler"
+        explanation: "Correct. Each step is one network pass, so time scales with the count; too few steps for a sampler gives blurrier or noisier images."
+      - text: "The model needs retraining before it can use 10 steps"
+        explanation: "The same trained model can usually be sampled with different step counts."
+      - text: "Images follow the prompt more closely"
+        explanation: "Prompt adherence is mainly controlled by the guidance scale, not the step count."
+      - text: "Generation takes 5 times longer"
+        explanation: "Fewer steps means fewer network passes, so it gets faster, not slower."
+    correctIndex: 0
+  - id: sampling-steps-recall
+    type: recall_term
+    conceptIds: [sampling-steps]
+    prompt: "What setting counts how many denoiser passes a diffusion model makes when turning noise into an image, which DDPM set at about 1,000 and fast samplers cut to tens?"
+    acceptedAnswers: ["number of steps", "steps", "inference steps", "diffusion steps"]
+
+  # ===========================================================================
+  # energy-based-model
+  # ===========================================================================
+  - id: energy-based-model-mcq-1
+    type: mcq
+    conceptIds: [energy-based-model]
+    quickCheck: true
+    prompt: "In an energy-based model, what does a low energy for an input mean?"
+    options:
+      - text: "The input took little computing power to process"
+        explanation: "Energy here is not compute or electricity; it is a learned score."
+      - text: "The input is unrealistic"
+        explanation: "It is the reverse: high energy means unrealistic."
+      - text: "The input is realistic, so the model gives it high probability"
+        explanation: "Correct. Probability is proportional to e to the minus energy, so lower energy means higher probability."
+      - text: "The input has few pixels"
+        explanation: "Energy measures how realistic an input looks to the model, not its size."
+    correctIndex: 2
+  - id: energy-based-model-recall
+    type: recall_term
+    conceptIds: [energy-based-model]
+    prompt: "What kind of model scores every input with one number, low for realistic and high for unrealistic, and samples by moving inputs downhill on that landscape?"
+    acceptedAnswers: ["energy based model", "energy model"]
+
+  # ===========================================================================
+  # score-function
+  # ===========================================================================
+  - id: score-function-mcq-1
+    type: mcq
+    conceptIds: [score-function]
+    quickCheck: true
+    prompt: "At a given noisy image, what does the score function tell you?"
+    options:
+      - text: "How likely the image is, as a probability"
+        explanation: "The score gives a direction, not the probability itself; that is exactly why it avoids the hard normalizing constant."
+      - text: "The direction to nudge the image so it becomes more like real data"
+        explanation: "Correct. It points the way probability rises fastest."
+      - text: "How good the image is, as a single quality rating"
+        explanation: "It is a set of arrows, one per pixel value, not one rating like an F1 score."
+      - text: "How to change the model's weights to reduce the loss"
+        explanation: "That is the training gradient, taken with respect to weights; the score is taken with respect to the data."
+    correctIndex: 1
+  - id: score-function-mcq-2
+    type: mcq
+    conceptIds: [score-function]
+    prompt: "DDPM's network predicts noise, yet people say it estimates the score. Why?"
+    options:
+      - text: "Because it was trained with a score-matching library"
+        explanation: "The connection is mathematical, not about software."
+      - text: "Because the noise is drawn from a score distribution"
+        explanation: "The noise is ordinary Gaussian noise; there is no 'score distribution'."
+      - text: "Because noise prediction and score estimation are both classification tasks"
+        explanation: "Neither is classification; both are regression on vectors the size of the image."
+      - text: "Because the predicted noise, flipped in sign and divided by the noise level, points from the noisy image back toward clean data, which is the score of the noise-blurred data"
+        explanation: "Correct. Denoising score matching shows the target is the added noise flipped and scaled, so a noise predictor is a score estimator."
+    correctIndex: 3
+  - id: score-function-recall
+    type: recall_term
+    conceptIds: [score-function]
+    prompt: "What is the name for the gradient of the log probability with respect to the data, which at each point gives the direction in which data becomes more likely fastest?"
+    acceptedAnswers: ["score", "data score"]
+  - id: score-function-scenario
+    type: scenario
+    conceptIds: [score-function]
+    prompt: "You have an energy-based model of images whose normalizing constant is impossible to compute, and you want to move noisy images toward realistic ones. What should you compute at each step?"
+    options:
+      - text: "The exact probability of the current image, then try nearby images and keep the most probable"
+        explanation: "Exact probabilities need the normalizing constant, which you cannot compute."
+      - text: "The gradient of the training loss with respect to the model's weights"
+        explanation: "That changes the model, not the image."
+      - text: "The score: minus the gradient of the energy with respect to the image, plus a little random noise for a Langevin step"
+        explanation: "Correct. The constant drops out of the score, and Langevin steps along it, with noise, move samples toward realistic data."
+      - text: "The FID between the current image and the training set"
+        explanation: "FID compares sets of images and gives no direction for changing one image."
+    correctIndex: 2
+  - id: score-function-explain
+    type: explain
+    conceptIds: [score-function]
+    prompt: "Explain what the score function is, why it avoids the normalizing-constant problem, and how it connects to diffusion models."
+    modelAnswer: "The score is the gradient of the log probability with respect to the data, a vector the same size as the data that points where data becomes more likely fastest. For a distribution written as e to the minus energy divided by a normalizing constant Z, the log turns Z into an added constant whose gradient is zero, so the score is just minus the gradient of the energy and Z never has to be computed. Following the score with small steps plus random noise (Langevin dynamics) turns noise into samples. Because the true score is unreliable far from the data, it is learned for data blurred at many noise levels. Denoising score matching shows the score of noise-blurred data is the added noise flipped and scaled, so a diffusion model that predicts noise, like DDPM, is estimating the score."
+    rubric:
+      - "Defines it as the gradient of log probability with respect to the data (not the weights), a direction toward more likely data"
+      - "Explains the normalizing constant drops out because its gradient is zero"
+      - "Describes sampling by following the score with added noise (Langevin dynamics)"
+      - "Mentions learning scores at multiple noise levels because the score is unreliable away from the data"
+      - "Connects to diffusion: predicted noise, flipped and scaled, estimates the score"
+
+  # ===========================================================================
+  # score-based-generative-model
+  # ===========================================================================
+  - id: score-based-generative-model-mcq-1
+    type: mcq
+    conceptIds: [score-based-generative-model]
+    quickCheck: true
+    prompt: "Why does a score-based generative model learn score arrows at many noise levels instead of one?"
+    options:
+      - text: "Heavy-noise arrows give reliable directions far from the data, and light-noise arrows give precise directions near it"
+        explanation: "Correct. Sampling uses the rough, heavy-noise arrows first and the precise, light-noise arrows last."
+      - text: "Each noise level generates a different kind of image"
+        explanation: "All levels work together on one sample; they are stages, not separate generators."
+      - text: "To make the model smaller"
+        explanation: "One network handles all levels; the reason is reliable arrows everywhere, not size."
+      - text: "Because the score of clean data is always zero"
+        explanation: "The clean-data score is not zero; it is just unreliable to learn far from the data."
+    correctIndex: 0
+  - id: score-based-generative-model-recall
+    type: recall_term
+    conceptIds: [score-based-generative-model]
+    prompt: "What is the name for a generative model that learns score arrows of the data blurred at many noise levels and generates by following them from heavy noise to clean data, later shown equivalent to diffusion models?"
+    acceptedAnswers: ["score based generative model", "score-based generative modeling"]
+
+  # ===========================================================================
+  # latent-diffusion
+  # ===========================================================================
+  - id: latent-diffusion-mcq-1
+    type: mcq
+    conceptIds: [latent-diffusion]
+    quickCheck: true
+    prompt: "What does a latent diffusion model change compared with ordinary pixel-space diffusion?"
+    options:
+      - text: "It replaces the denoiser with a GAN"
+        explanation: "The denoising is still diffusion; a GAN loss may only help train the autoencoder."
+      - text: "It skips the noising process"
+        explanation: "Noising and denoising still happen, just on latents."
+      - text: "It generates text instead of images"
+        explanation: "It generates images; text can be a condition."
+      - text: "It runs diffusion on a pretrained autoencoder's small latent codes and decodes the result to pixels once"
+        explanation: "Correct. Working on, for example, 64 × 64 × 4 latents instead of 512 × 512 × 3 pixels makes each step about 48 times smaller."
+    correctIndex: 3
+  - id: latent-diffusion-mcq-2
+    type: mcq
+    conceptIds: [latent-diffusion]
+    prompt: "How does latent diffusion build on the VAE and latent-space ideas from earlier?"
+    options:
+      - text: "It replaces the VAE's decoder with a diffusion model"
+        explanation: "The decoder is kept and used once at the end to turn the latent into pixels."
+      - text: "It uses an autoencoder, usually trained VAE-style, to compress images into a small latent space, then learns to generate in that space"
+        explanation: "Correct. The small latent space makes each denoising step cheap, and the decoder restores full resolution."
+      - text: "It samples codes from the VAE's standard bell curve and decodes them, with no denoising"
+        explanation: "That is how a plain VAE generates. Latent diffusion generates the latent by many denoising steps."
+      - text: "It trains the autoencoder and the denoiser together from scratch in one step"
+        explanation: "The autoencoder is usually trained first and then frozen."
+    correctIndex: 1
+  - id: latent-diffusion-recall
+    type: recall_term
+    conceptIds: [latent-diffusion]
+    prompt: "What is the name for diffusion run on a pretrained autoencoder's compressed codes rather than on pixels, the approach behind Stable Diffusion?"
+    acceptedAnswers: ["latent diffusion models"]
+  - id: latent-diffusion-scenario
+    type: scenario
+    conceptIds: [latent-diffusion]
+    prompt: "A startup's pixel-space diffusion model makes great 1024 × 1024 images but is far too slow and memory-hungry for its graphics cards. What change addresses this most directly while keeping diffusion's quality?"
+    options:
+      - text: "Move to latent diffusion: compress images with a pretrained autoencoder and run diffusion on the much smaller latents"
+        explanation: "Correct. Each step handles many times fewer numbers, and the decoder runs only once."
+      - text: "Switch to a plain autoencoder and decode random codes"
+        explanation: "Random codes fall into gaps and decode to garbage."
+      - text: "Raise the guidance scale"
+        explanation: "Guidance changes prompt adherence, not cost; it even doubles passes per step."
+      - text: "Use the linear noise schedule instead of the cosine one"
+        explanation: "The schedule changes noise levels, not the size of the data each step processes."
+    correctIndex: 0
+  - id: latent-diffusion-explain
+    type: explain
+    conceptIds: [latent-diffusion]
+    prompt: "Explain how latent diffusion works and why it made high-resolution image generation practical."
+    modelAnswer: "Latent diffusion splits generation in two. First an autoencoder is trained once, with a reconstruction loss, a small KL penalty as in a VAE, and often a GAN loss, to compress images into a small latent, such as 64 × 64 × 4 for a 512 × 512 × 3 image, and to decode it back. Then a diffusion model, a U-Net or transformer, is trained on the latents of the training images. To generate, the sampler denoises a random latent over many steps, with a text prompt fed in through cross-attention, and the decoder turns the final latent into pixels once. It made high resolution practical because each denoising step handles about 48 times fewer numbers and avoids spending effort on imperceptible pixel detail, so models like Stable Diffusion run on consumer graphics cards."
+    rubric:
+      - "Says an autoencoder (VAE-style) compresses images into a small latent and decodes back"
+      - "Says diffusion is trained and run on the latents, not the pixels"
+      - "Says the decoder runs once at the end to produce pixels"
+      - "Explains the benefit: far fewer numbers per step (e.g. 48 times), so cheaper and faster"
+      - "Mentions conditioning (text via cross-attention) or an example such as Stable Diffusion"
+
+  # ===========================================================================
+  # classifier-free-guidance
+  # ===========================================================================
+  - id: classifier-free-guidance-mcq-1
+    type: mcq
+    conceptIds: [classifier-free-guidance]
+    quickCheck: true
+    prompt: "What happens when you raise the guidance scale in a text-to-image tool?"
+    options:
+      - text: "Images follow the prompt more closely, but become less varied and can look oversaturated"
+        explanation: "Correct. Guidance amplifies the prompt's effect, trading variety and naturalness for adherence."
+      - text: "Images get higher resolution"
+        explanation: "Resolution is set by the model and any upscaler, not the guidance scale."
+      - text: "Generation uses fewer steps"
+        explanation: "The step count is a separate setting; guidance even doubles the passes per step."
+      - text: "The model ignores the prompt more"
+        explanation: "That happens at a low scale; at 0 the prompt is ignored entirely."
+    correctIndex: 0
+  - id: classifier-free-guidance-mcq-2
+    type: mcq
+    conceptIds: [classifier-free-guidance]
+    prompt: "Why is classifier-free guidance called 'classifier-free'?"
+    options:
+      - text: "It works only on models that were never trained on labels"
+        explanation: "CFG models are often trained with prompts or labels; the name refers to what guidance needs at sampling time."
+      - text: "It removes the classifier head from the denoiser"
+        explanation: "Denoisers have no classifier head to remove."
+      - text: "It replaces the separate noisy-image classifier of earlier classifier guidance: the gap between conditional and unconditional predictions acts as an implicit classifier"
+        explanation: "Correct. That gap corresponds to the gradient of log p(prompt given image), so no separate classifier is needed."
+      - text: "It prevents the model from classifying images as unsafe"
+        explanation: "Safety filters are separate systems; the name is about guidance."
+    correctIndex: 2
+  - id: classifier-free-guidance-recall
+    type: recall_term
+    conceptIds: [classifier-free-guidance]
+    prompt: "What technique computes a diffusion model's noise prediction with and without the prompt at each step, then pushes past the prompted prediction by a guidance scale?"
+    acceptedAnswers: ["classifier free guidance", "guidance"]
+  - id: classifier-free-guidance-scenario
+    type: scenario
+    conceptIds: [classifier-free-guidance]
+    prompt: "Images from your text-to-image model match prompts only loosely: 'a red bicycle' often comes out as a vague scene with some red in it. The model was trained with prompts dropped 10% of the time. Which change most directly helps?"
+    options:
+      - text: "Increase the number of sampling steps"
+        explanation: "More steps can refine detail but do little to strengthen prompt adherence."
+      - text: "Lower the temperature"
+        explanation: "Temperature applies to a softmax over tokens in language models; it is not how diffusion sampling is steered."
+      - text: "Raise the guidance scale moderately, for example from 1 to around 6"
+        explanation: "Correct. The dropped prompts mean CFG is available; amplifying the conditional-minus-unconditional difference makes images follow the prompt more closely."
+      - text: "Switch to a cosine noise schedule"
+        explanation: "The schedule would need retraining and is not aimed at prompt adherence."
+    correctIndex: 2
+  - id: classifier-free-guidance-explain
+    type: explain
+    conceptIds: [classifier-free-guidance]
+    prompt: "Explain how classifier-free guidance works, from training to sampling, and what the guidance scale trades off."
+    modelAnswer: "During training, the prompt is replaced with an empty condition some of the time, often 10 to 20%, so one network learns both a conditional and an unconditional noise prediction. At each sampling step, it computes both and combines them as unconditional plus w times (conditional minus unconditional). The difference isolates what the prompt contributes, and the guidance scale w amplifies it: 0 ignores the prompt, 1 is the plain conditional model, and values above 1, commonly around 4 to 8, push further toward the prompt. In score terms that difference is the gradient of an implicit classifier, log p(prompt given image), which is why no separate classifier is needed. Higher w gives closer prompt matching but less variety, oversaturated colours and eventually artifacts, and each step needs two network passes."
+    rubric:
+      - "Says training randomly drops the prompt so one network learns conditional and unconditional predictions"
+      - "Gives the combination: unconditional + w × (conditional − unconditional)"
+      - "Explains the scale's meaning: 0 ignores the prompt, 1 is plain conditional, above 1 amplifies"
+      - "States the trade-off: closer prompt adherence vs less variety and less natural images"
+      - "Mentions why no classifier is needed (implicit classifier) or the doubled cost per step"
+
+  # ===========================================================================
+  # text-to-image
+  # ===========================================================================
+  - id: text-to-image-mcq-1
+    type: mcq
+    conceptIds: [text-to-image]
+    quickCheck: true
+    prompt: "In a typical current text-to-image model, what turns the written prompt into something the image generator can use?"
+    options:
+      - text: "An image captioning model that writes a better prompt"
+        explanation: "Captioning goes from image to text; it may help prepare training data, but it does not encode the prompt."
+      - text: "A text encoder that turns the prompt into vectors, which the denoiser attends to while generating"
+        explanation: "Correct. Early Stable Diffusion used CLIP's text encoder; later systems often use larger language-model encoders."
+      - text: "A search engine that retrieves a matching photo"
+        explanation: "Text-to-image models generate new images rather than retrieving existing ones."
+      - text: "A GAN discriminator that reads the prompt"
+        explanation: "Most current systems are diffusion-based and have no discriminator reading the prompt."
+    correctIndex: 1
+  - id: text-to-image-recall
+    type: recall_term
+    conceptIds: [text-to-image]
+    prompt: "What kind of model takes a written prompt and generates a new picture matching it, today usually a latent diffusion model guided by a text encoder?"
+    acceptedAnswers: ["text-to-image", "text to image model", "text-to-image diffusion model", "image generator"]
+
+  # ===========================================================================
+  # image-inpainting
+  # ===========================================================================
+  - id: image-inpainting-mcq-1
+    type: mcq
+    conceptIds: [image-inpainting]
+    quickCheck: true
+    prompt: "A photo editor removes a passer-by by marking them and letting a model fill the region. What is this task called, and what does the fill contain?"
+    options:
+      - text: "Super-resolution; the true background, recovered at higher detail"
+        explanation: "Super-resolution adds detail to the whole image; it does not fill a marked region, and nothing recovers the true hidden background."
+      - text: "Denoising; the original pixels with the noise removed"
+        explanation: "The passer-by is not noise; the region is replaced entirely, not cleaned."
+      - text: "Image inpainting; plausible new content that blends with the surroundings"
+        explanation: "Correct. The model invents what most likely belongs there, guided by the surrounding pixels."
+      - text: "Image inpainting; the exact background that was behind the person"
+        explanation: "Right task, wrong output: the model never saw what was behind the person, so it can only invent something plausible."
+    correctIndex: 2
+  - id: image-inpainting-recall
+    type: recall_term
+    conceptIds: [image-inpainting]
+    prompt: "What is the task of filling a masked, missing or damaged region of an image with plausible content that blends with the rest?"
+    acceptedAnswers: ["image completion", "hole filling"]
+
+  # ===========================================================================
+  # super-resolution
+  # ===========================================================================
+  - id: super-resolution-mcq-1
+    type: mcq
+    conceptIds: [super-resolution]
+    quickCheck: true
+    prompt: "How does learned super-resolution differ from plain upsampling of an image?"
+    options:
+      - text: "Super-resolution predicts plausible fine detail learned from high-resolution images; upsampling only interpolates between existing pixels"
+        explanation: "Correct. That is why upsampled images look soft and super-resolved ones look sharp, though the new detail is a guess."
+      - text: "Super-resolution recovers the exact original detail; upsampling guesses it"
+        explanation: "Neither recovers the true detail. Upsampling adds none; super-resolution adds plausible but invented detail."
+      - text: "They are the same; super-resolution is just the marketing name"
+        explanation: "They differ: one interpolates, the other uses a model trained to predict detail."
+      - text: "Upsampling makes images larger; super-resolution makes them smaller and sharper"
+        explanation: "Both make images larger."
+    correctIndex: 0
+  - id: super-resolution-recall
+    type: recall_term
+    conceptIds: [super-resolution]
+    prompt: "What is the name for producing a higher-resolution image by predicting fine detail the low-resolution input does not contain?"
+    acceptedAnswers: ["superresolution", "super resolution", "image upscaling", "AI upscaling"]
+
+  # ===========================================================================
+  # fid
+  # ===========================================================================
+  - id: fid-mcq-1
+    type: mcq
+    conceptIds: [fid]
+    quickCheck: true
+    prompt: "Model A has an FID of 4 and model B an FID of 12, both computed the same way on the same dataset. What does that suggest?"
+    options:
+      - text: "B is better, because a higher score is better"
+        explanation: "FID is a distance: higher means further from the real images."
+      - text: "A's generated images are statistically closer to the real images than B's"
+        explanation: "Correct. Lower FID means the feature statistics of A's images better match those of real images."
+      - text: "A's images match their text prompts better"
+        explanation: "FID does not look at prompts at all."
+      - text: "Every one of A's images is better than every one of B's"
+        explanation: "FID scores whole sets, not individual images."
+    correctIndex: 1
+  - id: fid-mcq-2
+    type: mcq
+    conceptIds: [fid]
+    prompt: "A collapsed generator makes images whose average Inception features exactly match the real data's, but with far less variety. How does FID respond?"
+    options:
+      - text: "FID is 0, because the averages match"
+        explanation: "Matching averages only zeroes the first term; the covariance term still measures the missing spread."
+      - text: "FID cannot be computed for collapsed generators"
+        explanation: "It can be computed for any set of images."
+      - text: "FID falls, because similar images are easier to score"
+        explanation: "Less variety increases the mismatch in spread, raising FID."
+      - text: "FID is still clearly above 0, because its covariance term compares the spread of features"
+        explanation: "Correct. That is why FID catches mode collapse that a look at single images would miss."
+    correctIndex: 3
+  - id: fid-recall
+    type: recall_term
+    conceptIds: [fid]
+    prompt: "Which lower-is-better metric compares the mean and covariance of Inception-v3 features between real and generated image sets?"
+    acceptedAnswers: ["Frechet inception distance", "Fréchet distance"]
+  - id: fid-scenario
+    type: scenario
+    conceptIds: [fid]
+    prompt: "Two papers report FIDs of 3.1 and 2.8 for their face generators. One used 5,000 samples and its own image-resizing code; the other used 50,000 samples and the standard reference code. What should you conclude?"
+    options:
+      - text: "The 2.8 model is clearly better"
+        explanation: "The numbers were computed differently; sample size and processing alone can shift FID by more than this gap."
+      - text: "The 3.1 model is better, because FID favours smaller sample sizes"
+        explanation: "Small samples tend to inflate FID, not deflate it, and that still would not make the comparison fair."
+      - text: "The scores cannot be fairly compared; recompute both with the same sample size and code, and look at samples too"
+        explanation: "Correct. FID depends on sample count, resizing and implementation, so only like-for-like numbers are comparable."
+      - text: "Both models are perfect, because both scores are below 5"
+        explanation: "There is no universal 'perfect' threshold; only 0 means identical statistics, and scores depend on the dataset."
+    correctIndex: 2
+  - id: fid-explain
+    type: explain
+    conceptIds: [fid]
+    prompt: "Explain how FID is computed, what its two terms measure, and the cautions in using it."
+    modelAnswer: "FID compares a set of real images with a set of generated images. Each image is passed through Inception-v3, an ImageNet classifier, and a 2,048-number feature vector is kept. For each set, the mean vector and covariance matrix are computed, treating each set as a Gaussian. FID is the squared distance between the two means plus a trace term comparing the two covariances. The first term checks that the average content matches; the second checks the spread, so a generator that lost variety, as in mode collapse, scores worse even if its average is right. Lower is better and 0 means identical statistics. FID depends on sample size, preprocessing and code, reflects Inception's ImageNet view, and ignores prompt matching, so compare only like-for-like numbers and pair them with human judgement."
+    rubric:
+      - "Says features are extracted from real and generated images with Inception-v3"
+      - "Says each set is summarized by a mean and covariance (a Gaussian)"
+      - "Explains the two terms: distance between means (average content) and covariance term (spread/variety)"
+      - "States lower is better and 0 means matching statistics"
+      - "Gives a caution: depends on sample size/code, Inception's biases, or ignores prompt match"

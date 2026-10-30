@@ -1,0 +1,2479 @@
+# yaml-language-server: $schema=../schema/module.schema.json
+#
+# Module 22: Retrieval and RAG.
+# Builds on embeddings (Module 10), cosine similarity (Module 1), recall (Module 7),
+# transformers and attention (Module 11) and LLMs, prompts and hallucination (Module 21).
+# Lessons: (1) searching a collection, (2) keyword search, (3) meaning search,
+# (4) combining and reranking results, (5) RAG and how to evaluate it.
+
+moduleId: gen-rag
+
+lessons:
+  - id: gen-rag-1
+    moduleId: gen-rag
+    title: "Searching a collection: corpus, index and chunks"
+    order: 1
+    conceptIds: [corpus, index, top-k-retrieval, chunking-strategy]
+  - id: gen-rag-2
+    moduleId: gen-rag
+    title: "Keyword search: TF-IDF and BM25"
+    order: 2
+    conceptIds: [sparse-search, tf-idf, bm25]
+  - id: gen-rag-3
+    moduleId: gen-rag
+    title: "Meaning search with embeddings"
+    order: 3
+    conceptIds: [dense-search, bi-encoder, approximate-nearest-neighbor, vector-database]
+  - id: gen-rag-4
+    moduleId: gen-rag
+    title: "Combining and reranking results"
+    order: 4
+    conceptIds: [hybrid-search, reciprocal-rank-fusion, cross-encoder, reranker]
+  - id: gen-rag-5
+    moduleId: gen-rag
+    title: "Retrieval-augmented generation and how to evaluate it"
+    order: 5
+    conceptIds: [rag, recall-at-k, faithfulness, ragas]
+
+concepts:
+  # ===========================================================================
+  # Lesson 1: Searching a collection
+  # ===========================================================================
+  - id: corpus
+    term: "Corpus"
+    aliases: ["corpora", "document collection"]
+    lessonId: gen-rag-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [dataset]
+    related: [index, chunking-strategy, tf-idf, rag, language-model-pretraining]
+    compareWith: []
+    bridges:
+      - conceptId: dataset
+        relation: special-case-of
+        sentence: "A corpus is a dataset (Module 4) whose examples are pieces of text, usually with no labels attached."
+    definition: "The whole collection of documents a system searches or learns from, such as every page of a company wiki. The plural is corpora."
+    analogy: "A library's entire holdings: every book on every shelf. A search can only ever find what the library owns. A book it never bought cannot be lent out, however good the librarian is."
+    analogyLimit: "A library lends whole books. A search corpus is usually cut into short passages first (chunking, later this lesson), and it can change daily as documents are added, edited or deleted."
+    simpleExplanation: null
+    deepExplanation: |
+      **Corpus** is Latin for "body": a body of text. The word is used in two settings:
+
+      - A **training corpus** is the text a language model learns from during pretraining (Module 21).
+      - A **search corpus** is the set of documents a retrieval system can return: help articles,
+        contracts, manuals, emails, web pages.
+
+      In this module, "corpus" means the search corpus.
+
+      Three facts about a corpus matter for everything that follows:
+
+      1. **It bounds what can be found.** If the answer is not in the corpus, no search method, however
+         clever, will find it.
+      2. **Its quality flows downstream.** Duplicates, outdated versions and plain mistakes get
+         retrieved just as readily as good documents.
+      3. **Its statistics drive keyword scoring.** How many documents contain a word tells you how
+         rare, and so how telling, that word is. That idea powers TF-IDF in the next lesson.
+
+      Later in this module, retrieval-augmented generation lets a language model answer from a corpus
+      it never saw in training, such as a company's private documents.
+    example: |
+      A support chatbot's corpus holds 2,000 help articles, 300 product manuals and 50 policy pages:
+      2,350 documents (made-up numbers). A customer asks about a product launched yesterday. The bot
+      cannot answer well until that product's manual is added to the corpus, however good its search is.
+    confusions: "A corpus is the raw collection; a search index is a structure built from it for fast lookup (next concept). And a search corpus is not the model's training data: retrieval usually searches documents the model never trained on."
+
+  - id: index
+    term: "Search index"
+    aliases: ["retrieval index"]
+    lessonId: gen-rag-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [corpus]
+    related: [sparse-search, bm25, approximate-nearest-neighbor, vector-database]
+    compareWith: []
+    bridges:
+      - conceptId: corpus
+        relation: extends
+        sentence: "A search index is built from the corpus: the same documents, reorganized ahead of time so that a query never has to read every one."
+    definition: "A data structure built ahead of time from a corpus so that a search can find matching documents quickly, without reading every document."
+    analogy: "The index at the back of a textbook. Someone did the slow work once, listing each important word with its page numbers, so a reader can jump straight to page 212 instead of skimming all 400 pages."
+    analogyLimit: "A book's index lists a few hand-picked words and never changes. A search index covers every word (or stores a vector for every passage) and must be updated whenever the documents change."
+    simpleExplanation: null
+    deepExplanation: |
+      Reading every document for every query is far too slow once a corpus holds millions of
+      documents. So search is split into two jobs:
+
+      - **Indexing** (offline, once per document): process each document and store what a search will
+        need, organized for fast lookup.
+      - **Querying** (online, every search): consult the index, not the documents.
+
+      This module meets two kinds of index:
+
+      - An **inverted index**, used by keyword search. For every word, it stores the list of documents
+        that contain it (often with counts). A query reads only the lists for its own words.
+      - A **vector index**, used by meaning-based search. It stores one embedding (Module 10) per
+        passage, organized so that similar vectors can be found quickly (lesson 3).
+
+      The trade-off: an index costs storage and build time, and it goes **stale**. A document deleted
+      from the corpus can still be returned until the index is updated, and a new document cannot be
+      found until it has been indexed.
+    example: |
+      Three documents: D1 "coffee beans roast", D2 "green tea leaves", D3 "coffee and tea".
+      The inverted index reads:
+
+      - coffee → D1, D3
+      - tea → D2, D3
+      - roast → D1
+      - (and so on for every other word)
+
+      The query "tea" reads one short list and gets D2 and D3, without ever opening D1.
+    confusions: "The index is not the corpus: delete a document from the corpus and it can still be found until the index is rebuilt. An array index (a position number, such as row 10 of an image array in Module 13) is an unrelated meaning of the word."
+
+  - id: top-k-retrieval
+    term: "Top-k retrieval"
+    aliases: []
+    lessonId: gen-rag-1
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [index, k-nearest-neighbors]
+    related: [top-k-top-p-sampling, recall-at-k, reranker, rag]
+    compareWith: [top-k-top-p-sampling]
+    bridges:
+      - conceptId: top-k-top-p-sampling
+        relation: contrasts
+        sentence: "Module 11's top-k sampling keeps the k most likely tokens and then picks one at random; top-k retrieval keeps the k best-scoring documents and returns all of them, best first."
+      - conceptId: k-nearest-neighbors
+        relation: extends
+        sentence: "It is k-NN's 'find the k closest examples' step (Module 6), used to return documents instead of casting votes for a label."
+    definition: "Scoring candidate documents against a query and returning only the k highest-scoring ones, best first. You choose k, for example 5 or 50."
+    analogy: "Asking a librarian for 'your five best books on volcanoes'. They weigh up everything, but hand you exactly five, best first. The sixth-best book stays on the shelf, even if it was nearly as good."
+    analogyLimit: "A good librarian might say 'we have nothing useful'. Top-k always returns k results if the corpus holds that many, even when none of them is any good."
+    simpleExplanation: null
+    deepExplanation: |
+      Almost every search method in this module ends the same way:
+
+      1. **Score** each candidate with a relevance score, such as the cosine similarity between
+         embeddings (Module 1) or the keyword scores of the next lesson.
+      2. **Sort** the candidates from highest score to lowest.
+      3. **Keep the first k.**
+
+      **Choosing k** is a trade-off. A small k returns little noise but risks leaving out the passage
+      that was needed. A large k is more likely to include it, but brings more irrelevant passages
+      and more work for whatever reads the results next (a slower, more careful model, or a language
+      model that must read every passage).
+
+      A common pattern is to retrieve a large k cheaply (say 50 or 100) and then narrow it down with a
+      more careful second step (lesson 4).
+
+      Top-k is **relative**: it returns the best of what exists, not things that are good in absolute
+      terms. If the corpus has nothing relevant, the top k are simply the least bad. Some systems add a
+      minimum score so that weak matches are dropped.
+    example: |
+      Five chunks score A 0.91, B 0.42, C 0.87, D 0.15, E 0.66 against a query. With k = 3 the search
+      returns A, C, E, in that order. Ask about something the corpus never mentions and it still
+      returns three chunks: they are just the closest of a bad bunch.
+    confusions: "Not top-k sampling (Module 11): sampling keeps the k most likely next tokens and picks one at random; retrieval keeps the k best documents and returns all of them. The k here is also unrelated to the k in k-means."
+
+  - id: chunking-strategy
+    term: "Chunking strategy"
+    aliases: ["chunking", "document chunking", "text chunking"]
+    lessonId: gen-rag-1
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [corpus, token, embedding, context-window, cosine-similarity]
+    related: [index, dense-search, rag, context-rot, recall-at-k]
+    compareWith: []
+    bridges:
+      - conceptId: embedding
+        relation: fixes-flaw-in
+        sentence: "One embedding (Module 10) summarizes a whole input, so a 50-page manual squeezed into one vector blurs every topic together; chunking gives each passage its own embedding."
+      - conceptId: context-window
+        relation: extends
+        sentence: "Chunks are sized with Module 11's context window in mind: a model can read only so many tokens, so documents are cut into pieces small enough to hand over a few at a time."
+    definition: "The rule for cutting documents into smaller passages (chunks) before indexing them, so that a search returns a focused passage instead of a whole document. Common rules are fixed-size, fixed-size with overlap, sentence-boundary, semantic (split where the topic changes) and hierarchical (follow the document's structure)."
+    analogy: "Cutting a cookbook into recipe cards. Cut every 300 words and some cards end halfway through an ingredient list. Cut at each recipe title and every card is a complete, useful unit. Cut one line per card and an instruction like 'bake for 20 minutes' no longer says which dish it belongs to."
+    analogyLimit: "Recipes have obvious boundaries. Real documents often do not, and the best chunk size depends on the questions people will ask, which you only find out by testing retrieval."
+    simpleExplanation: null
+    deepExplanation: |
+      Search returns whole units, so the unit matters. **Too big**, and one embedding blurs several
+      topics, the passage eats a lot of the context window, and the answer is buried. **Too small**,
+      and a chunk loses its context: "It costs 40 per month" is useless if "it" was named in the
+      previous chunk.
+
+      The five common strategies:
+
+      1. **Fixed-size**: cut every N tokens (say 300). Simple and predictable, but cuts mid-sentence.
+      2. **Overlap**: fixed-size windows that share some tokens with their neighbours (say 50), so a
+         sentence on a boundary appears whole in at least one chunk. Costs extra storage and can
+         return near-duplicate chunks.
+      3. **Sentence-boundary**: group whole sentences up to a size limit, so no sentence is ever cut.
+      4. **Semantic**: embed each sentence and start a new chunk where the cosine similarity between
+         neighbouring sentences drops, which signals a change of topic. Better boundaries, but
+         slower, because it needs an embedding model while chunking.
+      5. **Hierarchical**: split by the document's structure (section, subsection, paragraph,
+         sentence) and keep the links between levels. A system can then match a small piece but hand
+         over its whole parent section.
+
+      A common extra step is to attach the document title or section heading to each chunk, so a chunk
+      keeps its context.
+    example: |
+      A 10,000-token handbook, cut into 500-token chunks:
+
+      - **No overlap:** chunks start every 500 tokens, giving 10,000 / 500 = **20 chunks**. A sentence
+        running from token 480 to 520 is split between chunk 1 (tokens 0 to 500) and chunk 2.
+      - **100-token overlap:** each chunk starts 400 tokens after the last, at 0, 400, 800, ...,
+        9,600. That is **25 chunks** (the last covers only tokens 9,600 to 10,000). Chunk 2 now covers
+        tokens 400 to 900, so the sentence from 480 to 520 sits whole inside it.
+    confusions: "Chunking is not tokenization: tokenization (Module 11) cuts text into tokens, the small pieces a model reads; chunking cuts documents into passages of hundreds of tokens for retrieval. And bigger chunks are not automatically better just because context windows are large: long, noisy inputs degrade answers (context rot, Module 11)."
+    visual:
+      kind: diagram
+      spec: "One page of text shown five times side by side, each cut a different way: fixed-size (cuts through a sentence, shown in red), fixed-size with overlap (shaded overlapping bands), sentence-boundary, semantic (cut where the topic changes, with a small similarity graph dipping at the cut), and hierarchical (nested boxes for section, paragraph, sentence)."
+    # From source-notes/tech_and_ml_notes.md. Accurate, so no correction.
+    notesOriginal: |
+      Chunking Strategy: splitting input into pieces for embedding and retrieval
+      - Fixed-size chunks (e.g., every 300 tokens = 1 chunk): simple but can cut off mid sentence
+        - Can add an overlap
+      - Sentence-Boundary
+      - Semantic: split at topic boundaries using embedding similarities
+      - Hierarchical: splits at section, subsection, paragraph, sentence, etc.
+    notesCorrection: null
+
+  # ===========================================================================
+  # Lesson 2: Keyword search
+  # ===========================================================================
+  - id: sparse-search
+    term: "Sparse search"
+    aliases: ["sparse retrieval", "keyword search", "lexical search"]
+    lessonId: gen-rag-2
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [index, top-k-retrieval, vector, vocabulary, dot-product]
+    related: [tf-idf, bm25, dense-search, hybrid-search]
+    compareWith: [dense-search]
+    bridges:
+      - conceptId: vocabulary
+        relation: extends
+        sentence: "Each text becomes a vector with one slot per word of a vocabulary (Module 11's idea, applied to whole words), and almost every slot is zero: that is why it is called sparse."
+      - conceptId: dot-product
+        relation: extends
+        sentence: "The score works like a dot product (Module 1) of the query's and the document's word vectors: only words that appear in both add anything."
+    definition: "Search that scores documents by the words they share with the query. Each text is treated as a long vector with one slot per vocabulary word, almost all zeros, hence 'sparse'."
+    analogy: "Ctrl+F across a whole library, made smarter: it finds pages containing your words and ranks them by how much those words matter. Ask for 'car' and a page that only ever says 'automobile' never shows up."
+    analogyLimit: "Ctrl+F only finds matches. Sparse search also weighs them, counting rare words as more telling than common ones (TF-IDF and BM25, next), and it ignores word order."
+    simpleExplanation: null
+    deepExplanation: |
+      Sparse search treats text as a **bag of words**: which words appear and how often, ignoring
+      their order. A document becomes a vector with one slot per vocabulary word, perhaps 100,000
+      slots, of which a short passage fills only a few dozen. The rest are zero.
+
+      Those vectors are never stored in full. An **inverted index** (earlier this lesson) keeps, for
+      each word, the list of documents containing it, so a query reads only the lists for its own words.
+      That makes sparse search fast even over huge corpora.
+
+      **Strengths:** exact matches for names, product codes, error messages and rare jargon
+      ("ERR_4012"); no training needed; easy to explain why a document matched.
+
+      **Weaknesses:** **vocabulary mismatch**. A document that says the same thing in other words
+      scores zero. It does not understand meaning, so "not safe" and "safe" look alike. Simple
+      preprocessing helps a little, such as lowercasing and **stemming** (cutting words to a root,
+      so "running" matches "run").
+
+      The classic scoring rules are TF-IDF and BM25, the next two concepts. (There are also learned
+      sparse methods, where a neural network chooses the word weights, but the classic rules remain
+      the standard.)
+    example: |
+      Query: "reset router password".
+
+      - Doc 1, "How to reset the password on your router", shares three words with it: a high score.
+      - Doc 2, "Recovering admin access to your modem", shares none: a score of zero, although it may
+        be exactly what the user needs.
+    confusions: "'Sparse' describes the vectors (mostly zeros), not the number of results. Sparse search is not exact-phrase matching: word order is ignored, so 'dog bites man' and 'man bites dog' look the same to it."
+    # From source-notes/extra_terms.tsv. Accurate (if brief), so no correction.
+    notesOriginal: |
+      Sparse Search: search that looks for exact keyword matches
+    notesCorrection: null
+
+  - id: tf-idf
+    term: "TF-IDF"
+    aliases: ["term frequency-inverse document frequency"]
+    lessonId: gen-rag-2
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [sparse-search, logarithm, corpus]
+    related: [bm25, information-entropy]
+    compareWith: [bm25]
+    bridges:
+      - conceptId: sparse-search
+        relation: extends
+        sentence: "TF-IDF fills in the slots of sparse search's word vectors: instead of a plain count, each word gets a weight for how telling it is."
+      - conceptId: logarithm
+        relation: extends
+        sentence: "Its IDF part takes a logarithm (Module 3), so a word ten times rarer earns a fixed extra amount of weight rather than ten times as much."
+    definition: "A word's weight in a document: how often it appears there (term frequency) times how rare it is across the corpus (inverse document frequency). Words that are frequent in this document but rare elsewhere score highest."
+    analogy: "Working out what a newspaper article is about. 'The' appears 40 times, but it appears in every article, so it says nothing. 'Volcano' appears 6 times and in almost no other article: that is the topic. TF-IDF does exactly this sum: frequent here, rare elsewhere."
+    analogyLimit: "A reader knows that 'eruption' and 'lava' also point to volcanoes. TF-IDF treats every word separately and knows nothing about meaning. And it keeps rewarding repetition: 60 mentions count ten times as much as 6."
+    simpleExplanation: |
+      TF-IDF gives every word in a document a score for how well it signals what that document is
+      about. Two things push the score up: the word appears often in this document, and it appears in
+      few other documents. Common words like "the" appear everywhere, so they score about zero. To
+      search, add up the scores of the query's words in each document and return the documents with
+      the highest totals.
+    deepExplanation: |
+      For a word $t$ in a document $d$:
+
+      $$\text{tf-idf}(t, d) = \text{tf}(t, d) \times \log \frac{N}{\text{df}(t)}$$
+
+      - $\text{tf}(t, d)$, the **term frequency**, is how many times $t$ appears in $d$.
+      - $N$ is the number of documents in the corpus.
+      - $\text{df}(t)$, the **document frequency**, is how many documents contain $t$ at least once.
+      - $\log \frac{N}{\text{df}(t)}$ is the **inverse document frequency** (IDF).
+
+      **How IDF behaves.** If every document contains $t$, then $N / \text{df} = 1$ and $\log 1 = 0$,
+      so the word contributes nothing. If $t$ appears in 1 of 1,000 documents, base-10 IDF is
+      $\log_{10} 1000 = 3$. The logarithm keeps the bonus for rarity from exploding: a word in 1
+      document instead of 10 earns 1 more point (base 10), not ten times as much. The base does not
+      change the ranking, because switching bases multiplies every IDF by the same constant.
+
+      **Searching.** A document's score for a query is the sum of TF-IDF over the query's words.
+      Alternatively, store each document as a vector of TF-IDF weights and compare it with the query's
+      vector by cosine similarity (Module 1).
+
+      **Variants.** TF is sometimes divided by document length or dampened to $1 + \log(\text{count})$,
+      and IDF often gets a "+1" so that a word missing from the corpus never causes division by zero.
+
+      **Flaws**, in the plain version above:
+
+      1. **Linear in repetition.** 30 mentions score ten times 3 mentions, so stuffing a page with a
+         keyword works.
+      2. **Long documents win.** They contain more of every word just by being long.
+      3. **No meaning.** Synonyms score zero.
+
+      BM25 (next) fixes the first two. The IDF idea dates from Karen Spärck Jones's work in 1972.
+    example: |
+      A corpus has 1,000 documents (made up). Base-10 IDF:
+
+      - "coffee" is in 10 documents: $\log_{10}(1000 / 10) = 2$.
+      - "brew" is in 100 documents: $\log_{10}(1000 / 100) = 1$.
+      - "the" is in all 1,000: $\log_{10} 1 = 0$.
+
+      Query: "the coffee brew". Document A has "the" 20 times, "coffee" 3 times, "brew" 2 times:
+      $20 \times 0 + 3 \times 2 + 2 \times 1 = 8$.
+
+      Document B is a spammy page with "coffee" 30 times and no "brew": $30 \times 2 = 60$. It beats
+      the genuinely relevant document by a factor of 7.5, purely through repetition: the flaw BM25 fixes.
+    confusions: "TF is counted within one document; IDF is computed across the whole corpus. A high TF-IDF does not mean a frequent word: 'the' is usually the most frequent word of all and scores zero."
+    visual:
+      kind: formula
+      spec: "\\text{tf-idf}(t, d) = \\text{tf}(t, d) \\times \\log \\frac{N}{\\text{df}(t)}"
+    # From source-notes/tech_and_ml_notes.md. Accurate (the flaw describes the raw-count version), so no correction.
+    notesOriginal: |
+      TF-IDF: measures how common the word appears in this article/document (Term Frequency) x how often the word appears across the database (Inverse Document Frequency, so less it appears across database = higher score)
+      - high score: high frequency in this document and low frequency across database
+      - low score: low frequency in this document and high frequency across database (common words such as "the")
+      - Flaw: scales linearly with word repetition
+    notesCorrection: null
+
+  - id: bm25
+    term: "BM25"
+    aliases: ["Okapi BM25", "Best Matching 25"]
+    lessonId: gen-rag-2
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [tf-idf, sparse-search]
+    related: [hybrid-search, reciprocal-rank-fusion, rag]
+    compareWith: [tf-idf]
+    bridges:
+      - conceptId: tf-idf
+        relation: fixes-flaw-in
+        sentence: "BM25 is TF-IDF with a cap on repetition: it fixes TF-IDF's linear growth with repetition, and it also stops long documents winning just by being long."
+      - conceptId: sparse-search
+        relation: special-case-of
+        sentence: "BM25 is the standard scoring rule for sparse search: still word matching, just better weighted."
+    definition: "A keyword-search scoring formula that improves on TF-IDF in two ways: each extra repetition of a word adds less than the one before (saturation), and long documents are judged fairly against short ones (length normalization). It is the standard default for sparse search."
+    analogy: "Judging a job candidate's reference letters. The first letter praising their Python matters a lot, a second helps, but the twentieth adds almost nothing. And a 30-page application that mentions Python five times is less convincing than a 2-page one that does: mentions are judged relative to length."
+    analogyLimit: "A hiring manager reads what the letters actually say. BM25 still only counts words: it is better arithmetic, not understanding, so synonyms and paraphrases still score zero."
+    simpleExplanation: |
+      BM25 scores documents for a keyword query much as TF-IDF does: rare words that appear in a
+      document count for a lot. It fixes TF-IDF's main flaw: the first few mentions of a word matter
+      most, and each extra mention adds less, up to a ceiling. It also adjusts for length, because a
+      long document mentions everything more often just by being long. It is simple, fast and needs
+      no training, which is why it is still a strong standard for keyword search.
+    deepExplanation: |
+      $$\text{score}(q, d) = \sum_{t \in q} \text{IDF}(t) \cdot \frac{f \, (k_1 + 1)}{f + k_1 \left(1 - b + b \, \frac{|d|}{\text{avgdl}}\right)}$$
+
+      - The sum runs over each word $t$ of the query $q$.
+      - $f$ is how many times $t$ appears in document $d$ (its term frequency).
+      - $|d|$ is the length of $d$ in words, and $\text{avgdl}$ the average document length in the corpus.
+      - $k_1$ controls how fast repetition saturates (typically 1.2 to 2.0).
+      - $b$ controls how much length matters (typically 0.75; 0 ignores length, 1 applies it fully).
+      - $\text{IDF}(t)$ plays the same role as in TF-IDF: rare words weigh more. BM25 usually uses a
+        smoothed version, such as $\ln\left(\frac{N - n + 0.5}{n + 0.5} + 1\right)$, where $N$ is the
+        number of documents and $n$ the number containing $t$.
+
+      **Saturation.** For a document of average length, $|d| / \text{avgdl} = 1$ and the fraction
+      becomes $\frac{f(k_1 + 1)}{f + k_1}$. It grows with $f$ but can never exceed $k_1 + 1$. With
+      $k_1 = 1.2$: 1 mention gives 1.00, 3 give 1.57, 10 give 1.96, 30 give 2.12, and the ceiling is
+      2.2. TF-IDF would give 1, 3, 10 and 30.
+
+      **Length normalization.** A longer-than-average document makes the denominator bigger, so each
+      mention is worth less. A shorter one makes it smaller, so each mention is worth more.
+
+      **Where it comes from.** BM25 grew out of the Okapi search system at City University London
+      in the 1990s; "BM" stands for "best matching", and 25 numbers it in a series of formulas. It is
+      the default ranking in widely used search engines such as Elasticsearch, and it often holds up
+      well against neural search on unfamiliar kinds of text. That is why hybrid search (lesson 4),
+      which combines keyword search with meaning-based search, keeps it.
+    example: |
+      Reuse the coffee corpus with IDF("coffee") = 2, the base-10 TF-IDF value rather than BM25's
+      smoothed IDF, so that only the repetition part differs. Take $k_1 = 1.2$, $b = 0.75$.
+
+      Average-length document:
+
+      - 3 mentions: $2 \times \frac{3 \times 2.2}{3 + 1.2} = 2 \times 1.571 = 3.14$
+      - 30 mentions: $2 \times \frac{30 \times 2.2}{30 + 1.2} = 2 \times 2.115 = 4.23$
+
+      TF-IDF scored these 6 and 60 (ten times more for the spammy page); BM25 gives the spammy page
+      only about 35% more.
+
+      Length: 3 mentions in a document **twice** the average length gives a denominator of
+      $3 + 1.2(1 - 0.75 + 0.75 \times 2) = 5.1$, so $2 \times 6.6 / 5.1 = 2.59$. In a document **half**
+      the average length: $3 + 1.2(0.25 + 0.375) = 3.75$, so $2 \times 6.6 / 3.75 = 3.52$.
+    confusions: "BM25 is not a neural network and learns nothing from data: $k_1$ and $b$ are set by hand. Its cap on repetition is a ceiling the score approaches, not a hard cut-off: every extra mention still adds a little. And like TF-IDF it does not understand synonyms."
+    visual:
+      kind: interactive
+      spec: "Chart of a word's contribution (y) against how many times it appears (x, 0 to 30). A straight line for TF-IDF; a BM25 curve that rises fast and flattens toward the ceiling k1 + 1. Sliders for k1 (0.5 to 3), b (0 to 1) and document length relative to average (0.25x to 4x) reshape the BM25 curve live."
+    # From source-notes/tech_and_ml_notes.md. Accurate; length normalization is added in the explanation.
+    notesOriginal: |
+      BM25 retrieval: Breaks down the query into a list of words and search up databases, bag-of-words algorithm, doesn't understand synonyms, grammar, etc. Evolved version of TF-IDF
+      - Fixes TF-IDF's problem of scaling with word repeition by adding a cap
+        - if "Coffee" is mentioned for the first few times, it is a big deal, after the 20th time, it is no longer important
+    notesCorrection: null
+
+  # ===========================================================================
+  # Lesson 3: Meaning search with embeddings
+  # ===========================================================================
+  - id: dense-search
+    term: "Dense search"
+    aliases: ["dense retrieval", "semantic search", "vector search", "embedding search"]
+    lessonId: gen-rag-3
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [embedding, cosine-similarity, sparse-search, top-k-retrieval, chunking-strategy]
+    related: [bi-encoder, approximate-nearest-neighbor, vector-database, hybrid-search, embedding-space, clip]
+    compareWith: [sparse-search]
+    bridges:
+      - conceptId: cosine-similarity
+        relation: extends
+        sentence: "Dense search is Module 1's cosine similarity put to work: score every chunk by the cosine between its embedding and the query's, and return the top k."
+      - conceptId: embedding
+        relation: extends
+        sentence: "It relies on Module 10's promise that embeddings place similar meanings at nearby vectors."
+      - conceptId: sparse-search
+        relation: contrasts
+        sentence: "Sparse search matches words; dense search matches meaning, so 'car' can find 'automobile'."
+    definition: "Search that turns the query and every chunk into embeddings and returns the chunks whose embeddings are most similar to the query's, usually by cosine similarity. It matches meaning rather than exact words."
+    analogy: "A bookshop arranged by topic instead of alphabetically. You walk to where your question would sit on the shelves and take the nearest books. 'Fixing a flat tire' and 'repairing a punctured wheel' sit side by side, though they share no words."
+    analogyLimit: "Shop staff choose the arrangement by understanding the books. An embedding model learned its arrangement from training data, so it can place things oddly for text unlike what it trained on, such as product codes or brand-new jargon."
+    simpleExplanation: null
+    deepExplanation: |
+      1. **Offline:** embed every chunk with an embedding model (an encoder, Module 10) and store
+         the vectors in an index.
+      2. **At query time:** embed the query with the **same** model.
+      3. **Score** each chunk by cosine similarity with the query vector (or by dot product, which
+         gives the same ranking when all vectors are scaled to length 1).
+      4. **Return** the top k.
+
+      It is called **dense** because every one of the few hundred numbers in an embedding is
+      typically nonzero, unlike a sparse vector's mostly empty slots.
+
+      **Strengths:** finds synonyms and paraphrases ("reset password" finds "recover account
+      access"), and multilingual models can even match across languages.
+
+      **Weaknesses:** exact identifiers (error codes, part numbers, unusual names) can get blurred,
+      because the embedding captures the gist rather than every character. Quality depends on how well
+      the embedding model fits your kind of text. And it is harder to explain why a result matched.
+
+      Scoring every chunk one by one is too slow for millions of chunks, which is the problem
+      approximate nearest neighbor search solves later this lesson.
+    example: |
+      Toy 3-number embeddings (real ones have hundreds of numbers; these are made up):
+
+      - Query "how do I reset my password": $q = (0.6, 0.8, 0)$
+      - Chunk 1 "Steps to recover account access": $d_1 = (0.8, 0.6, 0)$
+      - Chunk 2 "Our office opening hours": $d_2 = (0, 0.6, 0.8)$
+
+      All three have length 1, so cosine similarity equals the dot product:
+      $q \cdot d_1 = 0.48 + 0.48 = 0.96$ and $q \cdot d_2 = 0 + 0.48 + 0 = 0.48$.
+      Chunk 1 wins, although it shares no words with the query, so a keyword search would score it zero.
+    confusions: "'Semantic search' is a popular name for dense search, but it is not a language model reading the documents: it compares precomputed vectors. Query and chunk embeddings must come from the same model; vectors from different models are not comparable."
+    # From source-notes/extra_terms.tsv. Accurate, so no correction.
+    notesOriginal: |
+      Dense search: semantic search, gives result based on the meanings of the words rather than the actual keywords (vector databases)
+    notesCorrection: null
+
+  - id: bi-encoder
+    term: "Bi-encoder"
+    aliases: ["dual encoder", "two-tower model"]
+    lessonId: gen-rag-3
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [dense-search, encoder, clip, contrastive-learning]
+    related: [cross-encoder, embedding, transformer]
+    compareWith: [cross-encoder]
+    bridges:
+      - conceptId: encoder
+        relation: extends
+        sentence: "A bi-encoder is an encoder (Module 10) used twice: once on the query and once on each document, each run never seeing the other text."
+      - conceptId: clip
+        relation: extends
+        sentence: "CLIP (Module 20) is a bi-encoder for images and text; a text bi-encoder uses the same recipe with text on both sides, trained by contrastive learning so that matching pairs land close together."
+    definition: "A model setup that encodes the query and each document separately into embeddings, then compares the embeddings. Document embeddings can be computed once in advance, which makes it fast enough to search millions of documents."
+    analogy: "Matchmaking from written profiles: everyone fills in a profile card at home, beforehand. Matching is then just comparing cards, which is fast enough for thousands of people. But the two people never meet, so subtle chemistry between one particular pair is missed."
+    analogyLimit: "Profiles are words; a bi-encoder's outputs are vectors of numbers, and the 'comparison' is a single cosine similarity, not a careful read."
+    simpleExplanation: null
+    deepExplanation: |
+      A bi-encoder is the model behind dense search. It has two "towers", often sharing the same
+      weights:
+
+      - The **query tower** turns the query into one vector.
+      - The **document tower** turns each chunk into one vector, usually a transformer (Module 11)
+        whose token outputs are averaged into a single embedding.
+
+      The score is the cosine similarity (or dot product) of the two vectors.
+
+      **The key property:** a document's vector does not depend on the query. So every chunk is
+      embedded once, offline, and stored. At query time the system runs the encoder once, on the
+      query, then searches the stored vectors.
+
+      **Training** uses contrastive learning (Module 10) on pairs of queries and relevant passages:
+      matching pairs are pulled together and non-matching ones pushed apart. Sentence-BERT (2019)
+      made this approach popular for sentence embeddings.
+
+      **The limitation:** each text is squeezed into one vector before the model knows what will be
+      asked, and the two texts never interact except through that final similarity. Fine details,
+      such as a "not" or which city is the origin and which the destination, can be lost. The
+      cross-encoder (lesson 4), a model that reads the query and a document together, fixes this,
+      at a price.
+    example: |
+      Searching 1 million chunks. Suppose one encoder run takes 5 ms (a made-up figure).
+
+      - Bi-encoder: 1 million runs once, offline. Each query then costs one run (about 5 ms) plus a
+        vector search.
+      - A model that must read the query and each chunk together would need 1 million runs **per
+        query**: 1,000,000 × 5 ms = 5,000 seconds, about 83 minutes.
+    confusions: "'Bi' means two separate encodings, not necessarily two different models: both towers often share weights. A bi-encoder produces embeddings; dense search is the method that uses them."
+
+  - id: approximate-nearest-neighbor
+    term: "Approximate nearest neighbor search (ANN)"
+    aliases: ["ANN", "ANN search", "approximate nearest neighbour search"]
+    lessonId: gen-rag-3
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [dense-search, k-nearest-neighbors, k-means-clustering, graph, recall-metric, curse-of-dimensionality]
+    related: [vector-database, index, feature-matching, recall-at-k]
+    compareWith: [k-nearest-neighbors, vector-database]
+    bridges:
+      - conceptId: k-nearest-neighbors
+        relation: fixes-flaw-in
+        sentence: "k-NN (Module 6) finds neighbors by measuring the distance to every stored point; ANN fixes that cost by checking only a small, promising fraction."
+      - conceptId: k-means-clustering
+        relation: extends
+        sentence: "The IVF method runs k-means (Module 6) on the stored vectors, then searches only the clusters whose centroids are nearest the query."
+      - conceptId: graph
+        relation: extends
+        sentence: "The HNSW method links each vector to its near neighbors, building a graph (Module 12) that a search walks along toward the query."
+    definition: "Finding vectors very close to a query vector without comparing it to every stored vector, by searching a structure built in advance. It may miss a few of the true nearest neighbors in exchange for being many times faster."
+    analogy: "Finding a house in a big city by heading to the right district, then the right street, then knocking on a few doors, instead of visiting every house. Almost always you find the house you wanted; occasionally the best match was just over the border in the next district, and you miss it."
+    analogyLimit: "Cities have two dimensions and named streets. Embeddings have hundreds of dimensions, where 'districts' are fuzzy and many points sit almost equally far away, which is why the shortcut sometimes misses."
+    simpleExplanation: |
+      Dense search needs the stored vectors closest to the query's vector. Checking every one is exact
+      but too slow when there are millions. Approximate nearest neighbor search builds a map of the
+      vectors ahead of time, grouping or linking nearby ones, so a query checks only a small, promising
+      part of the collection. The result is usually the same as the exact answer, but sometimes a true
+      nearest neighbor is missed: you trade a little accuracy for a lot of speed.
+    deepExplanation: |
+      **The cost of exact search.** Comparing a query with $N$ vectors of $d$ numbers each takes about
+      $N \times d$ multiplications. For 10 million vectors of 768 numbers, that is 7.68 billion per
+      query. Tree structures that speed up exact search in 2 or 3 dimensions stop helping in hundreds
+      of dimensions (the curse of dimensionality, Module 4), so in practice people accept approximate
+      answers. Two popular families:
+
+      **IVF (inverted file index).** Run k-means on the stored vectors to make $C$ clusters, and file
+      each vector under its nearest centroid. At query time, compare the query with the $C$
+      centroids, then search only the few nearest clusters (a setting often called `nprobe`). A true
+      neighbor is missed when it sits just across a cluster border in a cluster that was not searched.
+      Searching more clusters finds more true neighbors but is slower.
+
+      **HNSW (hierarchical navigable small world).** Build a graph where each vector is linked to
+      several near neighbors, arranged in layers: the top layers hold few vectors with long links
+      (like motorways), and the bottom layer holds every vector. A search starts at the top, keeps
+      hopping to whichever linked vector is closer to the query, drops down a layer when it can get no
+      closer, and finishes at the bottom. It visits a tiny fraction of the vectors.
+
+      **Compression.** Methods such as product quantization store a compact, approximate code
+      instead of each full vector, saving memory at a further small cost in accuracy.
+
+      **Measuring the trade-off.** Run exact search to get the true top $k$, then check what share of
+      them the ANN search returned. This is Module 7's recall, with exact search as the ground truth.
+      Each method has settings that trade this recall against speed and memory.
+
+      Libraries such as FAISS and hnswlib implement these methods, and vector databases (next) build
+      on them.
+    example: |
+      IVF on 10 million vectors with 4,096 clusters: about 10,000,000 / 4,096 ≈ 2,441 vectors per
+      cluster. Searching the 8 nearest clusters means about 8 × 2,441 ≈ 19,531 vector comparisons, plus
+      4,096 comparisons with the centroids: about 23,600 in total instead of 10,000,000, roughly 420
+      times fewer.
+
+      Suppose that, at this setting, the search finds on average 95% of the true 10 nearest neighbors
+      (a made-up figure). The one it misses is usually a near-tie with the neighbors it did find.
+    confusions: "ANN search is not k-NN: k-NN (Module 6) is a classifier that votes among neighbors; ANN is a fast way to find neighbors at all, and k-NN can use it. 'Approximate' mainly means some true neighbors may be missed; with plain IVF or HNSW the distances it reports are exact (compressed codes such as product quantization do approximate them slightly). In other texts, ANN often abbreviates 'artificial neural network'; context decides."
+    visual:
+      kind: diagram
+      spec: "A 2D scatter of points divided into cells around k-means centroids. A query star sits near a cell border; the 2 nearest cells are shaded as searched; the true nearest neighbor, just across the border in an unsearched cell, is circled in red as the miss. A side panel sketches HNSW layers: a sparse top layer with long links, a dense bottom layer, and the greedy search path drawn down through them."
+
+  - id: vector-database
+    term: "Vector database"
+    aliases: ["vector DB", "vector store"]
+    lessonId: gen-rag-3
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [index, dense-search, approximate-nearest-neighbor]
+    related: [embedding, rag, chunking-strategy, bi-encoder, hybrid-search]
+    compareWith: [approximate-nearest-neighbor]
+    bridges:
+      - conceptId: approximate-nearest-neighbor
+        relation: extends
+        sentence: "A vector database wraps an ANN index in everything a database needs: storage, updates and deletes, filtering, and access by many users at once."
+      - conceptId: index
+        relation: special-case-of
+        sentence: "It is a search index for embeddings, stored together with the original text and its labels."
+    definition: "A database that stores embeddings together with their text and metadata, and quickly answers 'which stored vectors are most similar to this one?' using an approximate nearest neighbor index."
+    analogy: "A library catalogue that files each book by coordinates for 'what it is about' instead of by title. It stays up to date as books arrive and leave, and it can answer requests like 'books near this one, in English, published after 2020'."
+    analogyLimit: "Coordinates on a map are two or three numbers; a vector database stores hundreds per item, and its 'nearest' answers are approximate."
+    simpleExplanation: null
+    deepExplanation: |
+      An ANN library finds similar vectors. A vector database adds what an application needs around it:
+
+      - **Records**, not just vectors: each holds an id, the embedding, the original chunk text and
+        **metadata** (source file, page, date, who may see it).
+      - **Updates**: insert, change and delete records without rebuilding everything.
+      - **Filtering**: "only HR documents" or "only pages updated this year", combined with the
+        similarity search. Many also offer keyword search alongside.
+      - **Running as a service**: saving to disk, serving many users, spreading across machines.
+
+      Examples include ChromaDB, Qdrant, Milvus, Weaviate and Pinecone, plus add-ons for ordinary
+      databases, such as pgvector for PostgreSQL.
+
+      Two practical points. The database stores and searches embeddings; the embedding model that
+      creates them is a separate choice (some databases call one for you). And for a few thousand
+      chunks, a plain array searched exactly in memory is fine; a vector database earns its keep at
+      millions of chunks or with frequent updates.
+    example: |
+      One record:
+
+      - id: `hr-042-c3`
+      - vector: 768 numbers from the embedding model
+      - text: "First-year employees receive 15 vacation days." (from a made-up handbook)
+      - metadata: source `handbook.pdf`, page 12, updated 2026-03-01
+
+      A query embeds "vacation days for new hires" and asks for the 5 nearest records whose source is
+      the handbook.
+    confusions: "A vector database is not the embedding model (it stores vectors, it usually does not make them), and it is not an LLM's memory: the model only sees what is retrieved and put into its prompt."
+    # From source-notes/extra_terms.tsv. Accurate (the sentence trails off), so no correction.
+    notesOriginal: |
+      Vector database: database containing embedded data and the ability to search through the database for (e.g., ChromaDB)
+    notesCorrection: null
+
+  # ===========================================================================
+  # Lesson 4: Combining and reranking results
+  # ===========================================================================
+  - id: hybrid-search
+    term: "Hybrid search"
+    aliases: ["hybrid retrieval"]
+    lessonId: gen-rag-4
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [sparse-search, dense-search, bm25, top-k-retrieval]
+    related: [reciprocal-rank-fusion, reranker, rag, recall-at-k]
+    compareWith: [reranker]
+    bridges:
+      - conceptId: bm25
+        relation: extends
+        sentence: "Hybrid search keeps BM25 for what it does best, exact codes, names and rare words, and adds a second search for meaning."
+      - conceptId: dense-search
+        relation: extends
+        sentence: "It runs dense search alongside BM25, because each one's weakness is the other's strength: dense search catches paraphrases that share no words with the query."
+    definition: "Running keyword (sparse) search and meaning (dense) search on the same query, then merging their two ranked lists into one. It catches both exact-word matches and paraphrases."
+    analogy: "Asking two shop assistants at once: one knows every product code by heart, the other understands what you are trying to do. 'Do you have the XR-200 filter, or anything else that stops dust?' Each finds things the other would miss, and you combine their suggestions."
+    analogyLimit: "Two assistants would talk and agree. The two searches never interact: their lists are merged by a fixed rule afterwards, and their scores are on different scales, which is why the merge needs care."
+    simpleExplanation: null
+    deepExplanation: |
+      1. Run **BM25** and keep its top k (say 50), each with a BM25 score.
+      2. Run **dense search** and keep its top k, each with a cosine similarity.
+      3. **Merge** the two lists into one (this step is called fusion).
+      4. Optionally, pass the top of the merged list to a reranker: a slower, more careful model that
+         rereads each candidate (later this lesson).
+
+      **Why merging needs care.** BM25 scores have no fixed upper limit (a strong match might score 12
+      or 25), while cosine similarity runs from -1 to 1. Adding them raw lets BM25 dominate. Two common
+      fixes:
+
+      - **Normalize then blend**: rescale each list's scores to 0 to 1 and take a weighted sum. It
+        needs a tuned weight and is thrown off by one extreme score.
+      - **Use ranks only**: reciprocal rank fusion (next concept), a popular default because it needs
+        almost no tuning.
+
+      **When it helps most:** queries mixing identifiers with ordinary language, and domains whose
+      jargon the embedding model handles poorly. The cost is two indexes and two searches. It is not
+      guaranteed to beat either search alone, so measure it, for example with recall@k: the share of relevant documents
+      that land in the top k results (lesson 5).
+    example: |
+      A printer support corpus. Query: "error E1137 when printing double-sided".
+
+      - BM25 ranks the one page that mentions "E1137" first, but the page "Duplex jobs stop with a
+        paper-feed fault" ranks only 30th.
+      - Dense search ranks that duplex page first (it understands "double-sided" means duplex), but
+        puts the E1137 page 14th, because the code means little to the embedding model.
+
+      The merged list puts both pages near the top. (Made-up rankings.)
+    confusions: "Hybrid search is not reranking. Fusion merges two lists with simple arithmetic on their ranks or scores, and no model rereads the text; a reranker is a separate model that rereads each query-chunk pair. Pipelines often do both: hybrid search first, reranker second."
+    # From source-notes/tech_and_ml_notes.md. Accurate; "reranking" here means merging the lists (fusion), explained above.
+    notesOriginal: |
+      Hybrid search: combining dense and sparse search in parallel and reranking them
+      - Dense is good at semantics, bad at key words. opposite problem for sparse
+    notesCorrection: null
+
+  - id: reciprocal-rank-fusion
+    term: "Reciprocal rank fusion (RRF)"
+    aliases: ["RRF"]
+    lessonId: gen-rag-4
+    source: added
+    core: false
+    difficulty: basic
+    prerequisites: [hybrid-search, top-k-retrieval]
+    related: [bm25, dense-search, reranker]
+    compareWith: []
+    bridges:
+      - conceptId: hybrid-search
+        relation: extends
+        sentence: "RRF is the usual merging rule in hybrid search: it combines the BM25 list and the dense list using only each document's position."
+    definition: "A way to merge several ranked lists: each document earns 1 / (k + rank) points from every list it appears in, and the documents are sorted by their totals. It uses only positions, so it works even when the lists' scores are on different scales."
+    analogy: "Combining two film critics' top-50 lists by points: first place earns the most, each lower place slightly less, and the points from both critics are added. A film both critics put in their top 5 beats a film only one critic ranked first. Nobody has to compare one critic's 'four stars' with the other's '8 out of 10'."
+    analogyLimit: "Critics' points usually drop steeply (10, 8, 6, ...). With the usual k = 60, RRF points drop very gently, so being 1st rather than 5th matters much less than appearing on both lists."
+    simpleExplanation: null
+    deepExplanation: |
+      $$\text{RRF}(d) = \sum_{i} \frac{1}{k + \text{rank}_i(d)}$$
+
+      - $d$ is a document, and the sum runs over the ranked lists $i$ (for hybrid search, two: BM25
+        and dense).
+      - $\text{rank}_i(d)$ is $d$'s position in list $i$, with 1 for the top. A document missing from
+        a list gets nothing from that list.
+      - $k$ is a constant, commonly 60, the value used in the 2009 paper by Cormack, Clarke and
+        Büttcher that introduced the method.
+
+      **Why ranks?** BM25 scores and cosine similarities cannot be compared directly, but positions
+      always can. RRF needs no training and almost no tuning.
+
+      **What k does.** A large k flattens the differences between positions, so agreement between
+      lists dominates. A small k makes top positions count for much more.
+
+      **The downside.** It throws away how far ahead a result was: a document that crushed every
+      rival gets the same bonus for first place as one that only just won. Weighted versions multiply
+      each list's points by a weight to trust one list more.
+    example: |
+      With $k = 60$:
+
+      - A (BM25 rank 1, dense rank 3): $1/61 + 1/63 = 0.0323$
+      - C (BM25 rank 5, dense rank 1): $1/65 + 1/61 = 0.0318$
+      - D (BM25 rank 8, dense rank 2): $1/68 + 1/62 = 0.0308$
+      - B (BM25 rank 2, dense rank 10): $1/62 + 1/70 = 0.0304$
+      - E (BM25 rank 3, missing from the dense list): $1/63 = 0.0159$
+
+      Merged order: A, C, D, B, E. Even first place in a single list ($1/61 = 0.0164$) scores less
+      than any of the documents that appear in both lists here.
+    confusions: "The k in RRF is a smoothing constant (often 60), not the number of results returned as in top-k retrieval. RRF scores are tiny numbers and not probabilities: only their order matters."
+    visual:
+      kind: formula
+      spec: "\\text{RRF}(d) = \\sum_{i} \\frac{1}{k + \\text{rank}_i(d)}"
+
+  - id: cross-encoder
+    term: "Cross-encoder"
+    aliases: []
+    lessonId: gen-rag-4
+    source: added
+    core: true
+    difficulty: hard
+    prerequisites: [bi-encoder, attention, transformer, encoder-vs-decoder-models, sigmoid-and-tanh]
+    related: [reranker, llm-as-judge, bertscore]
+    compareWith: [bi-encoder]
+    bridges:
+      - conceptId: bi-encoder
+        relation: contrasts
+        sentence: "A bi-encoder reads the query and the document separately and compares two vectors; a cross-encoder reads them together as one input and outputs a single relevance score."
+      - conceptId: attention
+        relation: extends
+        sentence: "Reading both texts as one input lets attention (Module 11) link every query word to every document word in every layer, which is where the extra accuracy comes from."
+    definition: "A transformer that reads a query and one document together as a single input and outputs one relevance score for that pair. It is more accurate than comparing separate embeddings, but it must run once per pair, so it is too slow to search a whole corpus."
+    analogy: "A job interview, compared with matching written profiles (the bi-encoder). The interviewer has the candidate in front of them and asks about exactly what this job needs, so the judgement is far better; but you can only interview a handful of people, never thousands."
+    analogyLimit: "An interview is a conversation that can go anywhere. A cross-encoder reads the two texts once and outputs a single number, with no reasoning shown and no follow-up questions."
+    simpleExplanation: |
+      A cross-encoder judges how well one document fits one query by reading both at the same time,
+      word by word, the way you would. Because it sees them together, it notices details that a
+      separate summary of each would lose, such as a "not" or which city is the origin and which the
+      destination. The catch is that nothing can be prepared in advance: every query and document pair
+      needs a fresh run. So it is used on a short list of candidates, never on the whole collection.
+    deepExplanation: |
+      **Input.** The query and the document are joined into one token sequence with separator tokens,
+      roughly `[CLS] query [SEP] document [SEP]`, and fed to an encoder-only transformer such as BERT
+      (Module 11).
+
+      **Why it is more accurate.** Self-attention runs over all the tokens together, so in every layer
+      each query token can attend to each document token. This is called **early interaction**. A
+      bi-encoder has only **late interaction**: the two texts meet once, in a final dot product,
+      after each has been squeezed into one vector.
+
+      **Output.** A small head on top of the `[CLS]` output produces one number, often passed through a
+      sigmoid (Module 8) to give a score between 0 and 1. It is trained on query and passage pairs
+      labelled relevant or not.
+
+      **Why it is slow.** With $N$ documents, a bi-encoder encodes each document once, ever, and then
+      runs once per query. A cross-encoder must run $N$ times **per query**, and none of that work can
+      be reused for the next query. Attention cost also grows with the combined length of the two
+      texts. That is why it is used to rerank a short candidate list (typically tens to about a hundred
+      documents) found by a fast first search.
+
+      **Edge cases.** It outputs a score, not an embedding, so nothing can be stored in a vector
+      database. Long documents can exceed its input limit (BERT-style models take 512 tokens),
+      another reason to chunk. Large language models can also be prompted to judge relevance, which is
+      the same "read both together" idea at a much larger scale and cost.
+    example: |
+      Query: "flights from Paris to Tokyo". Candidates: A "Flights from Tokyo to Paris" and
+      B "Direct routes Paris to Tokyo".
+
+      As a bag of words, A matches the query exactly, and a bi-encoder may give A and B similar scores.
+      A cross-encoder reads the word order against the query and can rank B, the correct direction,
+      far above A (illustrative).
+
+      Cost, assuming 5 ms per run (made up): reranking 50 candidates takes 50 × 5 ms = 0.25 s; scoring
+      all 1 million chunks would take 1,000,000 × 5 ms = 5,000 s, about 83 minutes, per query.
+    confusions: "A cross-encoder is not an encoder-decoder model: 'cross' means the two texts are read jointly as one input, and it generates no text. It also produces no embedding, so it cannot replace a bi-encoder for first-stage search."
+
+  - id: reranker
+    term: "Reranker"
+    aliases: ["reranking model"]
+    lessonId: gen-rag-4
+    source: notes
+    core: true
+    difficulty: basic
+    prerequisites: [cross-encoder, top-k-retrieval, hybrid-search]
+    related: [rag, recall-at-k, llm-as-judge, reciprocal-rank-fusion]
+    compareWith: [hybrid-search]
+    bridges:
+      - conceptId: cross-encoder
+        relation: extends
+        sentence: "A reranker is usually a cross-encoder put to work as a second stage: it rescores the short list a fast first search returned."
+      - conceptId: top-k-retrieval
+        relation: extends
+        sentence: "It turns a large top-k from the first search (say 50) into a small, better-ordered top-k (say 5)."
+    definition: "A second-stage model that takes the candidates a fast search returned, scores each one against the query more carefully, and reorders them so that the best few go to the next step. It is usually a cross-encoder."
+    analogy: "Two-round hiring: a quick CV screen cuts 1,000 applicants to 30, then slow, careful interviews pick the best 3. The interviewers never see the 970 the screen rejected."
+    analogyLimit: "A hiring panel can call back a rejected applicant. A reranker can only reorder what the first stage gave it: if the right document was not in the candidate list, reranking cannot bring it back."
+    simpleExplanation: null
+    deepExplanation: |
+      **Why two stages?** Fast searches (BM25, dense, hybrid) can scan millions of chunks but judge
+      coarsely. Careful models judge well but are slow. So:
+
+      1. **Retrieve** a generous candidate list cheaply, say the top 50 to 100.
+      2. **Score** each query and candidate pair with the reranker.
+      3. **Sort** the candidates by the new scores.
+      4. **Keep** the top few (say 3 to 10) for the next step, such as a language model's prompt.
+
+      **What it buys:** the best chunks rise to the top, and fewer irrelevant chunks reach the
+      language model, which means less distraction and a shorter, cheaper prompt.
+
+      **What it costs:** time grows with the number of candidates, so the candidate list is kept
+      short. And the reranker cannot fix the first stage's misses, so the first stage is tuned to find
+      as many relevant chunks as possible (high recall), leaving precision to the reranker.
+
+      **Kinds of reranker:** cross-encoders are the most common; a language model prompted to rate
+      relevance also works, at higher cost; simple rules (prefer newer documents) are sometimes
+      layered on top. A score threshold can drop candidates that are all poor.
+    example: |
+      Hybrid search returns 50 chunks, and the chunk that answers the question sits at rank 17. The
+      reranker scores all 50 pairs (50 runs) and moves that chunk to rank 1, and the top 5 go to the
+      language model.
+
+      Had the answer chunk been at rank 63, outside the 50 candidates, the reranker would never have
+      seen it.
+    confusions: "A reranker is not the fusion step of hybrid search: fusion merges lists with rank arithmetic and reads no text, while a reranker is a model that rereads each pair. And reranking cannot raise recall beyond what the first stage retrieved."
+    # From source-notes/tech_and_ml_notes.md. Accurate, so no correction.
+    notesOriginal: |
+      Reranker: a cross encoder ai model is fed the query and a potential document and it gives it a score on how relevant the document is to the query
+      - slow, it is usually used as a later filtering system once all of the articles in a database has been narrowed down (usually through dense and/or sparse search)
+    notesCorrection: null
+
+  # ===========================================================================
+  # Lesson 5: Retrieval-augmented generation and how to evaluate it
+  # ===========================================================================
+  - id: rag
+    term: "Retrieval-augmented generation (RAG)"
+    aliases: ["RAG", "retrieval-augmented generation"]
+    lessonId: gen-rag-5
+    source: notes
+    core: true
+    difficulty: hard
+    prerequisites: [llm, prompt, hallucination, fine-tuning, context-window, context-rot, chunking-strategy, dense-search, vector-database, top-k-retrieval, reranker]
+    related: [hybrid-search, bi-encoder, faithfulness, ragas, recall-at-k, tool-use, ai-agent]
+    compareWith: [fine-tuning]
+    bridges:
+      - conceptId: hallucination
+        relation: fixes-flaw-in
+        sentence: "RAG attacks hallucination (Module 21) at its source: instead of answering from memory, the model answers from passages placed in front of it."
+      - conceptId: prompt
+        relation: extends
+        sentence: "RAG is prompting (Module 21) with a search step first: the retrieved passages are pasted into the prompt alongside the question."
+      - conceptId: fine-tuning
+        relation: contrasts
+        sentence: "Fine-tuning (Module 9) changes a model's weights to teach it; RAG leaves the weights alone and changes what the model reads at answer time."
+    definition: "A way to answer questions with a large language model by first searching a document collection for relevant passages, then putting those passages into the prompt so the model answers from them. It lets a model use private or recent information it was never trained on, without retraining."
+    analogy: "An open-book exam. A student (the model) who studied long ago may misremember details, so before each answer they look up the relevant pages in the course binder (the corpus), write the answer from those pages and cite them. The grade depends as much on finding the right pages as on the student."
+    analogyLimit: "A student notices when the binder is wrong or incomplete. A model tends to trust whatever passages it is given, and it may still mix in its own memory, so a RAG answer can faithfully repeat a bad source or drift away from a good one."
+    simpleExplanation: |
+      A language model only knows what was in its training data, so it does not know your company's
+      documents or yesterday's news, and when it does not know, it may make something up. RAG adds a
+      search step in front of the model. When a question arrives, the system finds the few passages
+      most related to it in your documents and pastes them into the prompt, with an instruction such
+      as "answer using only these passages". The model then writes its answer from that text and can
+      say where each fact came from.
+    deepExplanation: |
+      A RAG system has two phases.
+
+      **Indexing** (offline, repeated whenever documents change):
+
+      1. Collect the corpus.
+      2. Chunk it.
+      3. Embed each chunk with a bi-encoder.
+      4. Store the vectors, text and metadata in a vector database (often with a BM25 index too, for
+         hybrid search).
+
+      **Answering** (online, per question):
+
+      1. Embed the question.
+      2. Retrieve the top-k chunks (dense, sparse or hybrid search).
+      3. Optionally rerank them and keep the best few.
+      4. Build the prompt: instructions ("answer only from the passages below; say so if they do not
+         contain the answer"), the chunks with source labels, then the question.
+      5. The language model generates the answer, ideally citing its sources.
+
+      **Why not fine-tune instead?** Facts change, and RAG updates by re-indexing a document rather
+      than retraining. It can cite sources, and it can respect permissions by retrieving only what a
+      given user may see. Fine-tuning suits teaching style, format or skills. The two are often
+      combined.
+
+      **Why not paste in every document?** The context window is limited, long prompts cost more, and
+      answers degrade as inputs grow long and noisy (context rot, Module 11).
+
+      **How it fails:** the answer chunk is not retrieved (the model then guesses or should say it does
+      not know); wrong or outdated chunks are retrieved; the model ignores the passages or blends in
+      its memory; a chunk lacks the context needed to read it. So retrieval and generation are
+      evaluated separately (the rest of this lesson). RAG reduces hallucination; it does not eliminate
+      it.
+
+      The name comes from a 2020 paper by Lewis and colleagues, which trained the retriever and the
+      generator together. Today "RAG" covers any retrieve-then-prompt pipeline, including agents that
+      decide for themselves when to search, using search as a tool (Module 21).
+    example: |
+      An HR assistant gets the question "How many vacation days do new employees get?"
+
+      1. Retrieval returns a chunk from page 12 of a made-up handbook: "Employees in their first year
+         receive 15 vacation days."
+      2. The prompt reads: "Answer using only the passages below. If they do not contain the answer,
+         say so. [Passage 1, handbook p. 12] Employees in their first year receive 15 vacation
+         days. Question: How many vacation days do new employees get?"
+      3. Answer: "New employees get 15 vacation days in their first year (handbook, p. 12)."
+
+      Without retrieval the model could only give a generic guess. When the handbook changes to 18
+      days, re-indexing that page is enough: the next answer says 18, with no retraining.
+    confusions: "RAG does not change the model's weights, and the model does not 'learn' the documents: they are re-read on every question. A RAG answer is not automatically correct: it is only as good as what was retrieved and how faithfully the model used it."
+    visual:
+      kind: diagram
+      spec: "RAG pipeline in two rows. Top row, labelled 'Indexing (offline)': documents → chunking → embedding model → vector database (plus a BM25 index). Bottom row, labelled 'Answering (per question)': question → embed → retrieve top-k from the vector database (arrow up to it) → optional reranker → prompt builder (instructions + top chunks with source labels + question) → LLM → answer with citations. Mark where retrieval failures (wrong chunks) and generation failures (unsupported claims) happen, linking to recall@k and faithfulness."
+    # From source-notes/tech_and_ml_notes.md. Accurate in outline; retrieval returns the top k passages (not all relevant ones), and hybrid search is common but not universal, both covered above.
+    notesOriginal: |
+      RAG (Retrieval Augmented Generation): able to respond to untrained data without fine tuning
+      - You ask your model a question, the question gets passed to a search tool first and it semantically finds all of the potentially relevant information in vector databas. Your prompt gets injected additional information, including reference to the relevant information (also include instructions such as Use ONLY the following reference text to answer the user's question.). The model is able to have extra information and the basically the answer as well so it doesnt have to search through the entire database.
+      - Typically uses a Hybrid search of dense search and BM25 (sparse search) when looking into the database
+    notesCorrection: null
+
+  - id: recall-at-k
+    term: "Recall@k"
+    aliases: ["recall at k"]
+    lessonId: gen-rag-5
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [recall-metric, top-k-retrieval, ground-truth]
+    related: [approximate-nearest-neighbor, reranker, ragas, precision-metric, mean-average-precision]
+    compareWith: [recall-metric]
+    bridges:
+      - conceptId: recall-metric
+        relation: special-case-of
+        sentence: "Recall@k is Module 7's recall with the 'flagged' set fixed to the top k results: of all the relevant documents, how many made it into the first k?"
+      - conceptId: top-k-retrieval
+        relation: extends
+        sentence: "It grades top-k retrieval directly, at the same k the system actually passes on."
+    definition: "Of all the documents that are actually relevant to a query, the fraction that appear in the top k results. Averaged over many test queries, it measures whether retrieval finds what is needed."
+    analogy: "Module 7's fishing net, with a rule that you may keep only the first k fish you haul up: of all the fish of the kind you want in the lake, how many are among those first k?"
+    analogyLimit: "Fish come up in no order; search results come ranked, yet recall@k ignores order inside the top k: a relevant document at position 1 and one at position k count the same."
+    simpleExplanation: null
+    deepExplanation: |
+      $$\text{recall@}k = \frac{\text{relevant documents in the top } k}{\text{all relevant documents}}$$
+
+      Computing it needs a labelled test set: queries paired with the documents known to be relevant
+      (the ground truth, as in Module 17). Compute it per query, then average over the queries.
+
+      **Why it matters for RAG:** if the chunk holding the answer is not retrieved, nothing downstream
+      can fix it. The language model can only use what it is given.
+
+      **Pick k to match the pipeline.** Recall@k can only rise as k grows, and with k equal to the whole
+      corpus it is trivially 1. So report it at the k you actually use: recall@50 for the candidates a
+      reranker sees, recall@5 for the chunks that reach the language model.
+
+      **Companions.** Precision@k (relevant results in the top k, divided by k) measures how much noise
+      came along. Recall@k ignores order within the top k; rank-aware measures exist for that. Some
+      tools also report a "hit rate", which is 1 if at least one relevant document is in the top k
+      and 0 otherwise, so check which definition a tool uses.
+
+      For ANN search (lesson 3), the same formula is used with exact search's top k as the ground truth.
+    example: |
+      A query has 4 relevant chunks in the corpus.
+
+      - The top 5 results contain 3 of them: recall@5 = 3/4 = **0.75** (and precision@5 = 3/5 = 0.6).
+      - The top 10 contain all 4: recall@10 = 4/4 = **1.0** (and precision@10 = 4/10 = 0.4).
+
+      Over three test queries with recall@5 of 0.75, 1.0 and 0.5, the reported recall@5 is
+      (0.75 + 1.0 + 0.5) / 3 = **0.75**.
+    confusions: "Module 7's recall counts a classifier's yes or no decisions at a threshold; recall@k counts what lands in the first k positions of a ranking. A recall@k number means nothing without its k: recall@100 is always at least as high as recall@5."
+    visual:
+      kind: formula
+      spec: "\\text{recall@}k = \\frac{\\text{relevant documents in the top } k}{\\text{all relevant documents}}"
+
+  - id: faithfulness
+    term: "Faithfulness (groundedness)"
+    aliases: ["groundedness", "answer faithfulness"]
+    lessonId: gen-rag-5
+    source: added
+    core: true
+    difficulty: basic
+    prerequisites: [rag, hallucination]
+    related: [ragas, llm-as-judge, precision-metric]
+    compareWith: [hallucination]
+    bridges:
+      - conceptId: hallucination
+        relation: contrasts
+        sentence: "Module 21 split hallucinations into factual ones (false about the world) and faithfulness ones (not supported by the input); this metric measures only the second kind: claims the retrieved passages do not support, whether or not they happen to be true."
+      - conceptId: rag
+        relation: extends
+        sentence: "Faithfulness checks the last step of RAG: did the model actually answer from the passages it was given?"
+    definition: "How well an answer is supported by the context it was given: a faithful (grounded) answer makes only claims that the retrieved passages back up. It is usually measured as the share of the answer's claims that the passages support."
+    analogy: "A newspaper fact-checker going through an article sentence by sentence, asking 'which of your sources says this?' A sentence that no source supports gets flagged, even if it happens to be true."
+    analogyLimit: "A fact-checker can phone a source and use judgement. Automated faithfulness checks usually rely on another language model as the judge (Module 21), which can make mistakes of its own."
+    simpleExplanation: null
+    deepExplanation: |
+      **Measuring it** (this is how RAGAS, the evaluation toolkit coming next, computes its
+      faithfulness score):
+
+      1. Split the answer into separate claims.
+      2. For each claim, decide whether the retrieved context supports it. The judge can be a person,
+         an LLM judge, or a model trained to decide whether one text follows from another.
+      3. Faithfulness = supported claims ÷ total claims, from 0 to 1.
+
+      **Faithful is not the same as correct.** If the retrieved passage is outdated, a faithful answer
+      repeats the outdated fact. And if the model adds a true fact from its own memory that the
+      passages do not contain, that claim counts as unfaithful.
+
+      **Faithful is not the same as relevant.** "The handbook has a section on vacation" may be fully
+      supported, yet not answer "how many days do I get?"
+
+      **Why it matters:** the point of RAG is answers you can trace back to a source. An unsupported
+      claim cannot be checked against the documents, even when it is right.
+
+      **How to improve it:** instruct the model to use only the passages and to say when they do not
+      contain the answer, ask for citations, and improve retrieval so that the needed facts are present.
+    example: |
+      Context: "First-year employees receive 15 vacation days. Up to 5 unused days roll over to the
+      next year."
+
+      Answer: "New employees get 15 vacation days (1). Up to 5 unused days roll over (2). Days reset
+      every January (3). Taking more than 3 days in a row needs a manager's approval (4)."
+
+      Claims 1 and 2 are supported; 3 and 4 are not. Faithfulness = 2 / 4 = **0.5**. Even if claim 4 is
+      real company policy, it is unfaithful to this context.
+    confusions: "Faithfulness is not correctness: a faithful answer can repeat a wrong passage. It is not answer relevance either: a supported answer can still miss the question. And it is not the same as factual accuracy: a true fact from the model's memory is unfaithful if the passages do not contain it (Module 21's faithfulness hallucination, not a factual one)."
+
+  - id: ragas
+    term: "RAGAS"
+    aliases: ["Retrieval Augmented Generation Assessment"]
+    lessonId: gen-rag-5
+    source: notes
+    core: false
+    difficulty: basic
+    prerequisites: [rag, faithfulness, recall-at-k, llm-as-judge]
+    related: [benchmark, precision-metric, cosine-similarity]
+    compareWith: []
+    bridges:
+      - conceptId: llm-as-judge
+        relation: extends
+        sentence: "RAGAS applies LLM as judge (Module 21) to RAG: a judge model answers targeted questions about each answer and its retrieved passages."
+      - conceptId: recall-at-k
+        relation: contrasts
+        sentence: "Its context recall resembles recall@k, but it checks whether the retrieved passages cover a reference answer's content, instead of counting labelled relevant documents."
+    definition: "An open-source framework for scoring RAG pipelines, introduced in 2023, that grades retrieval and generation separately, mostly by using an LLM as the judge. Its best-known metrics are faithfulness, answer relevancy, context precision and context recall."
+    analogy: "A car inspection with separate checks for brakes, lights and steering: a car that fails gets a specific diagnosis, not just 'bad'. RAGAS likewise tells you whether retrieval or answer writing is the weak step."
+    analogyLimit: "Inspection tests are mechanical and repeatable. Most RAGAS scores come from an LLM judge, so they can shift between runs and between judge models, and people should spot-check them."
+    simpleExplanation: null
+    deepExplanation: |
+      Its four best-known metrics, each from 0 to 1:
+
+      - **Faithfulness** (generation): the share of the answer's claims supported by the retrieved
+        context, as in the previous concept.
+      - **Answer relevancy** (generation): does the answer address the question? In the original
+        version, an LLM writes questions that the answer would answer, and their embeddings are
+        compared with the real question's by cosine similarity. Off-topic or evasive answers score low.
+      - **Context precision** (retrieval ranking): are the relevant chunks ranked near the top of the
+        retrieved list?
+      - **Context recall** (retrieval coverage): how much of a reference answer's content can be found
+        in the retrieved context. This one needs a reference answer written for each test question.
+
+      **Reading the scores:** low context recall points at retrieval (chunking, hybrid search, k). High
+      context recall with low faithfulness points at generation (the prompt or the model).
+
+      **Caveats:** the library evolves, and metric names and exact formulas change between versions, so
+      check the documentation for the version you use. Scores depend on the judge model, and small test
+      sets give noisy numbers.
+    example: |
+      A team scores 50 test questions (all numbers made up): faithfulness 0.91, answer relevancy 0.88,
+      context precision 0.62, context recall 0.55. Generation looks healthy; retrieval is the
+      bottleneck. After adding hybrid search and a reranker, context recall rises to 0.80.
+    confusions: "RAGAS is a toolkit, not a single score and not a benchmark dataset: you bring your own questions (and reference answers, for the metrics that need them). Its scores are judgements by a model, not ground truth."
+    # From source-notes/tech_and_ml_notes.md. Accurate, so no correction.
+    notesOriginal: |
+      RAGAS (Retrieval Augmented Generation Assessment): open-source evaluation framework used to score and test RAG pipelines
+    notesCorrection: null
+
+flashcards:
+  # --- corpus -----------------------------------------------------------------
+  - id: corpus-t2m
+    kind: term_to_meaning
+    conceptId: corpus
+    front: "Corpus"
+    back: |
+      The whole collection of documents a system searches or learns from, such as every page of a
+      company wiki.
+
+      *Analogy:* a library's entire holdings: a search can only find what the library owns.
+  - id: corpus-m2t
+    kind: meaning_to_term
+    conceptId: corpus
+    front: "_____: the whole body of documents a search system can return, which sets a hard limit on what any search can find."
+    back: "Corpus (plural: corpora)"
+
+  # --- index ------------------------------------------------------------------
+  - id: index-t2m
+    kind: term_to_meaning
+    conceptId: index
+    front: "Search index"
+    back: |
+      A data structure built ahead of time from a corpus so a search can find matching documents
+      quickly, without reading every document. It must be updated when documents change.
+
+      *Analogy:* the index at the back of a textbook.
+  - id: index-m2t
+    kind: meaning_to_term
+    conceptId: index
+    front: "_____: a structure prepared offline from the documents (for example, each word mapped to the documents containing it) so that queries never have to read every document."
+    back: "Search index"
+
+  # --- top-k-retrieval --------------------------------------------------------
+  - id: top-k-retrieval-t2m
+    kind: term_to_meaning
+    conceptId: top-k-retrieval
+    front: "Top-k retrieval"
+    back: |
+      Scoring candidate documents against a query and returning only the k highest-scoring ones,
+      best first. It always returns k results, even when none is any good.
+
+      *Analogy:* "your five best books on volcanoes", handed over best first.
+  - id: top-k-retrieval-m2t
+    kind: meaning_to_term
+    conceptId: top-k-retrieval
+    front: "_____: score the candidates, sort them, and return a fixed number of the best ones, all of them, in order."
+    back: "Top-k retrieval"
+  - id: compare-top-k-retrieval-top-k-top-p-sampling
+    kind: compare
+    pairIds: [top-k-retrieval, top-k-top-p-sampling]
+    front: "Top-k retrieval vs top-k sampling: what is the difference?"
+    back: |
+      **Top-k retrieval** keeps the k best-scoring documents and returns **all** of them, best first.
+      **Top-k sampling** (Module 11) keeps the k most likely next tokens and then **picks one at
+      random**. Same "keep the top k" step, different purpose.
+
+  # --- chunking-strategy ------------------------------------------------------
+  - id: chunking-strategy-t2m
+    kind: term_to_meaning
+    conceptId: chunking-strategy
+    front: "Chunking strategy"
+    back: |
+      The rule for cutting documents into passages before indexing: fixed-size, with overlap,
+      sentence-boundary, semantic (split where the topic changes) or hierarchical (follow the
+      document's structure).
+
+      *Analogy:* cutting a cookbook into recipe cards: cut at recipe titles, not every 300 words.
+  - id: chunking-strategy-m2t
+    kind: meaning_to_term
+    conceptId: chunking-strategy
+    front: "_____: deciding where to cut documents into passages before embedding them, for example every 300 tokens with some shared between neighbours, or wherever the topic changes."
+    back: "Chunking strategy"
+  - id: chunking-strategy-cloze
+    kind: cloze
+    conceptId: chunking-strategy
+    front: "Fixed-size chunks with _____ share some tokens with their neighbours, so a sentence on a boundary appears whole in at least one chunk."
+    back: "overlap"
+
+  # --- sparse-search ----------------------------------------------------------
+  - id: sparse-search-t2m
+    kind: term_to_meaning
+    conceptId: sparse-search
+    front: "Sparse search"
+    back: |
+      Search that scores documents by the words they share with the query, treating each text as a
+      mostly-zero vector with one slot per vocabulary word. Great for exact terms; blind to synonyms.
+
+      *Analogy:* a smarter Ctrl+F across a library.
+  - id: sparse-search-m2t
+    kind: meaning_to_term
+    conceptId: sparse-search
+    front: "_____: search that represents texts as bags of words (huge vectors that are almost all zeros) and matches documents to a query by shared words."
+    back: "Sparse search (keyword or lexical search)"
+  - id: compare-dense-search-sparse-search
+    kind: compare
+    pairIds: [dense-search, sparse-search]
+    front: "Dense search vs sparse search: what is the difference?"
+    back: |
+      **Sparse** matches **words** (TF-IDF, BM25): exact codes and names work, but synonyms score zero.
+      **Dense** matches **meaning** by comparing embeddings: paraphrases work, but exact identifiers
+      can get blurred. Hybrid search runs both.
+
+  # --- tf-idf -----------------------------------------------------------------
+  - id: tf-idf-t2m
+    kind: term_to_meaning
+    conceptId: tf-idf
+    front: "TF-IDF"
+    back: |
+      A word's weight in a document: how often it appears there (term frequency) times how rare it is
+      across the corpus (inverse document frequency, a logarithm). Its flaw: the score grows linearly
+      with repetition.
+
+      *Analogy:* what an article is about: words frequent here but rare elsewhere.
+  - id: tf-idf-m2t
+    kind: meaning_to_term
+    conceptId: tf-idf
+    front: "_____: a word weight equal to its count in this document multiplied by log(number of documents / number of documents containing it)."
+    back: "TF-IDF (term frequency-inverse document frequency)"
+  - id: compare-bm25-tf-idf
+    kind: compare
+    pairIds: [bm25, tf-idf]
+    front: "BM25 vs TF-IDF: what is the difference?"
+    back: |
+      Both weigh query words by frequency in the document and rarity in the corpus. **TF-IDF** grows
+      **linearly** with repetition and favours long documents. **BM25** caps repetition (each extra
+      mention adds less, up to a ceiling) and normalizes for document length.
+
+  # --- bm25 -------------------------------------------------------------------
+  - id: bm25-t2m
+    kind: term_to_meaning
+    conceptId: bm25
+    front: "BM25"
+    back: |
+      The standard keyword-search scoring formula: TF-IDF with a cap on repetition (saturation) and
+      length normalization, tuned by two settings, k1 and b.
+
+      *Analogy:* the twentieth reference letter praising someone's Python adds almost nothing.
+  - id: bm25-m2t
+    kind: meaning_to_term
+    conceptId: bm25
+    front: "_____: the keyword-scoring formula in which extra repetitions of a word add less and less, up to a ceiling of k1 + 1, and long documents are scored relative to the average length."
+    back: "BM25 (Okapi BM25)"
+  - id: bm25-cloze
+    kind: cloze
+    conceptId: bm25
+    front: "In BM25, the setting _____ controls how much document length matters: 0 ignores length and 1 applies it fully (0.75 is typical)."
+    back: "b"
+
+  # --- dense-search -----------------------------------------------------------
+  - id: dense-search-t2m
+    kind: term_to_meaning
+    conceptId: dense-search
+    front: "Dense search"
+    back: |
+      Search that embeds the query and every chunk with the same model and returns the chunks whose
+      embeddings are most similar (usually by cosine similarity). It matches meaning, not exact words.
+
+      *Analogy:* a bookshop arranged by topic: walk to where your question would sit.
+  - id: dense-search-m2t
+    kind: meaning_to_term
+    conceptId: dense-search
+    front: "_____: retrieval that compares a query's embedding with stored chunk embeddings, so 'car' can find a passage that only says 'automobile'."
+    back: "Dense search (dense retrieval, often called semantic or vector search)"
+
+  # --- bi-encoder -------------------------------------------------------------
+  - id: bi-encoder-t2m
+    kind: term_to_meaning
+    conceptId: bi-encoder
+    front: "Bi-encoder"
+    back: |
+      A model setup that encodes the query and each document separately into embeddings, then
+      compares them. Document embeddings are computed once in advance, so it scales to millions.
+
+      *Analogy:* matchmaking from profile cards filled in beforehand.
+  - id: bi-encoder-m2t
+    kind: meaning_to_term
+    conceptId: bi-encoder
+    front: "_____: a 'two-tower' setup where the query and the document never see each other; each becomes one vector, and the vectors are compared."
+    back: "Bi-encoder (dual encoder)"
+  - id: compare-bi-encoder-cross-encoder
+    kind: compare
+    pairIds: [bi-encoder, cross-encoder]
+    front: "Bi-encoder vs cross-encoder: what is the difference?"
+    back: |
+      A **bi-encoder** encodes query and document **separately** into vectors: fast, and document
+      vectors can be precomputed, so it does first-stage search. A **cross-encoder** reads them
+      **together** and outputs one score: more accurate, but one run per pair, so it only reranks a
+      short list.
+
+  # --- approximate-nearest-neighbor -------------------------------------------
+  - id: approximate-nearest-neighbor-t2m
+    kind: term_to_meaning
+    conceptId: approximate-nearest-neighbor
+    front: "Approximate nearest neighbor search (ANN)"
+    back: |
+      Finding vectors close to a query without comparing it to every stored vector, using a structure
+      built in advance (such as IVF clusters or an HNSW graph). It may miss a few true neighbors in
+      exchange for being much faster.
+
+      *Analogy:* go to the right district and street, then knock on a few doors.
+  - id: approximate-nearest-neighbor-m2t
+    kind: meaning_to_term
+    conceptId: approximate-nearest-neighbor
+    front: "_____: the family of methods (such as HNSW and IVF) that trade a little recall for a large speed-up when finding the most similar vectors among millions."
+    back: "Approximate nearest neighbor (ANN) search"
+  - id: compare-approximate-nearest-neighbor-k-nearest-neighbors
+    kind: compare
+    pairIds: [approximate-nearest-neighbor, k-nearest-neighbors]
+    front: "ANN search vs k-nearest neighbors (k-NN): what is the difference?"
+    back: |
+      **k-NN** (Module 6) is a **model**: it predicts a label from the votes of the k closest training
+      examples, classically found by checking every one. **ANN** is a **search method**: it finds
+      close vectors fast by checking only a promising fraction. k-NN can use ANN to find its neighbors.
+  - id: compare-approximate-nearest-neighbor-vector-database
+    kind: compare
+    pairIds: [approximate-nearest-neighbor, vector-database]
+    front: "ANN search vs vector database: what is the difference?"
+    back: |
+      **ANN** is the **algorithm** for finding similar vectors fast (HNSW, IVF). A **vector database**
+      is the **system** built around it: it stores the vectors with their text and metadata, handles
+      updates and filters, and serves many users.
+
+  # --- vector-database --------------------------------------------------------
+  - id: vector-database-t2m
+    kind: term_to_meaning
+    conceptId: vector-database
+    front: "Vector database"
+    back: |
+      A database that stores embeddings with their text and metadata and quickly answers "which
+      stored vectors are most similar to this one?" using an ANN index. Examples: ChromaDB, Qdrant,
+      pgvector.
+
+      *Analogy:* a library catalogue that files books by what they are about, with filters.
+  - id: vector-database-m2t
+    kind: meaning_to_term
+    conceptId: vector-database
+    front: "_____: the storage system in a RAG pipeline that holds chunk embeddings, text and metadata, supports updates and filters, and returns the nearest vectors to a query."
+    back: "Vector database (vector store)"
+
+  # --- hybrid-search ----------------------------------------------------------
+  - id: hybrid-search-t2m
+    kind: term_to_meaning
+    conceptId: hybrid-search
+    front: "Hybrid search"
+    back: |
+      Running keyword (sparse, usually BM25) and meaning (dense) search on the same query, then
+      merging the two ranked lists, often with reciprocal rank fusion.
+
+      *Analogy:* asking the assistant who knows every product code and the one who understands your
+      problem.
+  - id: hybrid-search-m2t
+    kind: meaning_to_term
+    conceptId: hybrid-search
+    front: "_____: combining a word-matching search and an embedding search in parallel, so that both exact codes and paraphrases are found."
+    back: "Hybrid search"
+  - id: compare-hybrid-search-reranker
+    kind: compare
+    pairIds: [hybrid-search, reranker]
+    front: "Hybrid search (fusion) vs reranker: what is the difference?"
+    back: |
+      **Hybrid search** merges two ranked lists (sparse and dense) with simple arithmetic on ranks or
+      scores; no model rereads the text. A **reranker** is a separate model (usually a cross-encoder)
+      that rereads each query and candidate pair and reorders them. Pipelines often do hybrid first,
+      reranker second.
+
+  # --- reciprocal-rank-fusion -------------------------------------------------
+  - id: reciprocal-rank-fusion-t2m
+    kind: term_to_meaning
+    conceptId: reciprocal-rank-fusion
+    front: "Reciprocal rank fusion (RRF)"
+    back: |
+      Merging ranked lists by giving each document 1 / (k + rank) points from every list it is in
+      (k is often 60) and sorting by the total. It uses positions only, so scales never clash.
+
+      *Analogy:* adding up two film critics' points for their top-50 lists.
+  - id: reciprocal-rank-fusion-m2t
+    kind: meaning_to_term
+    conceptId: reciprocal-rank-fusion
+    front: "_____: a fusion rule that ignores raw scores and adds 1 / (60 + position) from each list a document appears in."
+    back: "Reciprocal rank fusion (RRF)"
+
+  # --- cross-encoder ----------------------------------------------------------
+  - id: cross-encoder-t2m
+    kind: term_to_meaning
+    conceptId: cross-encoder
+    front: "Cross-encoder"
+    back: |
+      A transformer that reads a query and one document together as one input and outputs a single
+      relevance score. Accurate, but it must run once per pair, so it only reranks short lists.
+
+      *Analogy:* a job interview rather than comparing written profiles.
+  - id: cross-encoder-m2t
+    kind: meaning_to_term
+    conceptId: cross-encoder
+    front: "_____: a model that takes '[CLS] query [SEP] document [SEP]' as one input, lets attention connect the two texts, and outputs one relevance score, with nothing precomputable."
+    back: "Cross-encoder"
+
+  # --- reranker ---------------------------------------------------------------
+  - id: reranker-t2m
+    kind: term_to_meaning
+    conceptId: reranker
+    front: "Reranker"
+    back: |
+      A second-stage model (usually a cross-encoder) that rescores the candidates a fast search
+      returned and reorders them so the best few go on. It cannot recover documents the first stage
+      missed.
+
+      *Analogy:* careful interviews after a quick CV screen.
+  - id: reranker-m2t
+    kind: meaning_to_term
+    conceptId: reranker
+    front: "_____: the slow, careful step that takes the top 50 or so results of a fast search and reorders them before the best few go into the prompt."
+    back: "Reranker"
+
+  # --- rag --------------------------------------------------------------------
+  - id: rag-t2m
+    kind: term_to_meaning
+    conceptId: rag
+    front: "Retrieval-augmented generation (RAG)"
+    back: |
+      Answering with an LLM by first retrieving relevant passages from a document collection and
+      putting them into the prompt, so the model answers from them. Uses private or recent
+      information without retraining.
+
+      *Analogy:* an open-book exam.
+  - id: rag-m2t
+    kind: meaning_to_term
+    conceptId: rag
+    front: "_____: chunk and index your documents; at question time, search them, paste the best passages into the prompt, and have the language model answer from them with citations."
+    back: "Retrieval-augmented generation (RAG)"
+  - id: rag-cloze
+    kind: cloze
+    conceptId: rag
+    front: "To update what a RAG system knows after a document changes, you re-_____ the document; the model's weights stay the same."
+    back: "index"
+  - id: compare-fine-tuning-rag
+    kind: compare
+    pairIds: [fine-tuning, rag]
+    front: "Fine-tuning vs RAG: what is the difference?"
+    back: |
+      **Fine-tuning** changes the model's **weights** by further training: good for style, format and
+      skills, but slow to update. **RAG** leaves the weights alone and changes **what the model reads**
+      at answer time: facts update by re-indexing, and answers can cite sources. They are often combined.
+
+  # --- recall-at-k ------------------------------------------------------------
+  - id: recall-at-k-t2m
+    kind: term_to_meaning
+    conceptId: recall-at-k
+    front: "Recall@k"
+    back: |
+      Of all the documents actually relevant to a query, the fraction that appear in the top k
+      results, averaged over test queries. Always state k.
+
+      *Analogy:* the fishing net, keeping only the first k fish hauled up.
+  - id: recall-at-k-m2t
+    kind: meaning_to_term
+    conceptId: recall-at-k
+    front: "_____: relevant documents among the first k results divided by all relevant documents for that query."
+    back: "Recall@k"
+  - id: compare-recall-at-k-recall-metric
+    kind: compare
+    pairIds: [recall-at-k, recall-metric]
+    front: "Recall@k vs recall (metric): what is the difference?"
+    back: |
+      Both ask "of the real positives, how many were found?" **Recall** (Module 7) counts a
+      classifier's yes/no decisions at a threshold: TP / (TP + FN). **Recall@k** counts which relevant
+      documents land in the **first k** positions of a ranking, so it changes with k.
+
+  # --- faithfulness -----------------------------------------------------------
+  - id: faithfulness-t2m
+    kind: term_to_meaning
+    conceptId: faithfulness
+    front: "Faithfulness (groundedness)"
+    back: |
+      How well an answer is supported by its retrieved context: usually the share of the answer's
+      claims that the passages back up. Faithful does not mean correct.
+
+      *Analogy:* a fact-checker asking "which source says this?" of every sentence.
+  - id: faithfulness-m2t
+    kind: meaning_to_term
+    conceptId: faithfulness
+    front: "_____: supported claims divided by total claims, where 'supported' means the passages given to the model back the claim up."
+    back: "Faithfulness (groundedness)"
+  - id: compare-faithfulness-hallucination
+    kind: compare
+    pairIds: [faithfulness, hallucination]
+    front: "Faithfulness vs hallucination: what is the difference?"
+    back: |
+      **Hallucination** covers both false claims (factual) and claims the input does not support
+      (faithfulness). **Faithfulness** measures only the second: is each claim supported by **the given
+      passages**, true or not? A faithful answer can still be wrong if the passage was wrong.
+
+  # --- ragas ------------------------------------------------------------------
+  - id: ragas-t2m
+    kind: term_to_meaning
+    conceptId: ragas
+    front: "RAGAS"
+    back: |
+      An open-source framework (2023) for scoring RAG pipelines, mostly with an LLM judge, using
+      metrics such as faithfulness, answer relevancy, context precision and context recall.
+
+      *Analogy:* a car inspection that checks brakes, lights and steering separately.
+  - id: ragas-m2t
+    kind: meaning_to_term
+    conceptId: ragas
+    front: "_____: an open-source evaluation toolkit whose metrics separate retrieval problems (context precision and recall) from generation problems (faithfulness, answer relevancy)."
+    back: "RAGAS (Retrieval Augmented Generation Assessment)"
+
+questions:
+  # ===========================================================================
+  # corpus
+  # ===========================================================================
+  - id: corpus-mcq-1
+    type: mcq
+    conceptIds: [corpus]
+    quickCheck: true
+    prompt: "A search system has excellent ranking, but users keep asking about a policy that was never written down anywhere. What limits the system here?"
+    options:
+      - text: "The ranking formula, which needs tuning"
+        explanation: "Better ranking only reorders what exists. A document that was never written cannot be ranked at all."
+      - text: "The size of k in the top-k results"
+        explanation: "Returning more results cannot surface a document that does not exist."
+      - text: "The corpus: a search can only return what the collection contains"
+        explanation: "Correct. The corpus bounds what any search can find, however clever the search."
+      - text: "The search index, which must be rebuilt"
+        explanation: "Rebuilding the index helps when documents changed but the index is stale. Here the document was never in the corpus."
+    correctIndex: 2
+  - id: corpus-recall
+    type: recall_term
+    conceptIds: [corpus]
+    prompt: "What is the word (Latin for 'body') for the entire collection of documents a retrieval system searches?"
+    acceptedAnswers: ["corpora", "text corpus", "search corpus"]
+
+  # ===========================================================================
+  # index
+  # ===========================================================================
+  - id: index-mcq-1
+    type: mcq
+    conceptIds: [index]
+    quickCheck: true
+    prompt: "A document was deleted from a company's file share yesterday, but search still returns it today. What is the most likely reason?"
+    options:
+      - text: "The search index was built earlier and has not been updated since the deletion"
+        explanation: "Correct. Search consults the index, not the documents, so a stale index still lists the deleted file."
+      - text: "The corpus still contains the document"
+        explanation: "The document was deleted, so it is no longer in the corpus. The index is the part that has not caught up."
+      - text: "Top-k retrieval always returns k results, so it returned a deleted one to fill the list"
+        explanation: "Top-k returns the best of what the index lists. It cannot invent entries; the deleted file is still listed."
+      - text: "Keyword search ignores deletions by design"
+        explanation: "No search method ignores deletions by design. The index just needs updating."
+    correctIndex: 0
+  - id: index-recall
+    type: recall_term
+    conceptIds: [index]
+    prompt: "What do we call the structure prepared offline from a document collection (for example, word → list of documents) so queries never have to read every document?"
+    acceptedAnswers: ["index", "inverted index", "vector index"]
+
+  # ===========================================================================
+  # top-k-retrieval
+  # ===========================================================================
+  - id: top-k-retrieval-mcq-1
+    type: mcq
+    conceptIds: [top-k-retrieval]
+    quickCheck: true
+    prompt: "A retriever with k = 5 is asked about a topic the corpus never mentions. What does it return?"
+    options:
+      - text: "Nothing, because no document is relevant"
+        explanation: "Top-k is relative: it returns the best of what exists, not only good matches. Only an added minimum score would make it return nothing."
+      - text: "Five documents: the closest of a bad bunch"
+        explanation: "Correct. Top-k always returns k results if the corpus has at least k documents, relevant or not."
+      - text: "One random document"
+        explanation: "Retrieval is not random; it sorts by score and returns the top 5."
+      - text: "An error, because the scores are too low"
+        explanation: "Plain top-k has no threshold, so low scores do not stop it."
+    correctIndex: 1
+  - id: top-k-retrieval-mcq-2
+    type: mcq
+    conceptIds: [top-k-retrieval]
+    prompt: "Module 11's top-k sampling and top-k retrieval both 'keep the top k'. What happens next differs. How?"
+    options:
+      - text: "Both pick one item at random from the k kept"
+        explanation: "Only sampling picks at random. Retrieval returns all k."
+      - text: "Both return all k items, best first"
+        explanation: "Sampling picks one token to output next; it does not return a list."
+      - text: "Retrieval picks one document at random from the k; sampling returns all k tokens"
+        explanation: "This swaps the two."
+      - text: "Sampling picks one of the k tokens at random; retrieval returns all k documents, best first"
+        explanation: "Correct. Same filtering step, different purpose: generating one token versus handing over a ranked list."
+    correctIndex: 3
+  - id: top-k-retrieval-recall
+    type: recall_term
+    conceptIds: [top-k-retrieval]
+    prompt: "What is the name for scoring candidate documents against a query and returning a fixed number of the highest-scoring ones, in order?"
+    acceptedAnswers: ["top k retrieval", "top-k search", "top k"]
+
+  # ===========================================================================
+  # chunking-strategy
+  # ===========================================================================
+  - id: chunking-strategy-mcq-1
+    type: mcq
+    conceptIds: [chunking-strategy]
+    quickCheck: true
+    prompt: "Why are documents usually cut into chunks before being indexed for retrieval?"
+    options:
+      - text: "So the search returns a focused passage rather than a whole document that blurs many topics"
+        explanation: "Correct. A focused chunk gets a sharper embedding and gives the model just the relevant text."
+      - text: "Because embedding models can only read one word at a time"
+        explanation: "Embedding models read whole passages. The issue is that one vector for a long document blurs its topics."
+      - text: "To make the corpus smaller on disk"
+        explanation: "Chunking does not shrink the text; with overlap it even stores some text twice."
+      - text: "So that each chunk can be a single token"
+        explanation: "That is tokenization, at a much smaller scale. Chunks are usually hundreds of tokens."
+    correctIndex: 0
+  - id: chunking-strategy-mcq-2
+    type: mcq
+    conceptIds: [chunking-strategy]
+    prompt: "A 10,000-token document is cut into 500-token chunks, each starting 400 tokens after the previous one. How many chunks are made, and why use this layout?"
+    options:
+      - text: "20 chunks; the 400-token step saves storage"
+        explanation: "20 chunks is the no-overlap count (10,000 / 500). A 400-token step makes more chunks, not fewer, so it uses more storage."
+      - text: "25 chunks; neighbouring chunks share 100 tokens, so a sentence on a boundary appears whole in one of them"
+        explanation: "Correct. Starts at 0, 400, ..., 9,600 give 25 chunks, and the 100-token overlap protects boundary sentences."
+      - text: "25 chunks; overlap guarantees no chunk ever starts mid-sentence"
+        explanation: "The count is right, but overlap does not stop cuts mid-sentence; it only makes sure a boundary sentence is whole somewhere. Sentence-boundary chunking avoids the cuts."
+      - text: "24 chunks; the last 400 tokens are dropped"
+        explanation: "Nothing is dropped: the 25th chunk covers tokens 9,600 to 10,000."
+    correctIndex: 1
+  - id: chunking-strategy-recall
+    type: recall_term
+    conceptIds: [chunking-strategy]
+    prompt: "What is the name for the rule that decides where to cut documents into retrievable passages (fixed-size, overlapping, sentence-boundary, semantic or hierarchical)?"
+    acceptedAnswers: ["chunking strategies", "chunk strategy", "chunking method"]
+  - id: chunking-strategy-scenario
+    type: scenario
+    conceptIds: [chunking-strategy]
+    prompt: "A legal manual is organized into numbered sections and subsections. Searches often return a single matching sentence that makes no sense without its section. Which chunking approach fits best?"
+    options:
+      - text: "Fixed-size 300-token chunks with no overlap"
+        explanation: "Fixed cuts ignore the manual's structure and would still separate sentences from their section context."
+      - text: "Make each chunk a single sentence for maximum precision"
+        explanation: "That makes the problem worse: single sentences are exactly what lack context here."
+      - text: "Hierarchical chunking: split by section, subsection and paragraph, match small pieces but hand over the parent section"
+        explanation: "Correct. It uses the document's own structure and can return the surrounding section, so a matched sentence keeps its context."
+      - text: "Skip chunking and embed each whole manual as one vector"
+        explanation: "One vector for the whole manual blurs every topic together and would bury the answer."
+    correctIndex: 2
+  - id: chunking-strategy-explain
+    type: explain
+    conceptIds: [chunking-strategy]
+    prompt: "Explain why chunk size matters in retrieval and compare at least three chunking strategies."
+    modelAnswer: "Search returns whole chunks, so their size matters. Chunks that are too big blur several topics into one embedding, use up the model's context window and bury the answer; chunks that are too small lose context, such as what 'it' refers to. Fixed-size chunking cuts every N tokens: simple but it cuts sentences. Adding overlap lets neighbouring chunks share tokens so boundary sentences appear whole, at the cost of storage and near-duplicates. Sentence-boundary chunking packs whole sentences up to a limit. Semantic chunking embeds sentences and cuts where similarity between neighbours drops, marking a topic change, but it is slower. Hierarchical chunking follows sections, subsections and paragraphs and can return a parent section for context."
+    rubric:
+      - "Says big chunks blur topics in one embedding and waste context, while small chunks lose context"
+      - "Describes fixed-size chunking and its flaw of cutting mid-sentence"
+      - "Explains that overlap makes boundary sentences appear whole in at least one chunk, at a storage cost"
+      - "Describes semantic chunking as cutting where embedding similarity between neighbouring sentences drops"
+      - "Describes hierarchical chunking as following document structure, optionally returning the parent section"
+
+  # ===========================================================================
+  # sparse-search
+  # ===========================================================================
+  - id: sparse-search-mcq-1
+    type: mcq
+    conceptIds: [sparse-search]
+    quickCheck: true
+    prompt: "A user searches for 'car insurance'. Which relevant document would sparse search most likely miss?"
+    options:
+      - text: "A page titled 'Car insurance explained'"
+        explanation: "It shares both query words, so sparse search finds it easily."
+      - text: "A page mentioning 'car' many times and 'insurance' once"
+        explanation: "It shares both words, so it would score well."
+      - text: "A page about 'insurance claims for cars'"
+        explanation: "It shares 'insurance', and with stemming 'cars' matches 'car', so it would likely be found."
+      - text: "A page about 'automobile coverage' that never uses either word"
+        explanation: "Correct. Sparse search matches words, so a synonym-only page scores zero: the vocabulary mismatch problem."
+    correctIndex: 3
+  - id: sparse-search-recall
+    type: recall_term
+    conceptIds: [sparse-search]
+    prompt: "What is the name for retrieval that represents texts as huge, mostly-zero word-count vectors and matches by shared words?"
+    acceptedAnswers: ["sparse retrieval", "keyword search", "lexical search", "lexical retrieval"]
+
+  # ===========================================================================
+  # tf-idf
+  # ===========================================================================
+  - id: tf-idf-mcq-1
+    type: mcq
+    conceptIds: [tf-idf]
+    quickCheck: true
+    prompt: "Which word gets the highest TF-IDF weight in an article?"
+    options:
+      - text: "A word that appears often in this article and in very few other articles"
+        explanation: "Correct. Frequent here and rare elsewhere is exactly what TF-IDF rewards."
+      - text: "A word that appears often in this article and in every other article, like 'the'"
+        explanation: "A word in every document gets an IDF of log 1 = 0, so its weight is zero however often it appears."
+      - text: "A word that appears once in this article and in every other article"
+        explanation: "Low count and zero IDF: about the lowest weight possible."
+      - text: "A word that never appears in this article"
+        explanation: "Its term frequency is 0, so its weight in this article is 0."
+    correctIndex: 0
+  - id: tf-idf-mcq-2
+    type: mcq
+    conceptIds: [tf-idf]
+    prompt: "In a corpus of 1,000 documents, 'coffee' appears in 10 of them. Using base-10 logs, what is the TF-IDF of 'coffee' in a document that mentions it 4 times?"
+    options:
+      - text: "400"
+        explanation: "This multiplies 4 by N / df = 100 and skips the logarithm. The IDF is log10(100) = 2."
+      - text: "2"
+        explanation: "That is the IDF alone. Multiply by the term frequency, 4."
+      - text: "8"
+        explanation: "Correct. IDF = log10(1000 / 10) = 2, and 4 × 2 = 8."
+      - text: "0.4"
+        explanation: "This divides the count by the number of documents containing the word. TF-IDF multiplies the count by log(N / df)."
+    correctIndex: 2
+  - id: tf-idf-recall
+    type: recall_term
+    conceptIds: [tf-idf]
+    prompt: "What is the classic word-weighting scheme that multiplies a word's count in a document by the log of (total documents / documents containing the word)?"
+    acceptedAnswers: ["tfidf", "tf idf", "term frequency inverse document frequency"]
+  - id: tf-idf-scenario
+    type: scenario
+    conceptIds: [tf-idf]
+    prompt: "A recipe site ranks pages for 'garlic bread' with plain TF-IDF. A spammy page that repeats 'garlic' 200 times outranks a real recipe that mentions it 4 times. What explains this?"
+    options:
+      - text: "IDF is too high for 'garlic', so it should be removed"
+        explanation: "IDF is the same for both pages, so it cannot explain the gap; it scales both scores equally."
+      - text: "TF-IDF's term frequency grows linearly, so 200 mentions score 50 times as much as 4"
+        explanation: "Correct. Linear growth with repetition rewards keyword stuffing; BM25's saturation is the standard fix."
+      - text: "TF-IDF counts word order, and the spam page has a better order"
+        explanation: "TF-IDF ignores word order entirely; it is a bag-of-words method."
+      - text: "The real recipe's words are too rare in the corpus"
+        explanation: "Rarity raises IDF, which helps a page. The gap comes from the raw counts."
+    correctIndex: 1
+  - id: tf-idf-explain
+    type: explain
+    conceptIds: [tf-idf]
+    prompt: "Explain how TF-IDF weights a word, why the IDF part uses a logarithm, and what its main flaws are."
+    modelAnswer: "TF-IDF multiplies term frequency, the number of times the word appears in the document, by inverse document frequency, log(N / df), where N is the number of documents and df the number that contain the word. Words frequent in this document but rare in the corpus score highest; a word in every document has IDF log 1 = 0, so words like 'the' vanish. The logarithm keeps rarity from exploding: a word ten times rarer gets a fixed extra amount, not ten times the weight. A document's score for a query is the sum over the query's words. Its flaws: the score grows linearly with repetition, so keyword stuffing works; long documents win by containing more of everything; and it knows no synonyms. BM25 fixes the first two."
+    rubric:
+      - "Defines TF as the count in this document and IDF as log(N / df) over the corpus"
+      - "Explains that a word in every document gets IDF 0, so common words contribute nothing"
+      - "Explains that the log makes rarity add a fixed amount rather than multiplying the weight"
+      - "Names the linear-in-repetition flaw (and/or the long-document bias)"
+      - "Notes it is word matching with no understanding of synonyms"
+
+  # ===========================================================================
+  # bm25
+  # ===========================================================================
+  - id: bm25-mcq-1
+    type: mcq
+    conceptIds: [bm25]
+    quickCheck: true
+    prompt: "What happens to a word's contribution to a BM25 score as the word is repeated more and more in a document?"
+    options:
+      - text: "It grows by the same amount with every repetition"
+        explanation: "That is TF-IDF's linear growth, the flaw BM25 fixes."
+      - text: "It stops at exactly 3 mentions and ignores the rest"
+        explanation: "There is no hard cut-off. Each extra mention still adds a little."
+      - text: "It shrinks, so repeated words are penalized"
+        explanation: "More mentions never lower the score; they just add less and less."
+      - text: "It keeps growing but each extra mention adds less, approaching a ceiling"
+        explanation: "Correct. This saturation is BM25's cap on repetition."
+    correctIndex: 3
+  - id: bm25-mcq-2
+    type: mcq
+    conceptIds: [bm25]
+    prompt: "BM25 is described as 'TF-IDF with a cap on repetition'. Which second fix does it also make to TF-IDF?"
+    options:
+      - text: "It adds synonyms of each query word"
+        explanation: "BM25 is still pure word matching; synonyms need dense search."
+      - text: "It normalizes for document length, so long documents do not win just by containing more words"
+        explanation: "Correct. The b setting scales each mention's worth by the document's length relative to the average."
+      - text: "It learns its weights from labelled data"
+        explanation: "BM25 learns nothing; k1 and b are set by hand."
+      - text: "It drops IDF and relies on counts alone"
+        explanation: "BM25 keeps an IDF term; rare words still weigh more."
+    correctIndex: 1
+  - id: bm25-recall
+    type: recall_term
+    conceptIds: [bm25]
+    prompt: "What is the standard sparse-search scoring formula that improves TF-IDF with term-frequency saturation and document-length normalization?"
+    acceptedAnswers: ["BM-25", "BM 25", "Okapi"]
+  - id: bm25-scenario
+    type: scenario
+    conceptIds: [bm25]
+    prompt: "An internal search over engineering tickets must find exact error codes like 'E1137', runs on a small server with no GPU, and has no training data. Which scorer is the sensible first choice?"
+    options:
+      - text: "BM25"
+        explanation: "Correct. It handles exact codes well, needs no training or GPU, and is fast over an inverted index."
+      - text: "Dense search with a general embedding model"
+        explanation: "Embeddings can blur exact codes like 'E1137', and running the model needs more compute."
+      - text: "A cross-encoder over every ticket"
+        explanation: "Running a model once per ticket for every query is far too slow, especially without a GPU."
+      - text: "Plain TF-IDF with raw counts"
+        explanation: "It would work, but BM25 is the same idea with fixes for repetition and length at no extra cost."
+    correctIndex: 0
+  - id: bm25-explain
+    type: explain
+    conceptIds: [bm25]
+    prompt: "Explain how BM25 improves on TF-IDF, describing what its two settings k1 and b control."
+    modelAnswer: "BM25 keeps TF-IDF's idea that rare query words appearing in a document count for a lot, but changes how the count enters. The term-frequency part is f(k1 + 1) / (f + k1 × length factor), which grows with the count f but saturates toward a ceiling of k1 + 1: the first mentions matter most, later ones add little, so keyword stuffing stops paying. k1 sets how quickly it saturates. The length factor, 1 - b + b × (document length / average length), makes each mention worth less in long documents and more in short ones; b, typically 0.75, sets how strongly length counts. It still has an IDF term and is still word matching, so it does not handle synonyms, but it needs no training and is the standard default for keyword search."
+    rubric:
+      - "Says term frequency saturates: extra mentions add less, approaching a ceiling (k1 + 1)"
+      - "Says k1 controls how fast the saturation happens"
+      - "Explains length normalization: mentions in long documents count less, relative to the average length"
+      - "Says b controls how strongly document length matters (0 ignores it, about 0.75 typical)"
+      - "Notes it keeps an IDF term and is still word matching with no training"
+
+  # ===========================================================================
+  # dense-search
+  # ===========================================================================
+  - id: dense-search-mcq-1
+    type: mcq
+    conceptIds: [dense-search]
+    quickCheck: true
+    prompt: "How does dense search decide which chunks match a query?"
+    options:
+      - text: "It counts the words the query and each chunk have in common"
+        explanation: "That is sparse search."
+      - text: "It asks a language model to read every chunk and answer yes or no"
+        explanation: "Far too slow for a corpus. Dense search compares precomputed vectors."
+      - text: "It embeds the query and compares it with the chunks' stored embeddings, returning the most similar"
+        explanation: "Correct. Similar meanings sit at nearby vectors, so the closest embeddings are the best matches."
+      - text: "It looks the query up in an inverted index of words"
+        explanation: "An inverted index serves keyword search, not embedding comparison."
+    correctIndex: 2
+  - id: dense-search-mcq-2
+    type: mcq
+    conceptIds: [dense-search]
+    prompt: "Dense search usually scores chunks by cosine similarity (Module 1). When does ranking by plain dot product give exactly the same order?"
+    options:
+      - text: "When all embeddings are scaled to length 1"
+        explanation: "Correct. Cosine similarity is the dot product divided by both lengths, so with unit-length vectors the two are identical."
+      - text: "Never: dot product measures distance, not direction"
+        explanation: "The dot product is not a distance; with unit-length vectors it equals the cosine."
+      - text: "When the embeddings have exactly two dimensions"
+        explanation: "The number of dimensions does not matter; vector length does."
+      - text: "When the query and chunk share at least one word"
+        explanation: "Shared words matter to sparse search, not to how the dot product relates to cosine similarity."
+    correctIndex: 0
+  - id: dense-search-recall
+    type: recall_term
+    conceptIds: [dense-search]
+    prompt: "What is the retrieval method that finds chunks whose embeddings are closest to the query's embedding, matching meaning rather than words?"
+    acceptedAnswers: ["dense retrieval", "semantic search", "vector search", "embedding search", "embedding-based search"]
+  - id: dense-search-scenario
+    type: scenario
+    conceptIds: [dense-search]
+    prompt: "Customers ask questions in their own words ('my screen went black'), while the help articles use official terms ('display failure troubleshooting'). Keyword search keeps missing. What should you try?"
+    options:
+      - text: "Switch from TF-IDF to BM25"
+        explanation: "BM25 still matches words, so 'screen went black' still misses 'display failure'."
+      - text: "Dense search with an embedding model"
+        explanation: "Correct. It matches meaning, so paraphrases with no shared words can still be found."
+      - text: "Increase k from 5 to 500"
+        explanation: "More keyword results mostly add noise; the vocabulary mismatch remains."
+      - text: "Rebuild the inverted index"
+        explanation: "A fresh index of the same words has the same mismatch."
+    correctIndex: 1
+  - id: dense-search-explain
+    type: explain
+    conceptIds: [dense-search]
+    prompt: "Explain how dense search works, step by step, and when it beats and loses to sparse search."
+    modelAnswer: "Offline, every chunk is turned into an embedding by an encoder model and stored in an index. At query time the query is embedded with the same model, each chunk is scored by cosine similarity (or dot product of unit-length vectors) with the query's vector, and the top k are returned. Because embeddings place similar meanings close together, it finds paraphrases and synonyms that share no words with the query, which sparse search misses. It loses on exact identifiers such as error codes or rare names, which embeddings tend to blur, and on text unlike the embedding model's training data. It is also harder to explain, and scoring every chunk is slow at scale, so approximate nearest neighbor search is used."
+    rubric:
+      - "Says chunks are embedded offline and the query is embedded with the same model at search time"
+      - "Says chunks are ranked by cosine similarity (or dot product) and the top k returned"
+      - "Explains it wins on synonyms and paraphrases because embeddings capture meaning"
+      - "Explains it can lose on exact codes, names or unfamiliar jargon"
+
+  # ===========================================================================
+  # bi-encoder
+  # ===========================================================================
+  - id: bi-encoder-mcq-1
+    type: mcq
+    conceptIds: [bi-encoder]
+    quickCheck: true
+    prompt: "What makes a bi-encoder fast enough to search millions of documents?"
+    options:
+      - text: "It skips the documents and only encodes the query"
+        explanation: "Documents are encoded too, just once and in advance."
+      - text: "It reads the query and each document together in one pass"
+        explanation: "That is a cross-encoder, which is slow because it needs one run per pair."
+      - text: "It uses keyword matching instead of a neural network"
+        explanation: "A bi-encoder is a neural network producing embeddings; keyword matching is sparse search."
+      - text: "Document embeddings do not depend on the query, so they are computed once in advance"
+        explanation: "Correct. At query time only the query needs encoding, followed by a vector search."
+    correctIndex: 3
+  - id: bi-encoder-recall
+    type: recall_term
+    conceptIds: [bi-encoder]
+    prompt: "What is the name for the 'two-tower' setup that encodes query and document separately and compares the resulting vectors?"
+    acceptedAnswers: ["biencoder", "bi encoder", "dual encoder", "two tower model", "dual-encoder"]
+
+  # ===========================================================================
+  # approximate-nearest-neighbor
+  # ===========================================================================
+  - id: approximate-nearest-neighbor-mcq-1
+    type: mcq
+    conceptIds: [approximate-nearest-neighbor]
+    quickCheck: true
+    prompt: "What does approximate nearest neighbor search give up in exchange for speed?"
+    options:
+      - text: "It may occasionally miss some of the true nearest vectors"
+        explanation: "Correct. It checks only a promising part of the collection, so a true neighbor in an unchecked part can be missed."
+      - text: "It returns distances that are slightly wrong"
+        explanation: "In plain IVF or HNSW the distances it computes are exact; the main approximation is which vectors it checks. (Compression such as product quantization adds small distance errors, but missing neighbors is the defining trade-off.)"
+      - text: "It only works on vectors with two or three dimensions"
+        explanation: "It is designed precisely for vectors with hundreds of dimensions."
+      - text: "It needs labelled training data for every query"
+        explanation: "It needs no labels; it builds its structure from the stored vectors alone."
+    correctIndex: 0
+  - id: approximate-nearest-neighbor-mcq-2
+    type: mcq
+    conceptIds: [approximate-nearest-neighbor]
+    prompt: "An IVF index clusters 10 million vectors into 4,096 groups with k-means, then searches only the 8 groups nearest the query. Roughly how many vector comparisons does a query need?"
+    options:
+      - text: "10,000,000"
+        explanation: "That is exact search, comparing with every vector, which IVF exists to avoid."
+      - text: "8"
+        explanation: "8 is the number of groups searched, not the number of vectors in them."
+      - text: "About 23,600: 4,096 centroids plus about 8 × 2,441 vectors"
+        explanation: "Correct. Each group holds about 10,000,000 / 4,096 ≈ 2,441 vectors, so 8 groups ≈ 19,531, plus the 4,096 centroid comparisons."
+      - text: "About 2,441, the size of one group"
+        explanation: "The query searches 8 groups and must also compare with the centroids first."
+    correctIndex: 2
+  - id: approximate-nearest-neighbor-recall
+    type: recall_term
+    conceptIds: [approximate-nearest-neighbor]
+    prompt: "What is the family of methods, such as HNSW and IVF, that find very similar vectors among millions without checking them all, accepting that a few true neighbors may be missed?"
+    acceptedAnswers: ["approximate nearest neighbor", "approximate nearest neighbors", "approximate nearest neighbour", "ANN", "ANN search"]
+  - id: approximate-nearest-neighbor-scenario
+    type: scenario
+    conceptIds: [approximate-nearest-neighbor]
+    prompt: "A dense search over 50 million chunks compares the query with every embedding and takes several seconds per query. Users need answers in well under a second, and missing an occasional near-tie result is acceptable. What should you change?"
+    options:
+      - text: "Switch to a cross-encoder for better accuracy"
+        explanation: "A cross-encoder needs one run per chunk per query, which is far slower still."
+      - text: "Build an approximate nearest neighbor index such as HNSW"
+        explanation: "Correct. It checks a tiny fraction of the vectors, trading a little recall for a large speed-up."
+      - text: "Use k-NN classification instead"
+        explanation: "k-NN predicts labels and, done exactly, compares with every point too, which is the same slow search."
+      - text: "Lower k from 10 to 3"
+        explanation: "The cost is in comparing with all 50 million vectors; returning fewer results barely changes it."
+    correctIndex: 1
+  - id: approximate-nearest-neighbor-explain
+    type: explain
+    conceptIds: [approximate-nearest-neighbor]
+    prompt: "Explain why exact nearest neighbor search is a problem at scale and how IVF and HNSW avoid it, including what is traded away."
+    modelAnswer: "Exact search compares the query with every stored vector, about N × d multiplications: billions per query for millions of vectors of hundreds of numbers. Tree tricks that work in 2D or 3D stop helping in high dimensions, so approximate methods are used. IVF runs k-means to group the vectors into clusters, compares the query with the centroids, and searches only the few nearest clusters. HNSW links each vector to near neighbours in a layered graph and walks greedily toward the query from a sparse top layer down to the full bottom layer. Both check only a small fraction of vectors, so they are much faster, but a true neighbour in an unsearched part (for example just across a cluster border) can be missed. That trade-off is measured as recall against exact search, and settings like the number of clusters probed trade recall for speed."
+    rubric:
+      - "Explains that exact search compares with every vector, which is too slow for millions"
+      - "Describes IVF: k-means clusters, then searching only the nearest clusters"
+      - "Describes HNSW: a layered neighbour graph searched greedily from top to bottom"
+      - "States the trade-off: a few true neighbours may be missed in exchange for speed"
+      - "Says the loss is measured as recall against exact search and tuned with settings such as clusters probed"
+
+  # ===========================================================================
+  # vector-database
+  # ===========================================================================
+  - id: vector-database-mcq-1
+    type: mcq
+    conceptIds: [vector-database]
+    quickCheck: true
+    prompt: "What does a vector database add on top of a plain ANN search library?"
+    options:
+      - text: "It creates better embeddings than any embedding model"
+        explanation: "It stores and searches embeddings; making them is the embedding model's job."
+      - text: "It guarantees exact nearest neighbors"
+        explanation: "Most vector databases use approximate indexes for speed."
+      - text: "It stores text and metadata with the vectors and handles updates, filtering and serving many users"
+        explanation: "Correct. It turns an ANN index into a full database: records, updates and deletes, filters, persistence and scaling."
+      - text: "It lets the language model memorize the documents"
+        explanation: "The model's weights never change; it only sees what is retrieved into its prompt."
+    correctIndex: 2
+  - id: vector-database-recall
+    type: recall_term
+    conceptIds: [vector-database]
+    prompt: "What kind of database stores chunk embeddings together with their text and metadata and returns the most similar vectors to a query (ChromaDB is one example)?"
+    acceptedAnswers: ["vector databases", "vector DB", "vector store", "vectorstore"]
+
+  # ===========================================================================
+  # hybrid-search
+  # ===========================================================================
+  - id: hybrid-search-mcq-1
+    type: mcq
+    conceptIds: [hybrid-search]
+    quickCheck: true
+    prompt: "Why do many retrieval systems run keyword search and embedding search together?"
+    options:
+      - text: "Because each one alone returns too few results"
+        explanation: "Either can return as many results as you ask for. The point is what kinds of matches each one finds."
+      - text: "Because each catches matches the other misses: exact words and codes versus paraphrases"
+        explanation: "Correct. Their strengths and weaknesses are opposite, so combining them covers both."
+      - text: "Because embedding search cannot run without keyword search"
+        explanation: "Dense search runs fine on its own; combining is a choice."
+      - text: "Because running both makes the search faster"
+        explanation: "Two searches cost more, not less. The gain is coverage."
+    correctIndex: 1
+  - id: hybrid-search-mcq-2
+    type: mcq
+    conceptIds: [hybrid-search]
+    prompt: "A developer merges hybrid results by adding each document's BM25 score to its cosine similarity. Why does this tend to go wrong?"
+    options:
+      - text: "BM25 scores have no fixed upper limit while cosine runs from -1 to 1, so BM25 dominates the sum"
+        explanation: "Correct. The scales differ, so raw addition is mostly BM25. Normalizing scores or fusing by rank fixes this."
+      - text: "Cosine similarity is always larger than BM25, so dense search dominates"
+        explanation: "It is the other way round: BM25 scores often run well above 1."
+      - text: "Adding scores is fine; the problem is that BM25 and dense search return the same documents"
+        explanation: "They usually return different documents, which is the point of hybrid search; the scale mismatch is the problem."
+      - text: "Scores cannot be added because one list is sorted ascending"
+        explanation: "Both lists are sorted best first; the issue is their different scales."
+    correctIndex: 0
+  - id: hybrid-search-recall
+    type: recall_term
+    conceptIds: [hybrid-search]
+    prompt: "What is the name for running sparse and dense retrieval in parallel on one query and merging the two ranked lists?"
+    acceptedAnswers: ["hybrid retrieval", "hybrid searching"]
+  - id: hybrid-search-scenario
+    type: scenario
+    conceptIds: [hybrid-search]
+    prompt: "A parts catalogue gets queries like 'gasket for model ZX-41 that stops oil leaks'. BM25 finds the ZX-41 pages but misses leak-fix guides worded differently; dense search finds the guides but ranks the ZX-41 page low. What fits best?"
+    options:
+      - text: "Use BM25 only, with a higher k"
+        explanation: "More BM25 results still miss guides that share no words with the query."
+      - text: "Use dense search only, with a better embedding model"
+        explanation: "It may help a bit, but embeddings still tend to blur exact model codes like ZX-41."
+      - text: "Use a cross-encoder over the whole catalogue"
+        explanation: "One model run per part per query is far too slow for first-stage search."
+      - text: "Hybrid search: run both and merge the lists, for example with reciprocal rank fusion"
+        explanation: "Correct. The query mixes an exact code with a described need, exactly the case where combining both searches pays off."
+    correctIndex: 3
+  - id: hybrid-search-explain
+    type: explain
+    conceptIds: [hybrid-search]
+    prompt: "Explain what hybrid search is, why it helps, and why merging the two result lists needs care."
+    modelAnswer: "Hybrid search runs a sparse search, usually BM25, and a dense embedding search on the same query, then merges their ranked lists into one. It helps because their weaknesses are opposite: BM25 finds exact words, codes and names but misses paraphrases, while dense search finds paraphrases but blurs exact identifiers. Merging needs care because the scores are on different scales: BM25 has no fixed upper limit, while cosine similarity runs from -1 to 1, so adding them raw lets BM25 dominate. The fixes are to normalize each list's scores and blend them with a tuned weight, or to use only ranks with reciprocal rank fusion. A reranker can then reorder the merged list. It is not guaranteed to win, so it should be measured, for example with recall@k."
+    rubric:
+      - "Says it runs sparse (BM25) and dense search on the same query and merges the lists"
+      - "Explains the complementary strengths: exact terms versus meaning and paraphrase"
+      - "Explains the score-scale problem (unbounded BM25 versus cosine from -1 to 1)"
+      - "Names a fix: normalize and blend, or rank-based fusion such as RRF"
+
+  # ===========================================================================
+  # reciprocal-rank-fusion
+  # ===========================================================================
+  - id: reciprocal-rank-fusion-mcq-1
+    type: mcq
+    conceptIds: [reciprocal-rank-fusion]
+    quickCheck: true
+    prompt: "With k = 60, document X is 1st in the BM25 list and missing from the dense list; document Y is 4th in both lists. Which ranks higher after reciprocal rank fusion?"
+    options:
+      - text: "X, because first place always wins"
+        explanation: "X scores only 1/61 ≈ 0.0164. Appearing in both lists matters more with k = 60."
+      - text: "They tie, because their average rank is similar"
+        explanation: "RRF does not average ranks. Y earns points from two lists; X from one."
+      - text: "Y, because 1/64 + 1/64 ≈ 0.0313 beats X's 1/61 ≈ 0.0164"
+        explanation: "Correct. Agreement across lists outweighs a single top spot."
+      - text: "It cannot be decided without the raw BM25 and cosine scores"
+        explanation: "RRF uses only ranks; raw scores are not needed."
+    correctIndex: 2
+  - id: reciprocal-rank-fusion-recall
+    type: recall_term
+    conceptIds: [reciprocal-rank-fusion]
+    prompt: "What is the rank-based merging rule that gives each document 1 / (k + rank) points from each list and sorts by the total?"
+    acceptedAnswers: ["RRF", "reciprocal rank fusion"]
+
+  # ===========================================================================
+  # cross-encoder
+  # ===========================================================================
+  - id: cross-encoder-mcq-1
+    type: mcq
+    conceptIds: [cross-encoder]
+    quickCheck: true
+    prompt: "Why is a cross-encoder used only on a short list of candidates rather than on a whole corpus?"
+    options:
+      - text: "It can only read documents shorter than one sentence"
+        explanation: "It reads passages of hundreds of tokens; length limits are not the main reason."
+      - text: "It reads the query and each document together, so nothing can be prepared in advance: every pair needs its own run"
+        explanation: "Correct. With a million documents that is a million runs per query, so it is kept for reranking."
+      - text: "It is less accurate than a bi-encoder, so it is only trusted on easy cases"
+        explanation: "It is more accurate than a bi-encoder; the problem is cost."
+      - text: "Its embeddings take too much space in the vector database"
+        explanation: "A cross-encoder produces a score, not an embedding, so nothing is stored."
+    correctIndex: 1
+  - id: cross-encoder-mcq-2
+    type: mcq
+    conceptIds: [cross-encoder]
+    prompt: "Where does a cross-encoder's accuracy advantage over a bi-encoder come from?"
+    options:
+      - text: "It uses longer embeddings"
+        explanation: "It produces no embedding at all; it outputs one score."
+      - text: "It is trained on more data"
+        explanation: "Training data may differ, but the built-in advantage is architectural."
+      - text: "It matches exact words, like BM25"
+        explanation: "It is a neural model reading meaning, not a word counter."
+      - text: "Attention connects every query token with every document token in every layer, instead of comparing two finished vectors"
+        explanation: "Correct. This early interaction lets it notice details, such as word order or a negation, that one summary vector per text would lose."
+    correctIndex: 3
+  - id: cross-encoder-recall
+    type: recall_term
+    conceptIds: [cross-encoder]
+    prompt: "What is the name for a transformer that takes a query and a document joined into one input and outputs a single relevance score for the pair?"
+    acceptedAnswers: ["cross encoder", "crossencoder", "cross-encoders"]
+  - id: cross-encoder-scenario
+    type: scenario
+    conceptIds: [cross-encoder]
+    prompt: "A travel search returns 'Flights from Tokyo to Paris' as the top result for 'flights from Paris to Tokyo'. The first stage is a fast embedding search. What would most directly fix the ordering among the top 30 candidates?"
+    options:
+      - text: "Rescore the top 30 with a cross-encoder"
+        explanation: "Correct. Reading query and candidate together lets it use word order to tell the two directions apart."
+      - text: "Replace the embedding search with BM25"
+        explanation: "BM25 ignores word order, so both directions score the same."
+      - text: "Use a bigger k for the embedding search"
+        explanation: "More candidates do not fix how the existing ones are ordered."
+      - text: "Use reciprocal rank fusion on the single embedding list"
+        explanation: "Fusion merges several lists; with one list it changes nothing."
+    correctIndex: 0
+  - id: cross-encoder-explain
+    type: explain
+    conceptIds: [cross-encoder]
+    prompt: "Explain how a cross-encoder works and how it differs from a bi-encoder in accuracy and cost."
+    modelAnswer: "A cross-encoder joins the query and one document into a single input, roughly [CLS] query [SEP] document [SEP], and runs it through an encoder-only transformer. Because self-attention covers all the tokens together, every query token can attend to every document token in every layer, so it notices details like word order or negation; a small head then outputs one relevance score. A bi-encoder encodes each text separately into one vector and compares the vectors only at the end, which loses such detail. The cost is the reverse: a bi-encoder's document vectors are computed once and reused, so a query costs one encoder run plus a vector search, while a cross-encoder must run once per query-document pair with nothing reusable. So bi-encoders do first-stage search and cross-encoders rerank a short candidate list."
+    rubric:
+      - "Says the query and document are fed together as one input and the model outputs one score"
+      - "Explains that attention links query and document tokens directly (early interaction)"
+      - "Contrasts with the bi-encoder's separate vectors compared only at the end"
+      - "Explains the cost: one run per pair, nothing precomputable, versus the bi-encoder's reusable document vectors"
+      - "Concludes cross-encoders are used to rerank short candidate lists"
+
+  # ===========================================================================
+  # reranker
+  # ===========================================================================
+  - id: reranker-mcq-1
+    type: mcq
+    conceptIds: [reranker]
+    quickCheck: true
+    prompt: "A reranker reorders the top 50 results of a fast search. The answer document was ranked 80th by that search. What happens?"
+    options:
+      - text: "The reranker finds it and moves it to the top"
+        explanation: "The reranker only sees the 50 candidates it is given; document 80 never reaches it."
+      - text: "The reranker asks the fast search for more results automatically"
+        explanation: "A reranker only reorders its input; it does not fetch more."
+      - text: "The answer document is not recovered, because the reranker only reorders what it receives"
+        explanation: "Correct. A reranker cannot fix first-stage misses, so the first stage is tuned for high recall."
+      - text: "The reranker lowers all scores so the language model searches the corpus itself"
+        explanation: "The language model only reads what is placed in its prompt; it does not search the corpus by itself."
+    correctIndex: 2
+  - id: reranker-mcq-2
+    type: mcq
+    conceptIds: [reranker]
+    prompt: "Why is a reranker usually a cross-encoder rather than a bi-encoder?"
+    options:
+      - text: "Cross-encoders can produce embeddings for the vector database"
+        explanation: "Cross-encoders produce no embeddings; that is why they cannot do first-stage search."
+      - text: "On a short candidate list, the cross-encoder's slow but more accurate joint reading is affordable"
+        explanation: "Correct. Its per-pair cost is fine for 50 candidates, and its accuracy is what the second stage is for."
+      - text: "Bi-encoders cannot score a query against a document"
+        explanation: "They can, by comparing embeddings; that is exactly how first-stage dense search works."
+      - text: "Cross-encoders are faster on large corpora"
+        explanation: "They are much slower on large corpora; that is why they only rerank."
+    correctIndex: 1
+  - id: reranker-recall
+    type: recall_term
+    conceptIds: [reranker]
+    prompt: "What is the name for the second-stage model that rescores and reorders a fast search's candidates so the best few go on to the next step?"
+    acceptedAnswers: ["re-ranker", "reranking model", "reranking", "rerankers"]
+  - id: reranker-scenario
+    type: scenario
+    conceptIds: [reranker]
+    prompt: "A RAG system's hybrid search finds the right chunk in its top 40 for nearly every question, but often at rank 15 to 30, while only the top 5 go into the prompt. What should you add?"
+    options:
+      - text: "A second vector database"
+        explanation: "Storage is not the problem; the right chunk is found but ranked too low."
+      - text: "A larger chunk size"
+        explanation: "Bigger chunks change what is retrieved, not how well candidates are ordered, and can blur topics."
+      - text: "Lower k to 5 for the hybrid search"
+        explanation: "That would cut off the right chunk, which usually sits at rank 15 to 30."
+      - text: "A reranker over the top 40, keeping its best 5"
+        explanation: "Correct. Recall at 40 is already good; a reranker fixes the ordering so the right chunk reaches the prompt."
+    correctIndex: 3
+  - id: reranker-explain
+    type: explain
+    conceptIds: [reranker]
+    prompt: "Explain the two-stage retrieve-then-rerank design: what each stage is for, and the reranker's main limitation."
+    modelAnswer: "The first stage, such as BM25, dense or hybrid search, is fast enough to scan the whole corpus but judges coarsely, so it retrieves a generous candidate list, for example the top 50 to 100, aiming for high recall. The second stage, the reranker, usually a cross-encoder, scores each query and candidate pair carefully, sorts by the new scores and keeps only the top few, for example 5, for the language model. This gives better ordering and fewer irrelevant chunks in the prompt at a manageable cost, because the slow model only sees a short list. Its limitation is that it can only reorder what it receives: a relevant document the first stage missed can never be recovered, and its cost grows with the number of candidates."
+    rubric:
+      - "Says the first stage is fast and coarse and retrieves a large candidate list (aiming for recall)"
+      - "Says the reranker carefully rescores each query-candidate pair, usually with a cross-encoder"
+      - "Says only the top few reranked results go on, for example into the prompt"
+      - "States the limitation: it cannot recover documents the first stage missed"
+
+  # ===========================================================================
+  # rag
+  # ===========================================================================
+  - id: rag-mcq-1
+    type: mcq
+    conceptIds: [rag]
+    quickCheck: true
+    prompt: "How does retrieval-augmented generation let a language model answer questions about a company's private documents?"
+    options:
+      - text: "It retrains the model on the documents every night"
+        explanation: "That would be fine-tuning. RAG leaves the model's weights unchanged."
+      - text: "It searches the documents for relevant passages and puts them into the prompt, so the model answers from them"
+        explanation: "Correct. The model reads the retrieved text at answer time, like an open-book exam."
+      - text: "It stores the documents inside the model's context window permanently"
+        explanation: "The context window holds only the current prompt; passages are retrieved again for each question."
+      - text: "It lets the model browse every document before each answer"
+        explanation: "Reading every document is too slow and would overflow the context window; RAG retrieves just a few passages."
+    correctIndex: 1
+  - id: rag-mcq-2
+    type: mcq
+    conceptIds: [rag]
+    prompt: "A company's refund policy changes every few months. Why is RAG usually a better fit than fine-tuning for keeping answers current?"
+    options:
+      - text: "RAG updates the model's weights faster than fine-tuning"
+        explanation: "RAG never touches the weights; that is the point."
+      - text: "Fine-tuning cannot change a model's behaviour at all"
+        explanation: "Fine-tuning does change behaviour; it is just slow and awkward for frequently changing facts."
+      - text: "Updating means re-indexing the new policy document, with no retraining, and answers can cite it"
+        explanation: "Correct. RAG changes what the model reads, not what it learned, so fresh facts take effect as soon as they are indexed."
+      - text: "RAG guarantees the model will never hallucinate"
+        explanation: "RAG reduces hallucination but does not eliminate it; the model can still ignore or misread passages."
+    correctIndex: 2
+  - id: rag-recall
+    type: recall_term
+    conceptIds: [rag]
+    prompt: "What is the name for retrieving relevant passages from a document collection and adding them to an LLM's prompt so it answers from them?"
+    acceptedAnswers: ["RAG", "retrieval augmented generation", "retrieval-augmented generation"]
+  - id: rag-scenario
+    type: scenario
+    conceptIds: [rag]
+    prompt: "A law firm wants an assistant that answers questions about its 20,000 internal memos, cites the memo for each answer, and shows each lawyer only memos they are allowed to see. Which approach fits best?"
+    options:
+      - text: "Fine-tune a language model on all 20,000 memos"
+        explanation: "Fine-tuning cannot cite sources reliably or enforce per-user permissions, and memos would be mixed into the weights."
+      - text: "Paste all 20,000 memos into every prompt"
+        explanation: "That far exceeds any context window and would be slow and costly even if it fit."
+      - text: "RAG over the memos, filtering retrieval by each lawyer's permissions"
+        explanation: "Correct. Retrieval can filter by permission metadata, and the passages in the prompt give the citations."
+      - text: "Use the base language model with a better system prompt"
+        explanation: "No prompt can supply facts the model never saw; it would guess."
+    correctIndex: 2
+  - id: rag-explain
+    type: explain
+    conceptIds: [rag]
+    prompt: "Explain the full RAG pipeline, from documents to answer, and name two ways it can fail."
+    modelAnswer: "Offline, the documents are chunked, each chunk is embedded with a bi-encoder, and the vectors, text and metadata are stored in a vector database, often alongside a BM25 index. For each question, the system embeds the question, retrieves the top-k chunks with dense, sparse or hybrid search, optionally reranks them to keep the best few, and builds a prompt with instructions to answer only from the passages, the passages with source labels, and the question. The language model then writes an answer from that text, citing sources. It fails when retrieval misses the chunk holding the answer, when wrong or outdated chunks are retrieved, or when the model ignores the passages and answers from memory. That is why retrieval (for example recall@k) and generation (faithfulness) are measured separately."
+    rubric:
+      - "Describes indexing: chunk, embed, store in a vector database"
+      - "Describes answering: embed the question, retrieve top-k, optionally rerank"
+      - "Says the retrieved passages go into the prompt with an instruction to answer from them"
+      - "Names a retrieval failure (answer chunk not retrieved, or wrong/outdated chunks)"
+      - "Names a generation failure (model ignores the passages or adds unsupported claims)"
+
+  # ===========================================================================
+  # recall-at-k
+  # ===========================================================================
+  - id: recall-at-k-mcq-1
+    type: mcq
+    conceptIds: [recall-at-k]
+    quickCheck: true
+    prompt: "A query has 5 relevant chunks in the corpus. The top 10 results contain 2 of them. What is recall@10?"
+    options:
+      - text: "0.4"
+        explanation: "Correct. 2 of the 5 relevant chunks were found: 2 / 5 = 0.4."
+      - text: "0.2"
+        explanation: "That is 2 / 10, precision@10: relevant results divided by k."
+      - text: "2"
+        explanation: "Recall is a fraction, not a count."
+      - text: "0.5"
+        explanation: "This uses 5 / 10. Recall divides the relevant chunks found (2) by all relevant chunks (5)."
+    correctIndex: 0
+  - id: recall-at-k-mcq-2
+    type: mcq
+    conceptIds: [recall-at-k]
+    prompt: "How does recall@k relate to the recall metric from Module 7?"
+    options:
+      - text: "They are unrelated; recall@k measures speed"
+        explanation: "Recall@k measures coverage, the same question as recall, not speed."
+      - text: "It is recall with 'flagged as positive' replaced by 'appears in the top k results'"
+        explanation: "Correct. Same question (of the real positives, how many were found?), with the first k positions acting as the model's yes."
+      - text: "It is precision computed over k classes"
+        explanation: "It divides by all relevant documents, as recall does, not by the number returned."
+      - text: "It is recall averaged over k different thresholds"
+        explanation: "The k is a cut-off position in a ranking, not a set of thresholds."
+    correctIndex: 1
+  - id: recall-at-k-recall
+    type: recall_term
+    conceptIds: [recall-at-k]
+    prompt: "What retrieval metric divides the number of relevant documents in the first k results by the total number of relevant documents?"
+    acceptedAnswers: ["recall at k", "recall@k", "recall @ k"]
+  - id: recall-at-k-scenario
+    type: scenario
+    conceptIds: [recall-at-k]
+    prompt: "A RAG system gives wrong answers. You want to know whether the needed chunks are even reaching the 5 passages put into the prompt. You have test questions with their relevant chunks labelled. Which measurement fits?"
+    options:
+      - text: "Accuracy of the final answers"
+        explanation: "It shows that answers are wrong but not whether retrieval or generation is to blame."
+      - text: "Faithfulness of the answers"
+        explanation: "Faithfulness checks whether answers stick to the passages, not whether the right passages were retrieved."
+      - text: "Recall@100"
+        explanation: "Only 5 passages reach the prompt; recall at 100 would hide chunks found at rank 6 to 100."
+      - text: "Recall@5 over the test questions"
+        explanation: "Correct. It measures exactly what share of the needed chunks land in the 5 passages the model sees."
+    correctIndex: 3
+  - id: recall-at-k-explain
+    type: explain
+    conceptIds: [recall-at-k]
+    prompt: "Explain what recall@k measures, how it differs from Module 7's recall, and how to choose k when reporting it."
+    modelAnswer: "Recall@k is the number of relevant documents that appear in the top k results divided by the total number of relevant documents for the query, averaged over a labelled set of test queries. It asks recall's question, of the real positives, how many were found, but 'found' means landing in the first k positions of a ranking, rather than a classifier saying yes at a threshold. It can only rise as k grows and is trivially 1 if k covers the whole corpus, so a number means nothing without its k. Report it at the k the pipeline really uses: for example recall@50 for the candidates a reranker sees, recall@5 for the chunks that reach the language model. It ignores order inside the top k, so it is often paired with precision@k or rank-aware measures."
+    rubric:
+      - "Defines it as relevant documents in the top k divided by all relevant documents"
+      - "Says it needs labelled relevant documents and is averaged over test queries"
+      - "Contrasts with Module 7's recall: a cut-off position in a ranking instead of a classifier's threshold"
+      - "Explains that it rises with k, so k must match what the pipeline passes on"
+
+  # ===========================================================================
+  # faithfulness
+  # ===========================================================================
+  - id: faithfulness-mcq-1
+    type: mcq
+    conceptIds: [faithfulness]
+    quickCheck: true
+    prompt: "A RAG answer contains 5 claims. The retrieved passages support 4 of them. What is its faithfulness score?"
+    options:
+      - text: "1.0, because most claims are supported"
+        explanation: "Faithfulness is the share of supported claims, not a pass or fail on the majority."
+      - text: "0.2"
+        explanation: "That is the unsupported share, 1 / 5."
+      - text: "0.8"
+        explanation: "Correct. 4 supported claims out of 5: 4 / 5 = 0.8."
+      - text: "It cannot be scored without knowing whether the claims are true"
+        explanation: "Faithfulness checks support by the passages, not truth in the world."
+    correctIndex: 2
+  - id: faithfulness-mcq-2
+    type: mcq
+    conceptIds: [faithfulness]
+    prompt: "A RAG answer adds a fact that is true but does not appear in any retrieved passage. How does it count?"
+    options:
+      - text: "As a hallucination, because it is false"
+        explanation: "The fact is true, so it is not a factual hallucination."
+      - text: "As faithful, because it is true"
+        explanation: "Faithfulness asks whether the passages support a claim, not whether it is true."
+      - text: "As irrelevant, so it is ignored"
+        explanation: "Relevance is a separate question; the claim still counts in the faithfulness score."
+      - text: "As unfaithful, because the passages do not support it, even though it is true"
+        explanation: "Correct. Faithfulness differs from factual accuracy: support by the given context is what counts. (In Module 21's terms, this is a faithfulness hallucination, not a factual one.)"
+    correctIndex: 3
+  - id: faithfulness-recall
+    type: recall_term
+    conceptIds: [faithfulness]
+    prompt: "What is the name for the property that every claim in an answer is backed up by the passages the model was given?"
+    acceptedAnswers: ["faithfulness", "groundedness", "grounded", "faithful"]
+  - id: faithfulness-scenario
+    type: scenario
+    conceptIds: [faithfulness]
+    prompt: "A medical-guidance RAG system must never state anything its approved source documents do not say, even true facts. Before release, what should you measure on test questions?"
+    options:
+      - text: "Faithfulness: the share of each answer's claims supported by the retrieved passages"
+        explanation: "Correct. That is precisely 'say nothing the sources do not support'."
+      - text: "Recall@k of the retriever"
+        explanation: "Useful for retrieval, but it says nothing about whether answers stay within the passages."
+      - text: "Perplexity of the language model"
+        explanation: "Perplexity measures how well a model predicts text, not whether answers are backed by sources."
+      - text: "BM25 scores of the retrieved passages"
+        explanation: "These rank passages; they do not check the answer's claims."
+    correctIndex: 0
+  - id: faithfulness-explain
+    type: explain
+    conceptIds: [faithfulness]
+    prompt: "Explain what faithfulness measures in RAG, how it is usually computed, and how it differs from correctness and from hallucination."
+    modelAnswer: "Faithfulness, or groundedness, measures whether an answer is supported by the context the model was given. It is usually computed by splitting the answer into claims, checking each against the retrieved passages (by a person, an LLM judge or an entailment model) and dividing supported claims by total claims. It is not correctness: if a passage is outdated, a faithful answer repeats the error. It also differs from a factual hallucination, which means stating something false: an unfaithful claim is one the passages do not support, so even a true fact from the model's memory counts as unfaithful (a faithfulness hallucination). It matters because RAG answers should be traceable to sources."
+    rubric:
+      - "Defines it as the answer being supported by the retrieved context"
+      - "Describes the computation: split into claims, check each, supported divided by total"
+      - "Explains that faithful is not correct: a wrong passage gives a faithful but wrong answer"
+      - "Distinguishes it from factual hallucination: a true but unsupported claim is still unfaithful"
+
+  # ===========================================================================
+  # ragas
+  # ===========================================================================
+  - id: ragas-mcq-1
+    type: mcq
+    conceptIds: [ragas]
+    quickCheck: true
+    prompt: "A RAG evaluation shows high faithfulness but low context recall. Where should the team look first?"
+    options:
+      - text: "At retrieval: the needed information often is not in the retrieved passages"
+        explanation: "Correct. Low context recall means the passages miss content the reference answers need; the model is faithfully using incomplete context."
+      - text: "At the language model, which is ignoring its passages"
+        explanation: "High faithfulness says the model sticks to its passages; the passages themselves are lacking."
+      - text: "At the judge model, because the two scores contradict each other"
+        explanation: "They do not contradict: a model can faithfully use passages that are incomplete."
+      - text: "Nowhere: high faithfulness means the system is correct"
+        explanation: "Faithful answers built on incomplete passages can still be incomplete or wrong."
+    correctIndex: 0
+  - id: ragas-recall
+    type: recall_term
+    conceptIds: [ragas]
+    prompt: "What is the name of the open-source framework that scores RAG pipelines with metrics such as faithfulness, answer relevancy, context precision and context recall?"
+    acceptedAnswers: ["Ragas", "RAGAS", "Retrieval Augmented Generation Assessment"]
